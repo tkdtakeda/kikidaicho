@@ -10,13 +10,14 @@
 
   /**
    * attrs：欄に付ける属性（'data-c="resolution"' など）。value：保存した値。
-   * inherit：{ source: '分類', value: 保存した値 }。分類の欄のように引き継ぐ先がなければ null（空欄＝入力値のまま）
+   * inherit：{ source: 'category'|'model'（KK.inherit.SOURCE の鍵）, value: 保存した値 }。分類の欄のように引き継ぐ先がなければ null（空欄＝入力値のまま）
    */
   function html({ attrs, value, inherit = null, label = '最小表示量' }) {
     const N = KK.num;
     const inhText = inherit ? (N.resLabel(inherit.value) || N.RAW_LABEL) : '';
-    const ph = inherit ? `${inhText}（${inherit.source}）` : N.RAW_LABEL;
-    return `<div class="combo resin" data-resin data-inh-source="${esc(inherit?.source || '')}" data-inh-text="${esc(inhText)}">
+    const ph = inherit ? KK.inherit.inheritLabel(inherit.source, inhText) : N.RAW_LABEL;
+    const src = inherit ? KK.inherit.SOURCE[inherit.source] : '';
+    return `<div class="combo resin" data-resin data-inh-source="${esc(src)}" data-inh-text="${esc(inhText)}">
       <input class="input combo__input" ${attrs} data-res inputmode="decimal" value="${esc(N.resLabel(value))}" placeholder="${esc(ph)}" autocomplete="off" aria-label="${esc(label)}" aria-autocomplete="list" title="数値を打つか、候補から選びます">
       <div class="combo__list" role="listbox" hidden></div></div>`;
   }

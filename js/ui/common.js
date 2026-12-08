@@ -6,6 +6,7 @@
 
   // ── 通知（取り消し付き） ──
   const toastHost = () => document.getElementById('toasts');
+  const TOAST_MAX = 2;
   KK.toast = function (message, opt = {}) {
     const kind = opt.kind || 'ok';
     const icon = { ok: 'fa-circle-check', warn: 'fa-triangle-exclamation', danger: 'fa-circle-xmark', info: 'fa-circle-info' }[kind];
@@ -19,11 +20,17 @@
       close();
       try { await opt.undo(); KK.toast('元に戻しました', { kind: 'info' }); } catch (e) { KK.toast(`元に戻せませんでした：${e.message}`, { kind: 'danger' }); }
     };
+    // 残す通知（警告・失敗・元に戻す付き）は閉じるまで出しておく。保存できた知らせなどは数秒で消す
+    const sticky = !!opt.undo || kind === 'warn' || kind === 'danger';
+    t.dataset.sticky = sticky ? '1' : '';
+    // 台帳の左下にそろえる（左のパネルを開いていても、その上には重ねない）
+    const main = document.getElementById('ledger');
+    if (main) toastHost().style.left = `${Math.round(main.getBoundingClientRect().left) + 16}px`;
     toastHost().appendChild(t);
-    // 重なりすぎないよう、最大 3 件まで
-    const all = toastHost().querySelectorAll('.toast:not(.is-leaving)');
-    if (all.length > 3) all[0].remove();
-    setTimeout(close, opt.undo ? 10000 : (kind === 'danger' ? 8000 : 4000));
+    // 開いている窓を隠さないよう、同時に出すのは 2 件まで。あふれたら、消える知らせ → 古い順に外す
+    const all = [...toastHost().querySelectorAll('.toast:not(.is-leaving)')];
+    if (all.length > TOAST_MAX) (all.find((x) => x !== t && !x.dataset.sticky) || all[0]).remove();
+    if (!sticky) setTimeout(close, 4000);
     return t;
   };
 

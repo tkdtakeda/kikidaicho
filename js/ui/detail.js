@@ -71,7 +71,7 @@
     const link = (attr, id, text) => `<button class="tree-link" ${attr}="${id}">${esc(text)}</button>`;
     const mk = I.maker(a); const cal = I.calibrator(a); const ct = I.calType(a); const rg = I.range(a);
     const res = R.resolution(a);
-    const resTag = res.resSource === 'asset' || res.unitSource === 'asset' ? '<span class="tag">この機器で上書き</span>' : (res.resSource === 'model' ? I.tag('model') : '<span class="tag">分類の既定</span>');
+    const resTag = res.resSource === 'asset' || res.unitSource === 'asset' ? '<span class="tag">この機器で上書き</span>' : I.tag(res.resSource);
     const cat = R.category(a);
     const use = (id) => KK.useField(cat, id);
     const L = (id) => KK.fieldLabel(cat, id);
@@ -157,7 +157,7 @@
           <section class="due-card due-card--${st.cls}">
             <div><div class="due-card__label">次回期限</div><div class="due-card__date">${esc(R.dueDate(a) || '—')}</div></div>
             <div>${KK.badge(st)}${roll.viaChild ? `<div class="sub" style="margin-top:4px">構成の中に ${KK.badge(roll)} があります</div>` : ''}</div>
-            <dl class="props props--compact">${propRow('前回校正', calInfo)}${propRow('校正周期', `${R.interval(a)} か月${a.intervalMonths ? '' : '（分類の既定）'}`)}</dl>
+            <dl class="props props--compact">${propRow('前回校正', calInfo)}${propRow('校正周期', `${R.interval(a)} か月${a.intervalMonths ? '' : KK.inherit.tag('category')}`)}</dl>
             <div class="due-card__actions"><button class="btn" data-cal-record title="定期校正・精度確認（突発の外部校正など）の結果を記録"><i class="fa-solid fa-file-circle-check"></i>校正を記録</button></div>
           </section>
           ${failHtml(a)}

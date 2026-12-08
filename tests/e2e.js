@@ -235,13 +235,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('.locnav__item:has-text("第1加工ライン")');
   await page.locator('tr:has(b.ident:text-is("M-001"))').click();
   const props = await page.locator('.detail .props').nth(1).textContent();
-  check('詳細に最小表示量（分類の既定）が出る', props.includes('0.001 mm') && props.includes('分類の既定'));
+  check('詳細に最小表示量（分類から）が出る', props.includes('0.001 mm') && props.includes('分類から'));
   check('数値の項目は項目の桁で表示する（2 → 2.0 µm）', props.includes('2.0 µm'));
   await page.click('.locnav__item:has-text("組立ライン")');
   check('上書きした機器は表に「上書き」が出る', (await page.locator('tr:has(b.ident:text-is("M-005"))').textContent()).replace(/\s+/g, ' ').includes('0.01 mm 上書き'));
   await page.click('#cta');
   await page.waitForSelector('#assetForm');
   await page.selectOption('[data-field="categoryId"]', 'cat-micro');
+  check('引き継ぐ値は「引き継ぐ（分類：mm）」の形で出す', (await page.locator('#assetForm [data-field="unit"] option').first().textContent()) === '引き継ぐ（分類：mm）' &&
+    await page.getAttribute('#assetForm [data-field="resolution"]', 'placeholder') === '引き継ぐ（分類：0.001）');
   check('表示の例が分類の桁で出る（1 → 1.000 mm）', (await page.locator('[data-res-sample]').textContent()).includes('1.000') );
   await page.fill('[data-prop="tolerance"]', '2'); await page.locator('[data-prop="tolerance"]').press('Tab');
   check('欄を出ると桁をそろえる（2 → 2.0）', await page.inputValue('[data-prop="tolerance"]') === '2.0');
@@ -269,6 +271,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForSelector('#assetForm', { state: 'detached' });
   check('「入力値のまま」で保存され、分類の桁を引き継がない', await KK(() => { const R = window.KK.rules; const a = window.KK.repo.assets.list().find((x) => x.mgmtNo === 'M-078'); return a.resolution === 'raw' && R.digits(a) === null && R.resolutionText(a) === '入力値のまま'; }));
   check('表に「入力値のまま」と出る', (await page.locator('tr:has(b.ident:text-is("M-078"))').textContent()).includes('入力値のまま'));
+
+  // ── 通知：同時に 2 件まで。警告は消える知らせより後まで残す ──
+  const toastState = await KK(async () => {
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    window.KK.toast('警告のテスト', { kind: 'warn' }); window.KK.toast('保存のテスト1'); window.KK.toast('保存のテスト2');
+    const msgs = [...document.querySelectorAll('.toast')].map((t) => t.textContent.trim());
+    const left = document.getElementById('toasts').getBoundingClientRect().left; const main = document.getElementById('ledger').getBoundingClientRect().left;
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    return { n: msgs.length, warn: msgs.some((m) => m.includes('警告のテスト')), onLedger: left >= main };
+  });
+  check('通知は同時に 2 件までで、警告は残り、台帳の左下に出る', toastState.n === 2 && toastState.warn && toastState.onLedger, JSON.stringify(toastState));
 
   // ── 単位の選択肢 ──
   await page.click('.rail__btn[data-panel="master"]'); await page.click('[data-open-cat]');

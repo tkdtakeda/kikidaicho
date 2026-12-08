@@ -198,9 +198,10 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .menu__sep { border-top: 1px solid var(--color-border); margin: var(--space-1) 0; }
 
 /* ── 通知 ── */
-.toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; flex-direction: column; gap: var(--space-2); z-index: 100; align-items: center; pointer-events: none; }
+/* 台帳の左下に出す（右に開く登録・詳細の窓のボタンや貼り付け欄、左のパネルを隠さないように）。left は出すときに台帳に合わせる */
+.toasts { position: fixed; left: 296px; bottom: 36px; display: flex; flex-direction: column; gap: var(--space-2); z-index: 100; align-items: flex-start; pointer-events: none; }
 .toast {
-  pointer-events: auto; display: flex; align-items: center; gap: var(--space-2); max-width: min(680px, calc(100vw - 32px));
+  pointer-events: auto; display: flex; align-items: center; gap: var(--space-2); max-width: min(460px, calc(100vw - 76px));
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-m);
   background: var(--color-text); color: var(--color-surface); box-shadow: var(--shadow-pop); animation: kk-toast-in var(--motion-mid) ease-out;
 }

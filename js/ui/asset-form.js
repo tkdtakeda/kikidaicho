@@ -46,7 +46,7 @@
   function inheritedCtx(v) {
     return { ...ctxAsset(v), resolution: null, unit: null, range: null, makerId: null, calibratorId: null, calType: null, props: {} };
   }
-  const fromText = (r, text) => (text ? `${I.SOURCE[r.source] || ''}：${text}` : '');
+  const fromText = (r, text) => (text ? I.inheritLabel(r.source, text) : '');
   /** 「1 → 1.000 mm」の表示の例 */
   function resSample(v) {
     const a = ctxAsset(v);
@@ -70,16 +70,17 @@
           ${KK.combo.html({ name: 'model', field: 'modelId', id: v.modelId, label: I.modelLabel(model), placeholder: '型番で探す（空欄可）' })}
           ${!model && v.model ? `<span class="hint">旧い記述：${esc(v.model)}</span>` : ''}</div>`);
     if (use('maker')) parts.push(`<div class="field span-2"><label>${L('maker')}</label>
-          ${KK.combo.html({ name: 'maker', field: 'makerId', id: v.makerId, label: I.companyName(v.makerId), placeholder: fromText(mk, I.companyName(mk.value)) || '会社名で探す' })}</div>`);
+          ${KK.combo.html({ name: 'maker', field: 'makerId', id: v.makerId, label: I.companyName(v.makerId), placeholder: fromText(mk, I.companyName(mk.value)) || '会社名で探す' })}
+          ${mk.value ? `<span class="hint">空欄なら${esc(fromText(mk, I.companyName(mk.value)))}</span>` : ''}</div>`);
     if (use('range')) parts.push(`<div class="field span-2"><label>${L('range')}</label><div class="range-row">
           <input class="input" data-field="rangeMin" inputmode="decimal" value="${esc(v.range?.min ?? '')}" placeholder="${esc(r.value?.min ?? '下限')}" data-next><span>〜</span>
           <input class="input" data-field="rangeMax" inputmode="decimal" value="${esc(v.range?.max ?? '')}" placeholder="${esc(r.value?.max ?? '上限')}" data-next><span class="unit">${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>
-          <span class="hint">${r.value ? `空欄なら${I.SOURCE[r.source]}の値（${esc(I.rangeText(inh))}）` : '例：0〜25、0.01〜0.5'}</span></div>`);
-    if (use('unit')) parts.push(`<div class="field span-2"><label>${L('unit')}</label><select class="input" data-field="unit" data-next>${KK.units.options(v.unit ?? null, { inherit: `${I.SOURCE[un.source]}に従う（${KK.units.label(un.value)}）` })}</select></div>`);
-    if (use('resolution')) parts.push(`<div class="field span-2"><label>${L('resolution')}</label>${KK.resInput.html({ attrs: 'data-field="resolution" data-next', value: KK.num.parseRes(v.resolution) ?? v.resolution, inherit: { source: I.SOURCE[res.source], value: res.value }, label: KK.fieldLabel(cat, 'resolution') })}
-          <span class="hint" data-res-sample>${resSample(v)}${v.resolution ? '' : `（空欄なら${I.SOURCE[res.source]}の「${esc(KK.num.resLabel(res.value) || KK.num.RAW_LABEL)}」）`}</span></div>`);
+          <span class="hint">${r.value ? `空欄なら${esc(I.inheritLabel(r.source, I.rangeText(inh)))}` : '例：0〜25、0.01〜0.5'}</span></div>`);
+    if (use('unit')) parts.push(`<div class="field span-2"><label>${L('unit')}</label><select class="input" data-field="unit" data-next>${KK.units.options(v.unit ?? null, { inherit: I.inheritLabel(un.source, KK.units.label(un.value)) })}</select></div>`);
+    if (use('resolution')) parts.push(`<div class="field span-2"><label>${L('resolution')}</label>${KK.resInput.html({ attrs: 'data-field="resolution" data-next', value: KK.num.parseRes(v.resolution) ?? v.resolution, inherit: { source: res.source, value: res.value }, label: KK.fieldLabel(cat, 'resolution') })}
+          <span class="hint" data-res-sample>${resSample(v)}</span></div>`);
     if (use('calType')) parts.push(`<div class="field span-2"><label>${L('calType')}</label><select class="input" data-field="calType" data-next>
-          <option value="">引き継ぐ（${I.SOURCE[ct.source]}：${KK.calTypes[ct.value].label}）</option>
+          <option value="">${esc(I.inheritLabel(ct.source, KK.calTypes[ct.value].label))}</option>
           ${Object.entries(KK.calTypes).map(([k, t]) => `<option value="${k}"${v.calType === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></div>`);
     if (use('calibrator')) parts.push(`<div class="field span-4"><label>${L('calibrator')} ${external ? '' : '<span class="sub">（社内校正のため不要）</span>'}</label>
           ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: v.calibratorId, label: I.companyName(v.calibratorId), disabled: !external,
@@ -219,7 +220,7 @@
       const r = I.prop(inh, f.key);
       if (!r.value) return;
       const text = f.type === 'number' ? KK.num.format(r.value, KK.num.fieldDigits(f, ctxAsset(v))).text : r.value;
-      el.placeholder = `${I.SOURCE[r.source]}：${text}`;
+      el.placeholder = I.inheritLabel(r.source, text);
     });
   }
 

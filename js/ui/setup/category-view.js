@@ -77,8 +77,8 @@
     if (it.key === 'maker') return KK.combo.html({ name: 'mdMaker', field: 'makerId', id: m.makerId, label: I().companyName(m.makerId), placeholder: '会社名で探す' });
     if (it.key === 'range') return `<div class="range-row"><input class="input" data-cell="rangeMin" inputmode="decimal" value="${esc(m.range?.min ?? '')}" placeholder="下限" aria-label="${esc(it.label)}の下限"><span>〜</span>
       <input class="input" data-cell="rangeMax" inputmode="decimal" value="${esc(m.range?.max ?? '')}" placeholder="上限" aria-label="${esc(it.label)}の上限"><span class="unit" data-range-unit>${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>`;
-    if (it.key === 'unit') return `<select class="input" data-cell="unit" aria-label="${esc(it.label)}">${KK.units.options(m.unit ?? null, { inherit: `分類（${KK.units.label(cat.unit ?? '')}）` })}</select>`;
-    if (it.key === 'resolution') return KK.resInput.html({ attrs: 'data-cell="resolution"', value: m.resolution, inherit: { source: '分類', value: cat.resolution }, label: it.label });
+    if (it.key === 'unit') return `<select class="input" data-cell="unit" aria-label="${esc(it.label)}">${KK.units.options(m.unit ?? null, { inherit: I().inheritLabel('category', KK.units.label(cat.unit ?? '')) })}</select>`;
+    if (it.key === 'resolution') return KK.resInput.html({ attrs: 'data-cell="resolution"', value: m.resolution, inherit: { source: 'category', value: cat.resolution }, label: it.label });
     const ctx = { categoryId: cat.id, resolution: m.resolution, unit: m.unit, modelId: null, props: {} };
     return KK.fieldTypes.get(it.def.type)?.input(it.def, m.props?.[it.key] ?? '', ctx) || '';
   }
