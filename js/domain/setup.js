@@ -87,7 +87,8 @@
     if (!(iv > 0) || !Number.isInteger(iv)) fail('校正周期は 1 以上の月数で入れてください');
     const res = KK.num.parseRes(c.resolution);
     if (res === null) fail(KK.num.RES_ERROR);
-    return { ...c, name, intervalMonths: iv, resolution: res };
+    // 分類には引き継ぐ先がないので、空欄は「入力値のまま」として持つ（決めたことが画面に見えるように）
+    return { ...c, name, intervalMonths: iv, resolution: res || KK.num.RAW };
   }
 
   const setup = {
@@ -97,7 +98,7 @@
       const names = new Set(repo().categories.list().map((c) => nrm(c.name)));
       let name = '新しい分類'; for (let i = 2; names.has(nrm(name)); i++) name = `新しい分類 ${i}`;
       const order = Math.max(0, ...repo().categories.list().map((c) => c.order ?? 0)) + 1;
-      const c = { id: U.uid('c'), name, kind, intervalMonths: 12, calType: kind === 'measure' ? 'internal' : 'external', unit: 'mm', resolution: '', fields: [], order, sample: false };
+      const c = { id: U.uid('c'), name, kind, intervalMonths: 12, calType: kind === 'measure' ? 'internal' : 'external', unit: 'mm', resolution: KK.num.RAW, fields: [], order, sample: false };
       await repo().categories.save(c);
       return { id: c.id, undo: () => repo().commit([repo().del('categories', c.id)], 'categories') };
     },

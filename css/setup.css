@@ -19,7 +19,9 @@
 .snav__kind .sub { margin-left: auto; font-weight: 400; display: inline-flex; gap: 4px; align-items: center; }
 .snav__kind:hover { background: var(--color-primary-soft); }
 .snav__kind[aria-current="true"] { background: var(--color-selected); }
-.snav__cat { padding-left: var(--space-4); }
+.snav__cat { padding-left: var(--space-4); align-items: baseline; }
+/* 分類名は省略せず折り返す（台数・型式数を並べても名前が読めるように） */
+.snav__cat > span:first-child { white-space: normal; overflow-wrap: anywhere; }
 .snav__add { margin-left: var(--space-3); }
 .snav__hit { color: var(--color-primary); }
 

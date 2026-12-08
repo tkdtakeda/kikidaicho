@@ -29,21 +29,22 @@
         return `<button class="snav__kind" data-node="kind:${k.id}" aria-current="${node?.type === 'kind' && node.kind === k.id}" title="${esc(k.label)}の見分け方と共通の項目">
             <i class="fa-solid ${k.icon}"></i>${esc(k.label)}<span class="sub"><i class="fa-solid fa-fingerprint"></i>見分け方</span></button>
           ${cats.map(({ c, hits }) => `<button class="mlist__item snav__cat" data-node="cat:${c.id}" aria-current="${node?.type === 'cat' && node.id === c.id}">
-            <span>${esc(c.name)}</span><span class="sub${hits ? ' snav__hit' : ''}" title="${hits ? '探す言葉に一致した型式' : '型式・台数'}">${hits ? `型式 ${hits} 件が一致` : `${KK.repo.models.forCategory(c.id).length}・${KK.repo.categories.usage(c.id)} 台`}</span></button>`).join('')}
+            <span>${esc(c.name)}</span><span class="sub${hits ? ' snav__hit' : ''}" title="${hits ? '探す言葉に一致した型式' : '機器の台数と、登録した型式の数'}">${hits ? `型式 ${hits} 件が一致` : `${KK.repo.categories.usage(c.id)} 台・型式 ${KK.repo.models.forCategory(c.id).length}`}</span></button>`).join('')}
           ${q ? '' : `<button class="btn btn--ghost btn--small snav__add" data-new-cat="${k.id}"><i class="fa-solid fa-plus"></i>分類を追加</button>`}`;
       }).join('') || '<div class="sub">該当する分類・型式はありません</div>'}`;
   }
 
   // ── 状態の帯 ──
-  function statusHtml(text = '', { warn = false, undo = false } = {}) {
+  /** undoLabel：取り消した直後は「さらに戻す」（まだ前の変更が残っていることを示す） */
+  function statusHtml(text = '', { warn = false, undo = false, undoLabel = '元に戻す' } = {}) {
     if (!text) return '<span>変えた内容はすぐに保存されます</span>';
     return `<i class="fa-solid ${warn ? 'fa-triangle-exclamation' : 'fa-circle-check'}"></i><span data-status-msg>${esc(text)}</span>
-      ${undo ? '<button type="button" class="btn btn--ghost btn--small" data-undo title="直前の変更を取り消す"><i class="fa-solid fa-rotate-left"></i>元に戻す</button>' : ''}`;
+      ${undo ? `<button type="button" class="btn btn--ghost btn--small" data-undo title="${esc(undoStack.at(-1) ? `「${undoStack.at(-1).msg}」を取り消す` : '直前の変更を取り消す')}"><i class="fa-solid fa-rotate-left"></i>${undoLabel}</button>` : ''}`;
   }
   function setStatus(text, opt = {}) {
     const bar = win?.querySelector('.setup__status'); if (!bar) return;
     bar.classList.toggle('is-warn', !!opt.warn);
-    bar.innerHTML = statusHtml(text, { warn: opt.warn, undo: opt.undo ?? undoStack.length > 0 });
+    bar.innerHTML = statusHtml(text, { warn: opt.warn, undo: opt.undo ?? undoStack.length > 0, undoLabel: opt.undoLabel });
     if (text) KK.flash(bar);
   }
 
@@ -64,7 +65,7 @@
   async function undoLast() {
     const last = undoStack.pop(); if (!last) return;
     quiet++;
-    try { await last.undo(); setStatus(`元に戻しました：${last.msg}`, { undo: undoStack.length > 0 }); }
+    try { await last.undo(); setStatus(`取り消しました（${last.msg.replace(/。.*$/, '')}）`, { undo: undoStack.length > 0, undoLabel: `さらに戻す（あと ${undoStack.length} 件）` }); }
     catch (e) { setStatus(`元に戻せませんでした：${e.message}`, { warn: true }); }
     finally { quiet--; }
     KK.fieldPop.close();

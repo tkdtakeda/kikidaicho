@@ -205,6 +205,16 @@
         if (renamed.length) KK.migrate.notes.push(`分類ごとの表示名をやめました（${renamed.join('、')}）。名前を変えるときは「分類と型式」で項目の名前を変えてください（大分類のすべての分類に効きます）`);
         return ops.length;
       }
+    },
+    {
+      version: 8,
+      label: '分類の最小表示量の空欄を「入力値のまま」にする（動きは同じ。決めたことを画面に出すため）',
+      async run() {
+        const repo = KK.repo;
+        const ops = repo.categories.list().filter((c) => !c.resolution).map((c) => repo.put('categories', { ...c, resolution: KK.num.RAW }));
+        if (ops.length) await repo.commit(ops, 'migrate');
+        return ops.length;
+      }
     }
   ];
 

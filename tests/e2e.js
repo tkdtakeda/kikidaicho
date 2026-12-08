@@ -685,6 +685,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
     (await page.getAttribute(resCell, 'placeholder')).includes('入力値のまま'));
   await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
   check('分類の最小表示量も元に戻せる', await KK(() => window.KK.repo.categories.get('cat-micro').resolution) === '0.001');
+  check('新しい分類の最小表示量は「入力値のまま」で始まり、空欄にしても「入力値のまま」になる', await KK(async () => {
+    const K = window.KK; const { id } = await K.setup.createCategory('measure'); const r1 = K.repo.categories.get(id).resolution;
+    await K.setup.updateCategory(id, { resolution: '0.01' }); await K.setup.updateCategory(id, { resolution: '' }); const r2 = K.repo.categories.get(id).resolution;
+    await K.setup.removeCategory(id); return r1 === 'raw' && r2 === 'raw'; }));
   await shot('12-setup-models');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await KK(async ([k, id]) => { const K = window.KK; await K.setup.removeField('measure', 'cat-micro', k); await K.setup.removeModel(id); }, [kenKey, sm75]);
