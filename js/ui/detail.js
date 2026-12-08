@@ -270,7 +270,7 @@
       }
       else if (t.closest('[data-add-child]')) KK.assetForm.openNew({ parentId: KK.repo.assets.topOf(KK.state.get().selectedId).id });
       else if (t.closest('[data-open-company]')) KK.directoryUi.openCard(t.closest('[data-open-company]').dataset.openCompany);
-      else if (t.closest('[data-open-model]')) KK.directoryUi.openModels(t.closest('[data-open-model]').dataset.openModel);
+      else if (t.closest('[data-open-model]')) KK.setupUi.open({ modelId: t.closest('[data-open-model]').dataset.openModel });
       else if (t.closest('[data-goto]')) KK.ledger.select(t.closest('[data-goto]').dataset.goto, { scroll: true });
       else if (t.closest('[data-del-att]')) {
         const id = t.closest('[data-del-att]').dataset.delAtt;

@@ -1,11 +1,10 @@
-/* ── 会社・型式の画面 ──
-   会社：一覧＋編集（担当者は複数、追加の項目は利用者が決める）と、名前を押すと開く会社の小窓。
-   型式：分類ごとの一覧＋編集（型番は空欄可、測定範囲・最小表示量・分類の項目・メーカー）。 */
+/* ── 会社の画面 ──
+   一覧＋編集（担当者は複数、追加の項目は利用者が決める）と、名前を押すと開く会社の小窓。
+   型式は「分類と型式」の窓（setup/window.js）で、分類の中の表として編集する。 */
 (function () {
   'use strict';
   const KK = window.KK;
   const { esc, uid, norm } = KK.util;
-  const I = KK.inherit;
   const D = KK.directory;
 
   const showAssets = (query) => { KK.state.set({ query, searchScope: 'all', locationId: 'ALL', statusFilter: 'all', selectedId: null }); KK.toast(`「${query}」で台帳を絞り込みました`, { kind: 'info' }); };
@@ -153,121 +152,5 @@
     return defs;
   }
 
-  // ════ 型式の一覧・編集 ════
-  let mdWin = null, mdEdit = null, mdQuery = '';
-
-  function mdListHtml() {
-    const q = norm(mdQuery);
-    const groups = KK.repo.categories.list().filter((c) => KK.useField(c, 'model')).map((c) => {
-      const list = KK.repo.models.forCategory(c.id).filter((m) => !q || norm(`${m.modelNo} ${m.name} ${I.companyName(m.makerId)}`).includes(q));
-      return list.length ? `<div class="mlist__label">${esc(c.name)}</div>` + list.map((m) => `<button class="mlist__item" data-md="${m.id}" aria-current="${mdEdit?.id === m.id}">
-          <span>${esc(I.modelLabel(m))}</span><span class="sub">${D.modelUsage(m.id)}</span></button>`).join('') : '';
-    }).join('');
-    return `<label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-md-q value="${esc(mdQuery)}" placeholder="型番・名称・メーカーで探す"></label>
-      <div class="mlist__scroll">${groups || '<div class="sub">型式はまだありません</div>'}</div>
-      <button class="btn btn--ghost mlist__add" data-md-new><i class="fa-solid fa-plus"></i>型式を追加</button>`;
-  }
-
-  function mdEditorHtml() {
-    if (!mdEdit) return '<div class="empty">左の一覧から型式を選んでください</div>';
-    const m = mdEdit; const cat = KK.repo.categories.get(m.categoryId);
-    const used = KK.repo.models.get(m.id) ? D.modelUsage(m.id) : 0;
-    const ctx = { categoryId: m.categoryId, resolution: m.resolution, unit: m.unit, modelId: null, props: {} };
-    const unitLabel = KK.units.label(m.unit ?? cat?.unit ?? '');
-    const use = (id) => KK.useField(cat, id);
-    const L = (id) => esc(KK.fieldLabel(cat, id));
-    const modelFields = KK.catFields(cat).filter((f) => (f.place || 'asset') === 'model');
-    return `
-      <div class="form-grid" data-md-form>
-        <div class="field span-3"><label>分類<span class="req">*</span></label><select class="input" data-md-f="categoryId">${KK.repo.categories.list().filter((c) => KK.useField(c, 'model') || c.id === m.categoryId).map((c) => `<option value="${c.id}"${c.id === m.categoryId ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-        <div class="field span-3">${use('maker') ? `<label>${L('maker')}</label>${KK.combo.html({ name: 'mdMaker', field: 'makerId', id: m.makerId, label: I.companyName(m.makerId), placeholder: '会社名で探す' })}` : ''}</div>
-        <div class="field span-3"><label>型番 <span class="sub">（空欄可）</span></label><input class="input" data-md-f="modelNo" value="${esc(m.modelNo || '')}" placeholder="例：SM-25D"></div>
-        <div class="field span-3"><label>名称</label><input class="input" data-md-f="name" value="${esc(m.name || '')}" placeholder="例：デジタル外側マイクロ"></div>
-        ${use('range') ? `<div class="field span-2"><label>${L('range')}</label><div class="range-row"><input class="input" data-md-f="rangeMin" inputmode="decimal" value="${esc(m.range?.min ?? '')}" placeholder="下限"><span>〜</span>
-          <input class="input" data-md-f="rangeMax" inputmode="decimal" value="${esc(m.range?.max ?? '')}" placeholder="上限"><span class="unit">${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div></div>` : ''}
-        ${use('unit') ? `<div class="field span-2"><label>${L('unit')}</label><select class="input" data-md-f="unit">${KK.units.options(m.unit ?? null, { inherit: `分類に従う（${KK.units.label(cat?.unit ?? '')}）` })}</select></div>` : ''}
-        ${use('resolution') ? `<div class="field span-2"><label>${L('resolution')}</label><input class="input" data-md-f="resolution" inputmode="decimal" value="${esc(m.resolution || '')}" placeholder="${esc(cat?.resolution || '0.001')}">
-          <span class="hint">空欄なら分類の ${esc(cat?.resolution || '—')}</span></div>` : ''}
-        ${modelFields.length ? `<div class="form-sep">${esc(cat.name)} の項目（「型式で決める」項目。この型式の機器に引き継ぐ）</div>` : ''}
-        ${modelFields.map((f) => `<div class="field ${f.type === 'longtext' ? 'span-6' : 'span-2'}"><label>${esc(f.label)}</label>${KK.fieldTypes.get(f.type)?.input(f, m.props?.[f.key] ?? '', ctx) || ''}</div>`).join('')}
-        <div class="field span-6"><label>備考</label><textarea class="input input--area" data-md-f="note" rows="2">${esc(m.note || '')}</textarea></div>
-      </div>
-      <div class="editor-foot">
-        <button class="btn btn--ghost" data-md-del ${used ? 'disabled' : ''} title="${used ? `${used} 台が使っているため削除できません` : '削除'}"><i class="fa-solid fa-trash-can"></i>型式を削除</button>
-        <span class="sub">${used ? `${used} 台が使用中` : ''}</span><span class="spacer"></span>
-        <button class="btn" data-md-show ${used ? '' : 'disabled'}><i class="fa-solid fa-filter"></i>機器を表示</button>
-        <button class="btn btn--primary" data-md-save><i class="fa-solid fa-check"></i>型式を保存</button>
-      </div>`;
-  }
-
-  function mdRead() {
-    const root = mdWin.querySelector('[data-md-form]'); if (!root) return;
-    const v = {}; root.querySelectorAll('[data-md-f]').forEach((el) => { v[el.dataset.mdF] = el.value.trim(); });
-    mdEdit.categoryId = v.categoryId; mdEdit.modelNo = v.modelNo; mdEdit.name = v.name; mdEdit.note = v.note;
-    if ('unit' in v) mdEdit.unit = v.unit === '__inherit' ? null : v.unit;
-    if ('resolution' in v) mdEdit.resolution = KK.num.clean(v.resolution) || (v.resolution ? v.resolution : null);
-    if ('rangeMin' in v) {
-      const mn = KK.num.clean(v.rangeMin) ?? v.rangeMin, mx = KK.num.clean(v.rangeMax) ?? v.rangeMax;
-      mdEdit.range = mn || mx ? { min: mn || '', max: mx || '', unit: null } : null;
-    }
-    const mk = root.querySelector('[data-field="makerId"]'); if (mk) mdEdit.makerId = mk.value || null;
-    const cat = KK.repo.categories.get(mdEdit.categoryId); const props = {};
-    KK.catFields(cat).forEach((f) => { const el = root.querySelector(`[data-prop="${CSS.escape(f.key)}"]`); if (el) props[f.key] = KK.fieldTypes.get(f.type)?.read(el) ?? el.value; });
-    mdEdit.props = { ...(mdEdit.props || {}), ...props };
-  }
-  function mdRender() {
-    mdWin.querySelector('.mlist').innerHTML = mdListHtml();
-    mdWin.querySelector('.meditor').innerHTML = mdEditorHtml();
-  }
-  function mdSelect(id) { const m = KK.repo.models.get(id); mdEdit = m ? JSON.parse(JSON.stringify(m)) : null; mdRender(); }
-  async function mdSave() {
-    if (KK.combo.unmatched(mdWin)) { KK.toast('メーカーが一覧にありません。候補から選ぶか「新しく登録」を選んでください', { kind: 'warn' }); return; }
-    mdRead();
-    if (!mdEdit.modelNo && !mdEdit.name) { KK.toast('型番か名称のどちらかを入力してください', { kind: 'warn' }); return; }
-    if (mdEdit.resolution && !(Number(KK.num.clean(mdEdit.resolution)) > 0)) { KK.toast('最小表示量は 0.001 のような正の数で入力してください', { kind: 'warn' }); return; }
-    if (mdEdit.range && ((mdEdit.range.min && KK.num.clean(mdEdit.range.min) === null) || (mdEdit.range.max && KK.num.clean(mdEdit.range.max) === null))) { KK.toast('測定範囲は数値で入力してください', { kind: 'warn' }); return; }
-    const dup = mdEdit.modelNo && KK.repo.models.list().find((x) => x.id !== mdEdit.id && x.categoryId === mdEdit.categoryId && norm(x.modelNo) === norm(mdEdit.modelNo));
-    if (dup) { KK.toast(`型番「${mdEdit.modelNo}」はこの分類に既にあります`, { kind: 'warn' }); return; }
-    const before = KK.repo.models.get(mdEdit.id);
-    const saved = { ...mdEdit, sample: before ? before.sample : false, updatedAt: KK.util.nowIso() };
-    await KK.repo.models.save(saved);
-    KK.toast(`型式「${I.modelLabel(saved)}」を保存しました${D.modelUsage(saved.id) ? `（${D.modelUsage(saved.id)} 台に反映）` : ''}`, before ? { undo: () => KK.repo.models.save(before) } : {});
-    if (!mdWin) return;
-    mdSelect(saved.id); KK.flash(mdWin.querySelector('.editor-foot'));
-  }
-
-  function openModels(selectId, preset = {}) {
-    mdQuery = '';
-    mdWin = KK.floating({ id: 'mdWin', title: '型式', icon: 'fa-tag', width: 900,
-      body: '<div class="master"><nav class="mlist"></nav><div class="meditor"></div></div>', onClose: () => { mdWin = null; mdEdit = null; } });
-    const firstShown = KK.repo.categories.list().map((c) => KK.repo.models.forCategory(c.id)[0]).find(Boolean);
-    mdSelect(selectId || firstShown?.id);
-    if (!selectId && preset.categoryId && !mdEdit) { mdEdit = { id: uid('md'), categoryId: preset.categoryId, modelNo: '', name: '', makerId: null, range: null, unit: null, resolution: null, props: {}, note: '' }; mdRender(); }
-    KK.combo.wire(mdWin, { mdMaker: { items: () => D.companyItems('maker'), create: (t) => D.createCompany(t) } });
-    mdWin.addEventListener('input', (e) => { if (e.target.matches('[data-md-q]')) { mdQuery = e.target.value; mdWin.querySelector('.mlist').innerHTML = mdListHtml(); const q = mdWin.querySelector('[data-md-q]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } });
-    mdWin.addEventListener('change', (e) => { if (e.target.dataset.mdF === 'categoryId' || e.target.dataset.mdF === 'unit' || e.target.dataset.mdF === 'resolution') { mdRead(); mdRender(); } });
-    mdWin.addEventListener('click', async (e) => {
-      const t = e.target;
-      const it = t.closest('[data-md]'); if (it) { mdSelect(it.dataset.md); return; }
-      if (t.closest('[data-md-new]')) { mdEdit = { id: uid('md'), categoryId: mdEdit?.categoryId || KK.repo.categories.list()[0]?.id, modelNo: '', name: '', makerId: null, range: null, unit: null, resolution: null, props: {}, note: '' }; mdRender(); mdWin.querySelector('[data-md-f="modelNo"]').focus(); return; }
-      if (!mdEdit) return;
-      if (t.closest('[data-md-save]')) mdSave();
-      else if (t.closest('[data-md-show]')) showAssets(mdEdit.modelNo || mdEdit.name);
-      else if (t.closest('[data-md-del]')) {
-        const before = KK.repo.models.get(mdEdit.id);
-        if (before) await KK.repo.commit([KK.repo.del('models', before.id)], 'models');
-        mdEdit = null; if (mdWin) mdRender();
-        if (before) KK.toast(`型式「${I.modelLabel(before)}」を削除しました`, { kind: 'warn', undo: () => KK.repo.models.save(before) });
-      }
-    });
-    mdWin.addEventListener('focusout', (e) => {
-      if (!e.target.matches('[data-num]')) return;
-      const d = e.target.dataset.digits === '' ? null : Number(e.target.dataset.digits);
-      const r = KK.num.format(e.target.value, d); if (r.valid && r.text !== e.target.value) { e.target.value = r.text; KK.flash(e.target); }
-    });
-    mdWin.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); mdSave(); } });
-    KK.wireFormAssist(mdWin);
-  }
-
-  KK.directoryUi = { openCard, openCompanies, openModels };
+  KK.directoryUi = { openCard, openCompanies };
 })();

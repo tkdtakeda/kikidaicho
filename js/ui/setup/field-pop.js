@@ -1,0 +1,249 @@
+/* ── 項目の小窓（分類と型式の窓の中で、チップ・列見出しの近くに開く） ──
+   1 つの項目の定義を、その場で変える。変えるたびに自動で保存し、窓の上の帯で「元に戻す」を出す。
+   新しく足すときだけ「追加する」で保存する（名前が決まるまで項目にならないため）。
+   ctl：{ win(), view(), done(msg, undo), warn(msg), refresh() }（window.js から渡す） */
+(function () {
+  'use strict';
+  const KK = window.KK;
+  const { esc } = KK.util;
+  const S = () => KK.setup;
+  const KF = () => KK.kindFields;
+
+  let st = null; // { ctl, kind, catId, key|null, draft? , anchorSel }
+
+  /** 定義を画面用にまとめる（その時点の保存済みの値から作る） */
+  function info(kind, catId, key) {
+    const cat = KK.repo.categories.get(catId);
+    const kf = KF().get(kind, key);
+    if (kf) {
+      const n = KK.repo.categories.list().filter((c) => c.kind === kind).length;
+      const b = cat ? KK.builtin(cat, key) : { use: true, locked: '' };
+      return { key, home: 'kind', builtin: kf.builtin, label: kf.builtin ? (kf.label === kf.defaultLabel ? '' : kf.label) : kf.label,
+        placeholder: kf.builtin ? kf.defaultLabel : '項目名', shown: kf.label, type: kf.type || 'text', unit: kf.unit || '', digits: kf.digits ?? '',
+        options: kf.options || [], format: kf.format, textual: kf.textual, place: kf.place, typeLabel: kf.typeLabel, use: b.use, locked: b.locked, kindCount: n };
+    }
+    const f = (cat?.fields || []).find((x) => x.key === key);
+    if (!f) return null;
+    return { key, home: 'cat', builtin: false, label: f.label, placeholder: '項目名', shown: f.label, type: f.type || 'text', unit: f.unit || '', digits: f.digits ?? '',
+      options: f.options || [], format: (f.type || 'text') === 'text' ? (f.format || 'free') : null, textual: (f.type || 'text') === 'text', place: f.place || 'asset', required: !!f.required, use: true, locked: '' };
+  }
+
+  const seg = (name, value, opts, disabledWhy = '') => `<div class="seg" role="group" data-p="${name}">${opts.map(([v, label, icon]) =>
+    `<button type="button" class="seg__btn" data-v="${v}" aria-pressed="${v === value}" ${disabledWhy ? `disabled title="${esc(disabledWhy)}"` : ''}>${icon ? `<i class="fa-solid ${icon}"></i>` : ''}${esc(label)}</button>`).join('')}</div>`;
+
+  /** 型に応じた細かい設定（単位・桁／選択肢／書式） */
+  function detailHtml(f, busyWhy) {
+    const parts = [];
+    if (!f.builtin) {
+      parts.push(`<div class="field"><label>型</label><select class="input" data-p="type" ${busyWhy ? `disabled title="${esc(busyWhy)}"` : ''}>${KK.fieldTypes.list().map((t) => `<option value="${t.id}"${t.id === f.type ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></div>`);
+      if (f.type === 'number') parts.push(`<div class="fpop__row"><div class="field"><label>単位</label><select class="input" data-p="unit">${KK.units.options(f.unit || '')}</select></div>
+        <div class="field"><label>表示の桁</label><select class="input" data-p="digits" title="入力どおり：打った桁で表示／機器の表示桁：機器の最小表示量にそろえる">${KK.num.fieldDigitOptions(f.digits)}</select></div></div>`);
+      if (f.type === 'select') parts.push(`<div class="field"><label>選択肢 <span class="sub">「、」で区切る</span></label><input class="input" data-p="options" value="${esc((f.options || []).join('、'))}" placeholder="例：デジタル、ダイヤル"></div>`);
+    }
+    if (f.textual) parts.push(`<div class="field"><label>書式</label>${seg('format', f.format || 'free', Object.entries(KF().FORMATS).map(([k, x]) => [k, x.label]))}
+      <span class="hint">${esc(KF().FORMATS[f.format || 'free'].hint)}</span></div>`);
+    return parts.join('');
+  }
+
+  function html() {
+    const { kind, catId, key } = st;
+    const kindLabel = KK.kinds.get(kind).label;
+    const cat = KK.repo.categories.get(catId);
+    if (!key) return newHtml(kindLabel, cat);
+    const f = info(kind, catId, key);
+    if (!f) return '';
+    const busy = S().identityUse(kind, key);
+    const busyWhy = busy ? `${busy}、「文字」「機器ごと」のままにします` : '';
+    const where = f.builtin ? `組み込みの項目（${esc(f.typeLabel)}）・${esc(kindLabel)}のすべての分類に出ます`
+      : f.home === 'kind' ? `${esc(kindLabel)}のすべての分類（${f.kindCount} 分類）に共通の項目です` : `${esc(cat?.name || '')}だけの項目です`;
+    const removeWhy = S().removeBlock(kind, catId, key);
+    const room = S().moveRoom(kind, catId, key);
+    const placeOpts = [['asset', '機器ごと', 'fa-ruler-combined'], ['model', '型式で決める', 'fa-tag']];
+    return `
+      <div class="fpop__head"><i class="fa-solid ${f.builtin ? 'fa-lock' : 'fa-pen'} sub"></i><b>${esc(f.shown)}</b>
+        <button type="button" class="btn btn--ghost btn--icon" data-pclose title="閉じる (Esc)"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="fpop__where">${where}</div>
+      <div class="field"><label>項目名</label><input class="input" data-p="label" value="${esc(f.label)}" placeholder="${esc(f.placeholder)}">
+        ${f.home === 'kind' ? `<span class="hint">名前は${esc(kindLabel)}のすべての分類で変わります${f.builtin ? '（空欄なら「' + esc(f.placeholder) + '」）' : ''}</span>` : ''}</div>
+      ${detailHtml(f, busyWhy)}
+      ${f.builtin ? `<div class="field"><label>値を入れる場所</label><div class="why"><i class="fa-solid fa-${f.place === 'model' ? 'tag' : 'ruler-combined'}"></i>${f.place === 'model' ? '型式で決める（型式の表の列）' : '機器ごと（機器の登録で入れる）'}</div></div>`
+        : `<div class="field"><label>値を入れる場所</label>${seg('place', f.place, placeOpts, busyWhy)}
+          <span class="hint">${f.place === 'model' ? '下の型式の表の列になり、型式を選んだ機器に引き継ぎます' : '機器の登録・編集で 1 台ずつ入れます'}</span></div>`}
+      ${!f.builtin && catId ? `<div class="field"><label>どの分類に出すか</label>${seg('scope', f.home === 'kind' ? 'kind' : 'cat', [['cat', `${cat.name}だけ`], ['kind', `${kindLabel}すべて`]], f.home === 'kind' && busy ? `${busy}、${kindLabel}すべてのままにします` : '')}</div>` : ''}
+      ${f.home === 'cat' ? `<label class="fpop__check"><input type="checkbox" data-p="required" ${f.required ? 'checked' : ''}><span>登録で必須にする</span></label>` : ''}
+      ${f.home === 'kind' && catId ? `<label class="fpop__check"><input type="checkbox" data-p="use" ${f.use ? 'checked' : ''} ${f.locked ? `disabled title="${esc(f.locked)}"` : ''}><span>${esc(cat.name)}で使う</span></label>
+        ${f.locked ? `<div class="why"><i class="fa-solid fa-lock"></i>${esc(f.locked)}</div>` : ''}` : ''}
+      <div class="fpop__foot">
+        <button type="button" class="btn btn--ghost btn--icon" data-pmove="-1" title="前へ" ${room.prev ? '' : 'disabled'}><i class="fa-solid fa-arrow-left"></i></button>
+        <button type="button" class="btn btn--ghost btn--icon" data-pmove="1" title="後へ" ${room.next ? '' : 'disabled'}><i class="fa-solid fa-arrow-right"></i></button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn--ghost" data-premove ${removeWhy ? `disabled title="${esc(removeWhy)}"` : `title="${f.home === 'kind' ? `${esc(kindLabel)}のすべての分類から外します` : 'この分類から外します'}（入れた値は残ります）"`}>
+          <i class="fa-solid fa-trash-can"></i>${f.home === 'kind' ? `${esc(kindLabel)}から外す` : '外す'}</button>
+      </div>
+      ${removeWhy ? `<div class="why"><i class="fa-solid fa-lock"></i>${esc(removeWhy)}</div>` : ''}`;
+  }
+
+  /** 新しい項目：名前・型・置き場所を決めて「追加する」 */
+  function newHtml(kindLabel, cat) {
+    const d = st.draft;
+    return `
+      <div class="fpop__head"><i class="fa-solid fa-plus sub"></i><b>${d.place === 'model' ? '型式で決める項目を追加' : '項目を追加'}</b>
+        <button type="button" class="btn btn--ghost btn--icon" data-pclose title="閉じる (Esc)"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="field"><label>項目名<span class="req">*</span></label><input class="input" data-d="label" value="${esc(d.label)}" placeholder="${d.place === 'model' ? '例：器差許容値' : '例：購入日'}">
+        <span class="field-error" data-derr ${d.err ? '' : 'hidden'}><i class="fa-solid fa-circle-exclamation"></i>${esc(d.err || '')}</span></div>
+      ${detailHtml({ ...d, builtin: false, textual: d.type === 'text', format: d.format || 'free' }, '')}
+      <div class="field"><label>値を入れる場所</label>${seg('place', d.place, [['asset', '機器ごと', 'fa-ruler-combined'], ['model', '型式で決める', 'fa-tag']])}</div>
+      ${cat ? `<div class="field"><label>どの分類に出すか</label>${seg('scope', d.scope, [['cat', `${cat.name}だけ`], ['kind', `${kindLabel}すべて`]])}</div>` : ''}
+      <div class="fpop__foot"><span class="spacer"></span><button type="button" class="btn btn--primary" data-padd><i class="fa-solid fa-check"></i>追加する</button></div>`;
+  }
+
+  function host() { return st?.ctl.win()?.querySelector('.setup__view'); }
+  function el() { return host()?.querySelector('.fpop'); }
+
+  /** 開いている小窓を、目印の近くに置き直す */
+  function position() {
+    const box = el(); const h = host(); if (!box || !h) return;
+    const a = h.querySelector(st.anchorSel);
+    h.querySelectorAll('[aria-expanded="true"]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
+    if (!a) return;
+    a.setAttribute('aria-expanded', 'true');
+    const hr = h.getBoundingClientRect(); const ar = a.getBoundingClientRect();
+    const left = Math.max(8, Math.min(ar.left - hr.left + h.scrollLeft, h.clientWidth - box.offsetWidth - 8));
+    // 目印の下に置く。下に収まらなければ上、どちらにも収まらなければ見える範囲の下端にそろえる
+    const below = ar.bottom - hr.top + h.scrollTop + 4;
+    const above = ar.top - hr.top + h.scrollTop - box.offsetHeight - 4;
+    const bottom = h.scrollTop + h.clientHeight - box.offsetHeight - 4;
+    const top = below <= bottom ? below : above >= h.scrollTop ? above : bottom;
+    box.style.left = `${left}px`; box.style.top = `${Math.max(h.scrollTop + 4, top)}px`;
+  }
+
+  /** 描き直す。入力中の欄（data-p / data-d）にはフォーカスを戻す */
+  function draw() {
+    const h = host(); if (!h || !st) return;
+    const active = document.activeElement;
+    const focusSel = active && el()?.contains(active) ? (active.dataset.p ? `[data-p="${active.dataset.p}"]` : active.dataset.d ? `[data-d="${active.dataset.d}"]` : null) : null;
+    const body = html();
+    if (!body) { close(); return; }
+    let box = el();
+    if (!box) { box = document.createElement('div'); box.className = 'fpop'; box.setAttribute('role', 'dialog'); h.appendChild(box); wire(box); }
+    box.innerHTML = body;
+    box.setAttribute('aria-label', st.key ? '項目の設定' : '項目を追加');
+    position();
+    if (focusSel) box.querySelector(focusSel)?.focus();
+  }
+
+  async function run(fn, msg) {
+    const ctl = st.ctl;
+    try {
+      const undo = await fn();
+      ctl.done(msg, undo);
+      ctl.refresh();
+    } catch (e) { ctl.warn(e.message); draw(); }
+  }
+
+  function readDraft(box) {
+    const d = st.draft;
+    box.querySelectorAll('[data-d], select[data-p], input[data-p="options"]').forEach((x) => {
+      const k = x.dataset.d || x.dataset.p;
+      d[k] = k === 'options' ? x.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) : x.value;
+    });
+  }
+
+  async function add(box) {
+    readDraft(box);
+    const d = st.draft;
+    try {
+      const { key, undo } = await S().addField(st.kind, st.catId, d);
+      st.ctl.done(`項目「${d.label.trim()}」を追加しました`, undo);
+      close();
+      st0.ctl.refresh({ flash: `[data-fkey="${key}"]` });
+    } catch (e) { d.err = e.message; draw(); box.querySelector('[data-d="label"]')?.focus(); }
+  }
+  let st0 = null; // 閉じたあとも refresh に使う
+
+  function wire(box) {
+    box.addEventListener('click', (e) => {
+      const t = e.target;
+      if (t.closest('[data-pclose]')) { close(); return; }
+      if (t.closest('[data-padd]')) { add(box); return; }
+      const sb = t.closest('.seg[data-p] .seg__btn');
+      if (sb && !sb.disabled) {
+        const k = sb.closest('.seg').dataset.p; const v = sb.dataset.v;
+        if (!st.key) { readDraft(box); st.draft[k] = v; draw(); return; }
+        if (k === 'scope') run(() => S().setFieldScope(st.kind, st.catId, st.key, v), v === 'kind' ? `「${info(st.kind, st.catId, st.key).shown}」を${KK.kinds.get(st.kind).label}すべてに出すようにしました` : `「${info(st.kind, st.catId, st.key).shown}」をこの分類だけにしました`);
+        else run(() => S().updateField(st.kind, st.catId, st.key, { [k]: v }), `「${info(st.kind, st.catId, st.key).shown}」を変えました`);
+        return;
+      }
+      const mv = t.closest('[data-pmove]');
+      if (mv) { run(() => S().moveField(st.kind, st.catId, st.key, Number(mv.dataset.pmove)), `「${info(st.kind, st.catId, st.key).shown}」を並べ替えました`); return; }
+      if (t.closest('[data-premove]')) {
+        const name = info(st.kind, st.catId, st.key).shown; const ctl = st.ctl;
+        S().removeField(st.kind, st.catId, st.key).then((undo) => {
+          close();
+          KK.toast(`項目「${name}」を外しました（入れた値は残っています）`, { kind: 'warn', undo: async () => { await undo(); ctl.refresh(); } });
+          ctl.done(`項目「${name}」を外しました`, undo);
+          ctl.refresh();
+        }).catch((err) => ctl.warn(err.message));
+      }
+    });
+    box.addEventListener('change', (e) => {
+      const p = e.target.dataset.p;
+      if (!st.key) { readDraft(box); if (e.target.matches('select')) draw(); return; }
+      const name = info(st.kind, st.catId, st.key)?.shown || '';
+      if (p === 'use') run(() => S().setUse(st.catId, st.key, e.target.checked), `${KK.repo.categories.get(st.catId).name}で「${name}」を${e.target.checked ? '使う' : '使わない'}ようにしました`);
+      else if (p === 'required') run(() => S().updateField(st.kind, st.catId, st.key, { required: e.target.checked }), `「${name}」を${e.target.checked ? '必須に' : '必須でなく'}しました`);
+      else if (p === 'label') saveLabel(e.target);
+      else if (p === 'options') run(() => S().updateField(st.kind, st.catId, st.key, { options: e.target.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) }), `「${name}」の選択肢を変えました`);
+      else if (p) run(() => S().updateField(st.kind, st.catId, st.key, { [p]: e.target.value }), `「${name}」を変えました`);
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      if (!st.key && e.target.dataset.d === 'label') { e.preventDefault(); e.stopPropagation(); add(box); }
+      else if (e.target.dataset.p === 'label') { e.preventDefault(); e.stopPropagation(); saveLabel(e.target); }
+    });
+    box.addEventListener('input', (e) => { if (e.target.dataset.d === 'label' && st.draft.err) { st.draft.err = ''; box.querySelector('[data-derr]').hidden = true; } });
+  }
+  function saveLabel(input) {
+    const f = info(st.kind, st.catId, st.key); if (!f) return;
+    if (input.value.trim() === (f.label || '')) return;
+    run(() => S().updateField(st.kind, st.catId, st.key, { label: input.value }), `項目名を「${input.value.trim() || f.placeholder}」にしました`);
+  }
+
+  function close() {
+    const box = el(); box?.remove();
+    host()?.querySelectorAll('[aria-expanded="true"]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
+    st = null;
+  }
+
+  // Esc は小窓だけを閉じる（フォーカスが窓の外にあっても、窓ごと閉じない）
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !st || !el()) return;
+    if (e.target.closest?.('.combo') && e.target.closest('.combo').querySelector('.combo__list:not([hidden])')) return;
+    e.stopPropagation(); e.preventDefault();
+    const sel = st.anchorSel; const h = host();
+    close();
+    h?.querySelector(sel)?.focus();
+  }, true);
+
+  KK.fieldPop = {
+    /** 既存の項目を開く */
+    open({ ctl, kind, catId, key, anchorSel }) {
+      if (st && st.key === key && st.catId === catId && el()) { close(); return; }
+      close();
+      st = st0 = { ctl, kind, catId, key, anchorSel };
+      draw();
+      el()?.querySelector('[data-p="label"]')?.focus();
+    },
+    /** 新しい項目を足す小窓 */
+    openNew({ ctl, kind, catId, place = 'asset', scope = 'cat', anchorSel }) {
+      close();
+      st = st0 = { ctl, kind, catId, key: null, anchorSel, draft: { label: '', type: 'text', place, scope: catId ? scope : 'kind', unit: '', digits: '', options: [], format: 'free', err: '' } };
+      draw();
+      el()?.querySelector('[data-d="label"]')?.focus();
+    },
+    /** 窓を描き直したあとに呼ぶ：開いていれば描き直す */
+    redraw() { if (st) draw(); },
+    close,
+    isOpen: () => !!st && !!el()
+  };
+})();

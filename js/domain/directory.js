@@ -66,7 +66,7 @@
       if (!categoryId) throw new Error('先に分類を選んでください');
       const m = { id: U.uid('md'), categoryId, modelNo: t, name: '', makerId: null, range: null, unit: null, resolution: null, props: {}, note: '', createdAt: U.nowIso(), ...extra };
       await repo().models.save(m);
-      KK.toast(`型式「${t}」を登録しました。測定範囲などは「型式」の画面で追加できます`, { kind: 'info' });
+      KK.toast(`型式「${t}」を登録しました。測定範囲などは「分類と型式」の型式の表で入れられます`, { kind: 'info' });
       return m.id;
     },
 

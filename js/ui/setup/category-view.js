@@ -1,0 +1,153 @@
+/* ── 分類の画面：基本・① 1 台ずつ入れる項目・② 型式の表 ──
+   ② の表は「列＝型式で決める項目、行＝型式」。項目を決める場所と、型式ごとの値を入れる場所を同じ表にする。
+   列見出しを押すと項目の小窓が開き、表の右端の ＋ で列（＝型式で決める項目）を足せる。
+   値は欄を出たとき（Enter・Tab）に自動で保存し、窓の上の帯で「元に戻す」を出す。
+   最後の行（点線）に型番か名称を入れると、新しい型式として登録する。 */
+(function () {
+  'use strict';
+  const KK = window.KK;
+  const { esc, norm } = KK.util;
+  const KF = () => KK.kindFields;
+  const S = () => KK.setup;
+  const I = () => KK.inherit;
+  const D = () => KK.directory;
+
+  const MODEL_BUILTINS = ['maker', 'range', 'unit', 'resolution'];
+
+  /** 分類の項目の一覧（大分類の共通の項目 → 分類だけの項目） */
+  function items(cat) {
+    const kind = cat.kind;
+    const idn = KF().identity(kind);
+    const sk = KK.storageKeyOf(cat);
+    const custom = new Map(KK.catFields(cat).map((f) => [f.key, f]));
+    const fromKind = KF().list(kind).map((f) => {
+      const b = KK.builtin(cat, f.id);
+      return { key: f.id, label: f.label, builtin: f.builtin, home: 'kind', place: f.place, use: b.use, locked: b.locked,
+        ident: f.id === idn.id, storage: idn.scope === 'location' && sk === f.id && sk !== idn.id, def: custom.get(f.id) || f };
+    });
+    const own = (cat.fields || []).map((f) => ({ key: f.key, label: f.label, builtin: false, home: 'cat', place: f.place || 'asset', use: true, required: !!f.required, def: f }));
+    return [...fromKind, ...own];
+  }
+
+  function chip(it) {
+    const pills = [it.ident ? '<span class="pill pill--ident">見分ける</span>' : '', it.storage ? '<span class="pill" title="保管庫ではこの項目で見分けます">保管庫で見分ける</span>' : '',
+      it.home === 'kind' && !it.builtin ? `<span class="pill pill--kind" title="大分類のすべての分類に共通">共通</span>` : '', it.required ? '<span class="pill">必須</span>' : ''].join('');
+    return `<button type="button" class="fchip${it.use ? '' : ' is-off'}" data-fkey="${esc(it.key)}" title="${it.use ? '押すと名前・型・入れる場所を変えられます' : 'この分類では使っていません。押すと「使う」に戻せます'}">${it.builtin ? '<i class="fa-solid fa-lock" title="組み込みの項目"></i>' : ''}${esc(it.label)}${pills}</button>`;
+  }
+
+  // ── 基本 ──
+  function basicHtml(cat) {
+    const kinds = KK.kinds.list();
+    const used = KK.repo.categories.usage(cat.id);
+    return `
+      <div class="sv-head">
+        <input class="input sv-name" data-c="name" value="${esc(cat.name)}" aria-label="分類名">
+        <span class="sub">${used} 台・型式 ${KK.repo.models.forCategory(cat.id).length} 件</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn--ghost btn--icon" data-cmore title="その他の操作（分類の削除など）"><i class="fa-solid fa-ellipsis-vertical"></i></button>
+      </div>
+      <div class="sv-basic">
+        <div class="field"><label>大分類</label><select class="input" data-c="kind" ${used ? 'disabled title="機器が登録されている分類は、大分類を変えられません"' : ''}>${kinds.map((k) => `<option value="${k.id}"${k.id === cat.kind ? ' selected' : ''}>${esc(k.label)}</option>`).join('')}</select></div>
+        <div class="field"><label>校正周期（既定）</label><div class="unit-input"><input class="input" data-c="intervalMonths" inputmode="numeric" value="${esc(cat.intervalMonths)}"><span class="unit">か月</span></div></div>
+        <div class="field"><label>校正区分（既定）</label><select class="input" data-c="calType">${Object.entries(KK.calTypes).map(([k, t]) => `<option value="${k}"${(cat.calType || 'internal') === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></div>
+        <div class="field"><label>測定値の単位（既定）</label><div class="unit-input"><select class="input" data-c="unit">${KK.units.options(cat.unit ?? '')}</select>
+          <button type="button" class="btn btn--ghost btn--icon" data-open-units title="単位の選択肢を編集"><i class="fa-solid fa-pen-to-square"></i></button></div></div>
+        <div class="field"><label>最小表示量（既定）</label><input class="input" data-c="resolution" inputmode="decimal" value="${esc(cat.resolution || '')}" placeholder="0.001"></div>
+        <div class="field"><label>&nbsp;</label><span class="hint">${cat.resolution ? `表示桁：小数 ${KK.num.digitsOf(cat.resolution)} 桁（1 → ${esc(KK.num.format('1', KK.num.digitsOf(cat.resolution)).text)}）。型式・機器で上書きできます` : '空欄なら打ったとおりの桁で表示します'}</span></div>
+      </div>`;
+  }
+
+  // ── ① 1 台ずつ入れる項目 ──
+  function assetSecHtml(cat, list) {
+    const on = list.filter((it) => it.place === 'asset' && it.use);
+    const off = list.filter((it) => !it.use);
+    return `<section class="sv-sec">
+      <div class="sv-sec__head"><h4><span class="sv-num">1</span>1 台ずつ入れる項目</h4><span class="sub">機器の登録・編集で入れます。押すと名前・型・入れる場所を変えられます</span></div>
+      <div class="fchips">${on.map(chip).join('')}<button type="button" class="fchip fchip--add" data-fadd="asset" data-fkey="__new_asset"><i class="fa-solid fa-plus"></i>項目を追加</button></div>
+      ${off.length ? `<div class="fchips"><span class="fchips__label">この分類で使っていない項目：</span>${off.map(chip).join('')}</div>` : ''}
+    </section>`;
+  }
+
+  // ── ② 型式の表 ──
+  function colHead(it) {
+    return `<th><button type="button" class="colhead" data-fkey="${esc(it.key)}" title="押すと名前・型・使う／使わないを変えられます">${esc(it.label)}${it.def?.unit && !it.builtin ? ` <span class="sub">${esc(it.def.unit)}</span>` : ''}<i class="fa-solid fa-gear"></i></button></th>`;
+  }
+  function cellHtml(it, m, cat) {
+    const unitLabel = KK.units.label(m.unit ?? cat.unit ?? '');
+    if (it.key === 'maker') return KK.combo.html({ name: 'mdMaker', field: 'makerId', id: m.makerId, label: I().companyName(m.makerId), placeholder: '会社名で探す' });
+    if (it.key === 'range') return `<div class="range-row"><input class="input" data-cell="rangeMin" inputmode="decimal" value="${esc(m.range?.min ?? '')}" placeholder="下限" aria-label="${esc(it.label)}の下限"><span>〜</span>
+      <input class="input" data-cell="rangeMax" inputmode="decimal" value="${esc(m.range?.max ?? '')}" placeholder="上限" aria-label="${esc(it.label)}の上限"><span class="unit" data-range-unit>${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>`;
+    if (it.key === 'unit') return `<select class="input" data-cell="unit" aria-label="${esc(it.label)}">${KK.units.options(m.unit ?? null, { inherit: `分類（${KK.units.label(cat.unit ?? '')}）` })}</select>`;
+    if (it.key === 'resolution') return `<input class="input" data-cell="resolution" inputmode="decimal" value="${esc(m.resolution || '')}" placeholder="${esc(cat.resolution ? `${cat.resolution}（分類）` : '0.001')}" aria-label="${esc(it.label)}">`;
+    const ctx = { categoryId: cat.id, resolution: m.resolution, unit: m.unit, modelId: null, props: {} };
+    return KK.fieldTypes.get(it.def.type)?.input(it.def, m.props?.[it.key] ?? '', ctx) || '';
+  }
+  function rowHtml(m, cols, cat) {
+    const n = D().modelUsage(m.id);
+    return `<tr data-mid="${m.id}" data-q="${esc(norm(`${m.modelNo} ${m.name} ${I().companyName(m.makerId)}`))}">
+      <td class="col-key"><input class="input" data-cell="modelNo" value="${esc(m.modelNo || '')}" placeholder="（型番なし）" aria-label="型番"></td>
+      <td class="col-name"><input class="input" data-cell="name" value="${esc(m.name || '')}" aria-label="名称"></td>
+      ${cols.map((it) => `<td data-col="${esc(it.key)}">${cellHtml(it, m, cat)}</td>`).join('')}
+      <td class="col-n" title="この型式を使っている機器">${n} 台</td>
+      <td class="col-add"><button type="button" class="btn btn--ghost btn--icon" data-mmore title="その他の操作（機器を表示・削除）"><i class="fa-solid fa-ellipsis-vertical"></i></button></td></tr>`;
+  }
+  function modelSecHtml(cat, list, q) {
+    if (!KK.useField(cat, 'model')) {
+      return `<section class="sv-sec"><div class="sv-sec__head"><h4><span class="sv-num">2</span>型式</h4></div>
+        <div class="notice notice--info"><i class="fa-solid fa-circle-info"></i><span>この分類は型式を使いません。① の「型式」を押して「使う」にすると、ここに型式の表が出ます。</span></div></section>`;
+    }
+    const cols = list.filter((it) => it.place === 'model' && it.use);
+    const models = KK.repo.models.forCategory(cat.id);
+    const span = cols.length + 4;
+    return `<section class="sv-sec sv-sec--grow">
+      <div class="sv-sec__head"><h4><span class="sv-num">2</span>型式と、型式で決める項目</h4><span class="sub">列が項目、行が型式です。型式を選んだ機器は、この値を引き継ぎます</span>
+        <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-mq value="${esc(q)}" placeholder="型番・名称・メーカーで探す" aria-label="型式を探す"></label></div>
+      <div class="mgrid-wrap" data-combo-fixed><table class="mgrid"><thead><tr>
+        <th class="col-key">型番</th><th>名称</th>${cols.map(colHead).join('')}<th class="col-n">台数</th>
+        <th class="col-add"><button type="button" class="colhead" data-fadd="model" data-fkey="__new_model" title="型式で決める項目（列）を足す"><i class="fa-solid fa-plus"></i>列</button></th></tr></thead>
+        <tbody>${models.map((m) => rowHtml(m, cols, cat)).join('')}
+          <tr class="is-draft" data-draft><td class="col-key"><input class="input" data-new="modelNo" placeholder="＋ 型番" aria-label="新しい型式の型番"></td>
+            <td><input class="input" data-new="name" placeholder="名称" aria-label="新しい型式の名称"></td><td colspan="${span - 2}" class="sub">型番か名称を入れると型式を追加します（型番は空欄でもかまいません）</td></tr>
+        </tbody></table>
+        ${models.length ? '' : '<div class="mgrid-empty">この分類の型式はまだありません。点線の行に型番か名称を入れると追加できます。</div>'}</div>
+    </section>`;
+  }
+
+  function html(cat, q = '') {
+    const list = items(cat);
+    return basicHtml(cat) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q);
+  }
+
+  /** 型式の表を探す言葉で絞る（描き直さない） */
+  function filterRows(root, q) {
+    const n = norm(q.trim());
+    root.querySelectorAll('.mgrid tbody tr[data-mid]').forEach((tr) => { tr.hidden = !!n && !tr.dataset.q.includes(n); });
+  }
+
+  /** 行の欄から、型式に入れる値を読む */
+  function readCell(el, m, cat) {
+    const cell = el.dataset.cell;
+    if (cell === 'modelNo' || cell === 'name') return { [cell]: el.value.trim() };
+    if (cell === 'rangeMin' || cell === 'rangeMax') {
+      const row = el.closest('tr');
+      const v = (x) => { const s = row.querySelector(`[data-cell="${x}"]`).value.trim(); return KK.num.clean(s) ?? s; };
+      return { range: { min: v('rangeMin'), max: v('rangeMax'), unit: null } };
+    }
+    if (cell === 'unit') return { unit: el.value === '__inherit' ? null : el.value };
+    if (cell === 'resolution') { const s = el.value.trim(); return { resolution: s ? (KK.num.clean(s) ?? s) : null }; }
+    if (el.dataset.field === 'makerId') return { makerId: el.value || null };
+    const host = el.closest('[data-prop]');
+    if (host) {
+      const key = host.dataset.prop;
+      const f = items(cat).find((it) => it.key === key)?.def;
+      const t = KK.fieldTypes.get(f?.type || 'text');
+      const v = t.read(host);
+      const bad = t.validate ? t.validate(v) : '';
+      if (bad) throw Object.assign(new Error(`${f.label}：${bad}`), { soft: true });
+      return { props: { [key]: v } };
+    }
+    return null;
+  }
+
+  KK.setupCatView = { html, items, readCell, filterRows, MODEL_BUILTINS };
+})();

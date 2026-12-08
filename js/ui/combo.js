@@ -38,6 +38,16 @@
         : '<div class="combo__empty sub">候補がありません</div>';
       p.list.hidden = false;
       p.box._items = list;
+      place(p);
+    }
+    /** 表の中など、スクロールする枠の中の欄：一覧を枠の外に出し、下に余裕がなければ上に開く */
+    function place(p) {
+      if (!p.box.closest('[data-combo-fixed]')) return;
+      const r = p.input.getBoundingClientRect();
+      const h = Math.min(220, p.list.scrollHeight + 2);
+      const up = r.bottom + h + 8 > window.innerHeight && r.top - h - 8 > 0;
+      Object.assign(p.list.style, { position: 'fixed', left: `${r.left}px`, width: `${Math.max(r.width, 220)}px`, right: 'auto',
+        top: up ? `${r.top - h - 2}px` : `${r.bottom + 2}px`, marginTop: '0', zIndex: '80' });
     }
     async function pick(p, it) {
       let id = it.id;

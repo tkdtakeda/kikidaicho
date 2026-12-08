@@ -1,0 +1,304 @@
+/* ── 分類と型式の窓 ──
+   左：大分類 › 分類 の一覧（探す欄つき）。右：選んだものの画面。
+   ・大分類：見分け方と共通の項目（kind-view.js）
+   ・分類：基本・1 台ずつ入れる項目・型式の表（category-view.js）
+   変えたことはすぐに保存し、上の帯に「〇〇を保存しました ［元に戻す］」を出す（保存ボタンは持たない）。
+   開き方：KK.setupUi.open({ categoryId | kind | modelId }) */
+(function () {
+  'use strict';
+  const KK = window.KK;
+  const { esc, norm } = KK.util;
+  const S = () => KK.setup;
+  const V = () => KK.setupCatView;
+
+  let win = null;
+  let node = null; // { type: 'kind', kind } | { type: 'cat', id }
+  let navQuery = '';
+  let modelQuery = '';
+  let undoStack = []; // [{ msg, undo }]
+  let quiet = 0; // 自分で保存している間は、ほかの部品からの通知で描き直さない
+
+  // ── 一覧 ──
+  function navHtml() {
+    const q = norm(navQuery.trim());
+    const modelHits = (c) => (q ? KK.repo.models.forCategory(c.id).filter((m) => norm(`${m.modelNo} ${m.name} ${KK.inherit.companyName(m.makerId)}`).includes(q)).length : 0);
+    return `<label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-navq value="${esc(navQuery)}" placeholder="分類・型式で探す" aria-label="分類・型式で探す"></label>
+      ${KK.kinds.list().map((k) => {
+        const cats = KK.repo.categories.list().filter((c) => c.kind === k.id).map((c) => ({ c, hits: modelHits(c), named: !q || norm(c.name).includes(q) })).filter((x) => x.named || x.hits);
+        if (q && !cats.length) return '';
+        return `<button class="snav__kind" data-node="kind:${k.id}" aria-current="${node?.type === 'kind' && node.kind === k.id}" title="${esc(k.label)}の見分け方と共通の項目">
+            <i class="fa-solid ${k.icon}"></i>${esc(k.label)}<span class="sub"><i class="fa-solid fa-fingerprint"></i>見分け方</span></button>
+          ${cats.map(({ c, hits }) => `<button class="mlist__item snav__cat" data-node="cat:${c.id}" aria-current="${node?.type === 'cat' && node.id === c.id}">
+            <span>${esc(c.name)}</span><span class="sub${hits ? ' snav__hit' : ''}" title="${hits ? '探す言葉に一致した型式' : '型式・台数'}">${hits ? `型式 ${hits} 件が一致` : `${KK.repo.models.forCategory(c.id).length}・${KK.repo.categories.usage(c.id)} 台`}</span></button>`).join('')}
+          ${q ? '' : `<button class="btn btn--ghost btn--small snav__add" data-new-cat="${k.id}"><i class="fa-solid fa-plus"></i>分類を追加</button>`}`;
+      }).join('') || '<div class="sub">該当する分類・型式はありません</div>'}`;
+  }
+
+  // ── 状態の帯 ──
+  function statusHtml(text = '', { warn = false, undo = false } = {}) {
+    if (!text) return '<span>変えた内容はすぐに保存されます</span>';
+    return `<i class="fa-solid ${warn ? 'fa-triangle-exclamation' : 'fa-circle-check'}"></i><span data-status-msg>${esc(text)}</span>
+      ${undo ? '<button type="button" class="btn btn--ghost btn--small" data-undo title="直前の変更を取り消す"><i class="fa-solid fa-rotate-left"></i>元に戻す</button>' : ''}`;
+  }
+  function setStatus(text, opt = {}) {
+    const bar = win?.querySelector('.setup__status'); if (!bar) return;
+    bar.classList.toggle('is-warn', !!opt.warn);
+    bar.innerHTML = statusHtml(text, { warn: opt.warn, undo: opt.undo ?? undoStack.length > 0 });
+    if (text) KK.flash(bar);
+  }
+
+  /** 部品に渡す道具 */
+  const ctl = {
+    win: () => win,
+    /** 保存できた：帯に出し、取り消しを積む */
+    done(msg, undo, opt = {}) {
+      if (undo) { undoStack.push({ msg, undo }); if (undoStack.length > 30) undoStack.shift(); }
+      setStatus(msg, { warn: opt.warn });
+    },
+    /** 保存できなかった：理由を帯に出す（取り消しは出したまま） */
+    warn(msg) { setStatus(msg, { warn: true }); },
+    /** 描き直す。フォーカスのあった欄と、開いている小窓は保つ */
+    refresh(opt = {}) { render(); if (opt.flash) KK.flash(win?.querySelector(`.setup__view ${opt.flash}`)); }
+  };
+
+  async function undoLast() {
+    const last = undoStack.pop(); if (!last) return;
+    quiet++;
+    try { await last.undo(); setStatus(`元に戻しました：${last.msg}`, { undo: undoStack.length > 0 }); }
+    catch (e) { setStatus(`元に戻せませんでした：${e.message}`, { warn: true }); }
+    finally { quiet--; }
+    KK.fieldPop.close();
+    render();
+  }
+
+  // ── 描く ──
+  function focusKey(el) {
+    if (!el || !win?.contains(el)) return null;
+    const row = el.closest('[data-mid]');
+    const attr = ['data-c', 'data-cell', 'data-new', 'data-mq', 'data-navq', 'data-skey'].find((a) => el.hasAttribute(a));
+    if (attr) return `${row ? `[data-mid="${row.dataset.mid}"] ` : ''}[${attr}="${CSS.escape(el.getAttribute(attr))}"]`;
+    if (el.matches('[data-combo-input]') && row) return `[data-mid="${row.dataset.mid}"] [data-combo-input]`;
+    return null;
+  }
+  function render() {
+    if (!win) return;
+    if (node?.type === 'cat' && !KK.repo.categories.get(node.id)) node = null;
+    if (!node) { const first = KK.repo.categories.list()[0]; node = first ? { type: 'cat', id: first.id } : { type: 'kind', kind: KK.kinds.list()[0].id }; }
+    const keep = focusKey(document.activeElement);
+    const view = win.querySelector('.setup__view');
+    const scroll = view.querySelector('.mgrid-wrap')?.scrollTop || 0;
+    win.querySelector('.setup__nav').innerHTML = navHtml();
+    view.innerHTML = node.type === 'kind' ? KK.setupKindView.html(node.kind) : V().html(KK.repo.categories.get(node.id), modelQuery);
+    const wrap = view.querySelector('.mgrid-wrap'); if (wrap) { wrap.scrollTop = scroll; V().filterRows(view, modelQuery); }
+    KK.fieldPop.redraw();
+    if (keep) { const el = win.querySelector(keep); if (el && document.activeElement !== el) el.focus(); }
+  }
+
+  function select(next) {
+    KK.fieldPop.close();
+    node = next;
+    if (next.type === 'cat') modelQuery = '';
+    render();
+    win.querySelector('.setup__view').scrollTop = 0;
+  }
+
+  // ── 分類の基本 ──
+  async function saveBasic(el) {
+    const cat = KK.repo.categories.get(node.id); if (!cat) return;
+    const k = el.dataset.c; const v = el.value;
+    if (String(cat[k] ?? '') === v.trim()) return;
+    el.classList.remove('is-invalid');
+    try {
+      quiet++;
+      const undo = await S().updateCategory(cat.id, { [k]: k === 'intervalMonths' ? v.normalize('NFKC') : v });
+      const label = { name: '分類名', kind: '大分類', intervalMonths: '校正周期', calType: '校正区分', unit: '測定値の単位', resolution: '最小表示量' }[k];
+      ctl.done(`${cat.name}の${label}を保存しました`, undo);
+      render();
+      KK.flash(win.querySelector(`[data-c="${k}"]`));
+    } catch (e) { el.classList.add('is-invalid'); ctl.warn(e.message); }
+    finally { quiet--; }
+  }
+
+  // ── 型式の表 ──
+  async function saveCell(el) {
+    const tr = el.closest('[data-mid]'); if (!tr) return;
+    const m = KK.repo.models.get(tr.dataset.mid); if (!m) return;
+    const cat = KK.repo.categories.get(m.categoryId);
+    const dateRow = el.closest('[data-date]');
+    if (dateRow) { const parts = [...dateRow.querySelectorAll('input')].map((x) => x.value.trim()); if (parts.some(Boolean) && !parts.every(Boolean)) return; }
+    let patch;
+    try { patch = V().readCell(el, m, cat); } catch (e) { el.classList.add('is-invalid'); ctl.warn(e.message); return; }
+    if (!patch) return;
+    const target = dateRow || el;
+    target.classList.remove('is-invalid');
+    try {
+      quiet++;
+      const undo = await S().updateModel(m.id, patch);
+      const label = KK.inherit.modelLabel(KK.repo.models.get(m.id));
+      ctl.done(`型式「${label}」を保存しました${KK.directory.modelUsage(m.id) ? `（${KK.directory.modelUsage(m.id)} 台に反映）` : ''}`, undo);
+      KK.flash(el.closest('td'));
+      if ('unit' in patch) { const u = KK.units.label(KK.repo.models.get(m.id).unit ?? cat.unit ?? ''); const s = tr.querySelector('[data-range-unit]'); if (s) s.textContent = u === KK.units.NONE_LABEL ? '' : u; }
+      tr.dataset.q = norm(`${KK.repo.models.get(m.id).modelNo} ${KK.repo.models.get(m.id).name} ${KK.inherit.companyName(KK.repo.models.get(m.id).makerId)}`);
+    } catch (e) { target.classList.add('is-invalid'); ctl.warn(e.message); }
+    finally { quiet--; }
+  }
+  async function addModel(el) {
+    const row = el.closest('[data-draft]');
+    const values = { modelNo: row.querySelector('[data-new="modelNo"]').value.trim(), name: row.querySelector('[data-new="name"]').value.trim() };
+    if (!values.modelNo && !values.name) return;
+    try {
+      quiet++;
+      const { id, undo } = await S().createModel(node.id, values);
+      ctl.done(`型式「${KK.inherit.modelLabel(KK.repo.models.get(id))}」を追加しました`, undo);
+      modelQuery = '';
+      render();
+      const tr = win.querySelector(`[data-mid="${id}"]`);
+      KK.flash(tr);
+      // 名前を入れた欄の次へ進む（型番 → 名称 → 次の列）
+      const next = el.dataset.new === 'modelNo' && !values.name ? tr.querySelector('[data-cell="name"]') : tr.querySelector('td[data-col] input, td[data-col] select');
+      (next || tr.querySelector('[data-cell="name"]'))?.focus();
+    } catch (e) { el.classList.add('is-invalid'); ctl.warn(e.message); }
+    finally { quiet--; }
+  }
+  function modelMenu(btn) {
+    const id = btn.closest('[data-mid]').dataset.mid; const m = KK.repo.models.get(id);
+    const why = S().modelDeleteBlock(id);
+    KK.menu(btn, [
+      { icon: 'fa-filter', label: 'この型式の機器を台帳に表示', run: () => showAssets(m.modelNo || m.name) },
+      { sep: true },
+      { icon: 'fa-trash-can', label: '型式を削除', danger: true, disabled: !!why, reason: why, run: async () => {
+        try {
+          const undo = await S().removeModel(id); render();
+          KK.toast(`型式「${KK.inherit.modelLabel(m)}」を削除しました`, { kind: 'warn', undo: async () => { await undo(); render(); } });
+        } catch (e) { ctl.warn(e.message); }
+      } }
+    ]);
+  }
+  function categoryMenu(btn) {
+    const cat = KK.repo.categories.get(node.id);
+    const why = S().deleteBlock(cat.id);
+    const nModels = KK.repo.models.forCategory(cat.id).length;
+    KK.menu(btn, [
+      { icon: 'fa-trash-can', label: nModels ? `分類を削除（型式 ${nModels} 件も消えます）` : '分類を削除', danger: true, disabled: !!why, reason: why, run: async () => {
+        try {
+          const undo = await S().removeCategory(cat.id);
+          node = null; render();
+          KK.toast(`分類「${cat.name}」を削除しました`, { kind: 'warn', undo: async () => { await undo(); node = { type: 'cat', id: cat.id }; render(); } });
+        } catch (e) { ctl.warn(e.message); }
+      } }
+    ]);
+  }
+  const showAssets = (query) => { KK.state.set({ query, searchScope: 'all', locationId: 'ALL', statusFilter: 'all', selectedId: null }); KK.toast(`「${query}」で台帳を絞り込みました`, { kind: 'info' }); };
+
+  async function newCategory(kind) {
+    try {
+      const { id, undo } = await S().createCategory(kind);
+      ctl.done('分類を追加しました。名前を入れてください', undo);
+      select({ type: 'cat', id });
+      const name = win.querySelector('[data-c="name"]'); name?.focus(); name?.select();
+    } catch (e) { ctl.warn(e.message); }
+  }
+
+  // ── 操作をつなぐ ──
+  function wire() {
+    win.addEventListener('click', (e) => {
+      const t = e.target;
+      if (t.closest('[data-undo]')) { undoLast(); return; }
+      const nd = t.closest('[data-node]');
+      if (nd) { const [type, id] = nd.dataset.node.split(':'); select(type === 'kind' ? { type, kind: id } : { type, id }); return; }
+      const nc = t.closest('[data-new-cat]'); if (nc) { newCategory(nc.dataset.newCat); return; }
+      if (t.closest('.fpop')) return;
+      if (node?.type === 'kind') { KK.setupKindView.click(e, ctl, node.kind); return; }
+      const cat = KK.repo.categories.get(node?.id); if (!cat) return;
+      const add = t.closest('[data-fadd]');
+      if (add) { KK.fieldPop.openNew({ ctl, kind: cat.kind, catId: cat.id, place: add.dataset.fadd, anchorSel: `[data-fkey="__new_${add.dataset.fadd}"]` }); return; }
+      const fk = t.closest('[data-fkey]');
+      if (fk) { KK.fieldPop.open({ ctl, kind: cat.kind, catId: cat.id, key: fk.dataset.fkey, anchorSel: `.${fk.classList.contains('colhead') ? 'colhead' : 'fchip'}[data-fkey="${CSS.escape(fk.dataset.fkey)}"]` }); return; }
+      if (t.closest('[data-open-units]')) { KK.masters.openUnits(); return; }
+      const mm = t.closest('[data-mmore]'); if (mm) { modelMenu(mm); return; }
+      const cm = t.closest('[data-cmore]'); if (cm) { categoryMenu(cm); return; }
+    });
+    // 小窓の外を押したら閉じる
+    win.addEventListener('mousedown', (e) => {
+      if (KK.fieldPop.isOpen() && !e.target.closest('.fpop, [data-fkey], [data-kfield], .menu')) KK.fieldPop.close();
+    });
+    win.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.closest('.fpop')) return;
+      if (node?.type === 'kind') { KK.setupKindView.change(e, ctl, node.kind); return; }
+      if (t.matches('[data-c]')) { saveBasic(t); return; }
+      if (t.matches('[data-new]')) { addModel(t); return; }
+      if (t.closest('[data-mid]') && !t.matches('[data-combo-input]')) saveCell(t);
+    });
+    win.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.matches('[data-navq]')) {
+        navQuery = t.value;
+        win.querySelector('.setup__nav').innerHTML = navHtml();
+        const q = win.querySelector('[data-navq]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length);
+        return;
+      }
+      if (t.matches('[data-mq]')) { modelQuery = t.value; V().filterRows(win, modelQuery); }
+      if (t.classList.contains('is-invalid')) t.classList.remove('is-invalid');
+    });
+    win.addEventListener('keydown', (e) => {
+      // 分類名などは Enter で保存して次へ（入力補助が次の欄へ移す。change は移ったときに起きる）
+      if (e.key === 'Enter' && !e.isComposing && e.target.matches('[data-navq]')) {
+        e.preventDefault(); const first = win.querySelector('.setup__nav [data-node^="cat:"]'); if (first) { first.click(); if (navQuery) { modelQuery = navQuery; render(); } }
+      }
+    });
+    // 一覧で型式が一致した分類を開いたら、表もその言葉で絞る
+    win.querySelector('.setup__nav').addEventListener('click', (e) => {
+      const nd = e.target.closest('[data-node^="cat:"]');
+      if (nd && navQuery && nd.querySelector('.snav__hit')) { modelQuery = navQuery; render(); }
+    });
+    // 数値の欄：出たときに表示桁をそろえる
+    win.addEventListener('focusout', (e) => {
+      if (!e.target.matches('[data-num]')) return;
+      const d = e.target.dataset.digits === '' ? null : Number(e.target.dataset.digits);
+      const r = KK.num.format(e.target.value, d); if (r.valid && r.text !== e.target.value) e.target.value = r.text;
+    }, true);
+    // 表をスクロールしたら、開いている候補の一覧を閉じる（置き場所がずれるため）
+    win.addEventListener('scroll', (e) => { if (e.target.classList?.contains('mgrid-wrap')) win.querySelectorAll('.combo__list').forEach((l) => { l.hidden = true; }); }, true);
+    KK.combo.wire(win, { mdMaker: { items: () => KK.directory.companyItems('maker'), create: (t) => KK.directory.createCompany(t) } });
+    KK.wireFormAssist(win);
+  }
+
+  function onData({ what }) {
+    if (!win || quiet) return;
+    if (['assets', 'models', 'categories', 'kinds', 'companies', 'replace', 'restore', 'units'].includes(what)) {
+      // 入力中の欄は描き直さない（打っている値が消えるため）。小窓の操作は自分で描き直す
+      if (win.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
+      render();
+    }
+  }
+
+  KK.setupUi = {
+    open({ categoryId, kind, modelId } = {}) {
+      const m = modelId && KK.repo.models.get(modelId);
+      if (m) node = { type: 'cat', id: m.categoryId };
+      else if (kind && KK.kinds.get(kind)) node = { type: 'kind', kind };
+      else if (categoryId && KK.repo.categories.get(categoryId)) node = { type: 'cat', id: categoryId };
+      else if (!win) node = null;
+      if (!win) {
+        undoStack = []; navQuery = '';
+        win = KK.floating({ id: 'setupWin', title: '分類と型式', icon: 'fa-shapes', width: Math.min(1320, window.innerWidth - 32),
+          body: '<div class="setup"><nav class="setup__nav" aria-label="大分類と分類"></nav><div class="setup__main"><div class="setup__status" aria-live="polite"></div><div class="setup__view"></div></div></div>',
+          onClose: () => { win = null; KK.fieldPop.close(); } });
+        win.classList.add('floating--fill');
+        win.style.left = '16px'; win.style.right = 'auto';
+        wire();
+        setStatus('');
+      }
+      modelQuery = '';
+      render();
+      if (m) {
+        const tr = win.querySelector(`[data-mid="${m.id}"]`);
+        tr?.classList.add('is-hit'); tr?.scrollIntoView({ block: 'nearest' }); tr?.querySelector('[data-cell="modelNo"]')?.focus();
+      }
+      return win;
+    },
+    isOpen: () => !!win
+  };
+  KK.bus.on('data:changed', onData);
+})();

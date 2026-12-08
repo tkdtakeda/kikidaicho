@@ -181,9 +181,29 @@
         const ops = cats.filter((c) => 'identityKey' in c).map((c) => { const x = { ...c }; delete x.identityKey; return repo.put('categories', x); });
         if (ops.length) await repo.commit(ops, 'migrate');
         const missing = repo.assets.list().filter((a) => kindOf.get(a.categoryId) === 'standard' && a.state !== 'retired' && !a.props?.stdName).length;
-        KK.migrate.notes.push('大分類ごとに共通項目と見分け方を設けました（分類と項目 › 大分類の「共通項目」）。標準器は「標準器名」で見分けます' +
+        KK.migrate.notes.push('大分類ごとに共通項目と見分け方を設けました（分類と型式 › 大分類の「見分け方」）。標準器は「標準器名」で見分けます' +
           (missing ? `。標準器名が未入力の標準器が ${missing} 台あります。表の「標準器名 未入力」で絞り込み、編集で入れてください（それまでは製造番号を表示します）` : ''));
         return 1;
+      }
+    },
+    {
+      version: 7,
+      label: '分類ごとの表示名をやめ、表示名を大分類の 1 か所にまとめる',
+      async run() {
+        const repo = KK.repo;
+        const renamed = [];
+        const ops = repo.categories.list().filter((c) => Object.values(c.builtins || {}).some((b) => b && 'label' in b)).map((c) => {
+          const builtins = {};
+          Object.entries(c.builtins).forEach(([id, b]) => {
+            const { label, ...rest } = b || {};
+            if (label) renamed.push(`${c.name}：${label}`);
+            if (Object.keys(rest).length) builtins[id] = rest;
+          });
+          return repo.put('categories', { ...c, builtins });
+        });
+        if (ops.length) await repo.commit(ops, 'migrate');
+        if (renamed.length) KK.migrate.notes.push(`分類ごとの表示名をやめました（${renamed.join('、')}）。名前を変えるときは「分類と型式」で項目の名前を変えてください（大分類のすべての分類に効きます）`);
+        return ops.length;
       }
     }
   ];

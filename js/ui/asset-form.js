@@ -340,7 +340,7 @@
       if (e.target.closest('[data-submit]')) submit();
       else if (e.target.closest('[data-close-form]')) win.close();
       else if (e.target.closest('[data-unpend]')) { ctx.pending.splice(Number(e.target.closest('[data-unpend]').dataset.unpend), 1); rerender(read()); }
-      else if (e.target.closest('[data-edit-cat]')) KK.masters.openCategories(read().categoryId);
+      else if (e.target.closest('[data-edit-cat]')) KK.setupUi.open({ categoryId: read().categoryId });
     });
     win.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(); } });
     win.addEventListener('paste', (e) => {
@@ -420,7 +420,7 @@
       const lastCat = KK.repo.settings.get('lastCategoryId', '');
       const categoryId = preset.categoryId || siblings[siblings.length - 1]?.categoryId || (KK.repo.categories.get(lastCat) ? lastCat : KK.repo.categories.list()[0]?.id);
       const locationId = parent ? parent.locationId : (st.locationId !== 'ALL' ? st.locationId : '');
-      if (!KK.repo.categories.list().length) { KK.toast('先に「分類と項目」で分類を作ってください', { kind: 'warn' }); KK.masters.openCategories(); return; }
+      if (!KK.repo.categories.list().length) { KK.toast('先に「分類と型式」で分類を作ってください', { kind: 'warn' }); KK.setupUi.open(); return; }
       if (!KK.repo.locations.list().length) { KK.toast('先に設置先を作ってください', { kind: 'warn' }); KK.masters.openLocations(); return; }
       open({ categoryId, locationId, parentId: parent?.id || '', state: KK.storage.isLoc(locationId) ? 'stored' : 'active', props: {}, mgmtNo: '', serial: '', model: '', maker: preset.maker || '', note: '', lastCalDate: '' },
         'new', null, parent ? `${R.identity(parent)} の構成に追加` : '個体を登録');

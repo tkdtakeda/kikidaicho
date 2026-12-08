@@ -73,15 +73,13 @@
     }
   });
 
-  // ── 分類と項目・設置先 ──
+  // ── 分類と型式・会社・設置先 ──
   KK.panelRegistry.register({
-    id: 'master', order: 3, group: 'setup', icon: 'fa-shapes', label: '分類・型式・会社・設置先',
+    id: 'master', order: 3, group: 'setup', icon: 'fa-shapes', label: '分類と型式・会社・設置先',
     render() {
-      return `<h3><i class="fa-solid fa-shapes"></i>分類・型式・会社・設置先</h3>
-        <div class="panel-group"><button class="btn btn--block" data-open-cat><i class="fa-solid fa-shapes"></i>分類と項目を編集</button>
-          <div class="sub">分類ごとに、持つ項目・校正周期・見分け方（識別キー）を決めます。分類 ${KK.repo.categories.list().length} 件</div></div>
-        <div class="panel-group"><button class="btn btn--block" data-open-models><i class="fa-solid fa-tag"></i>型式</button>
-          <div class="sub">型番ごとの測定範囲・最小表示量・メーカー。型式 ${KK.repo.models.list().length} 件</div></div>
+      return `<h3><i class="fa-solid fa-shapes"></i>分類と型式・会社・設置先</h3>
+        <div class="panel-group"><button class="btn btn--block" data-open-cat><i class="fa-solid fa-shapes"></i>分類と型式</button>
+          <div class="sub">分類ごとの項目・校正周期、型式ごとの測定範囲などの値、大分類の見分け方を 1 つの窓で決めます。分類 ${KK.repo.categories.list().length} 件・型式 ${KK.repo.models.list().length} 件</div></div>
         <div class="panel-group"><button class="btn btn--block" data-open-companies><i class="fa-solid fa-building"></i>会社（メーカー・校正会社）</button>
           <div class="sub">担当者・電話番号など。会社 ${KK.repo.companies.list().length} 件</div></div>
         <div class="panel-group"><button class="btn btn--block" data-open-loc><i class="fa-solid fa-location-dot"></i>設置先を編集</button>
@@ -89,9 +87,8 @@
     },
     wire(el) {
       el.addEventListener('click', (e) => {
-        if (e.target.closest('[data-open-cat]')) KK.masters.openCategories();
+        if (e.target.closest('[data-open-cat]')) KK.setupUi.open();
         if (e.target.closest('[data-open-loc]')) KK.masters.openLocations();
-        if (e.target.closest('[data-open-models]')) KK.directoryUi.openModels();
         if (e.target.closest('[data-open-companies]')) KK.directoryUi.openCompanies();
       });
     }
