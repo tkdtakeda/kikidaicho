@@ -105,7 +105,9 @@
   // ── 分類の基本 ──
   async function saveBasic(el) {
     const cat = KK.repo.categories.get(node.id); if (!cat) return;
-    const k = el.dataset.c; const v = el.value;
+    const k = el.dataset.c;
+    // 最小表示量は欄の文字（「入力値のまま」など）を保存する値に直す。直せなければそのまま渡し、理由を帯に出す
+    const v = k === 'resolution' ? (KK.num.parseRes(el.value) ?? el.value) : el.value;
     if (String(cat[k] ?? '') === v.trim()) return;
     el.classList.remove('is-invalid');
     try {
@@ -258,9 +260,18 @@
       const d = e.target.dataset.digits === '' ? null : Number(e.target.dataset.digits);
       const r = KK.num.format(e.target.value, d); if (r.valid && r.text !== e.target.value) e.target.value = r.text;
     }, true);
-    // 表をスクロールしたら、開いている候補の一覧を閉じる（置き場所がずれるため）
-    win.addEventListener('scroll', (e) => { if (e.target.classList?.contains('mgrid-wrap')) win.querySelectorAll('.combo__list').forEach((l) => { l.hidden = true; }); }, true);
+    // 表をスクロールしたら、開いている候補の一覧を欄に付いて動かす。欄が表の外に出たら閉じる
+    win.addEventListener('scroll', (e) => {
+      const wrap = e.target; if (!wrap.classList?.contains('mgrid-wrap')) return;
+      const box = wrap.getBoundingClientRect();
+      wrap.querySelectorAll('.combo__list:not([hidden])').forEach((l) => {
+        const input = l.closest('.combo').querySelector('.combo__input'); const r = input.getBoundingClientRect();
+        if (r.bottom < box.top || r.top > box.bottom || r.right < box.left || r.left > box.right) l.hidden = true;
+        else KK.combo.placeList(input, l);
+      });
+    }, true);
     KK.combo.wire(win, { mdMaker: { items: () => KK.directory.companyItems('maker'), create: (t) => KK.directory.createCompany(t) } });
+    KK.resInput.wire(win);
     KK.wireFormAssist(win);
   }
 

@@ -255,6 +255,21 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForSelector('#assetForm', { state: 'detached' });
   check('上書きと、打ったとおりの値が保存される', await KK(() => { const a = window.KK.repo.assets.list().find((x) => x.mgmtNo === 'M-077'); return a.resolution === '0.01' && a.unit === null && a.props.tolerance === '2.05'; }));
 
+  // ── 最小表示量：「入力値のまま」（上の値を引き継がず、打ったとおりの桁） ──
+  check('サンプルに「入力値のまま」の機器がある', await KK(() => { const a = window.KK.repo.assets.list().find((x) => x.serial === 'FC-10077'); return a?.resolution === 'raw' && window.KK.rules.digits(a) === null; }));
+  await page.click('#cta'); await page.waitForSelector('#assetForm');
+  await page.selectOption('[data-field="categoryId"]', 'cat-micro');
+  await page.click('#assetForm [data-field="resolution"]');
+  const resList = await page.locator('#assetForm .resin .combo__list').textContent();
+  check('最小表示量の欄を押すと「引き継ぐ」「入力値のまま」と桁の候補が出る', resList.includes('引き継ぐ') && resList.includes('分類：0.001') && resList.includes('入力値のまま') && resList.includes('0.0001'), resList);
+  await page.click('#assetForm .resin .combo__item:has-text("入力値のまま")'); await page.waitForTimeout(150);
+  check('「入力値のまま」を選ぶと表示の例が変わる', await page.inputValue('[data-field="resolution"]') === '入力値のまま' && (await page.locator('[data-res-sample]').textContent()).includes('打ったとおり'));
+  await page.fill('[data-field="mgmtNo"]', 'M-078');
+  await page.click('[data-submit]');
+  await page.waitForSelector('#assetForm', { state: 'detached' });
+  check('「入力値のまま」で保存され、分類の桁を引き継がない', await KK(() => { const R = window.KK.rules; const a = window.KK.repo.assets.list().find((x) => x.mgmtNo === 'M-078'); return a.resolution === 'raw' && R.digits(a) === null && R.resolutionText(a) === '入力値のまま'; }));
+  check('表に「入力値のまま」と出る', (await page.locator('tr:has(b.ident:text-is("M-078"))').textContent()).includes('入力値のまま'));
+
   // ── 単位の選択肢 ──
   await page.click('.rail__btn[data-panel="master"]'); await page.click('[data-open-cat]');
   await page.waitForSelector('#setupWin');
@@ -653,6 +668,23 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('.fpop .seg[data-p="scope"] [data-v="kind"]'); await page.waitForTimeout(250);
   check('項目を「測定機器すべて」に広げられ、入れた値はそのまま', await KK(([id, k]) => !!window.KK.kindFields.get('measure', k) && !window.KK.repo.categories.get('cat-micro').fields.some((f) => f.key === k) && window.KK.repo.models.get(id).props[k] === 'A', [sm25d, kenKey]) &&
     await page.locator('#setupWin .colhead:has-text("検査区分")').count() === 1);
+  // 型式の表・分類の基本でも「入力値のまま」を選べる
+  const resCell = `#setupWin [data-mid="${sm25d}"] [data-cell="resolution"]`;
+  await page.click(resCell);
+  await page.click(`#setupWin [data-mid="${sm25d}"] .resin .combo__item:has-text("入力値のまま")`); await page.waitForTimeout(250);
+  check('型式の表で「入力値のまま」を選ぶと保存され、その型式の機器は分類の桁を引き継がない', await KK((id) => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.modelId === id && !x.resolution); return K.repo.models.get(id).resolution === 'raw' && K.rules.digits(a) === null; }, sm25d));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと分類の桁に戻る', await KK((id) => window.KK.repo.models.get(id).resolution, sm25d) === null);
+  await page.fill(resCell, 'abc'); await page.press(resCell, 'Tab'); await page.waitForTimeout(250);
+  check('最小表示量に数値でない文字を入れると保存せず、理由を帯に出す', await page.locator(`${resCell}.is-invalid`).count() === 1 && (await page.locator('#setupWin .setup__status').textContent()).includes('入力値のまま') && await KK((id) => window.KK.repo.models.get(id).resolution, sm25d) === null);
+  await page.fill(resCell, ''); await page.press(resCell, 'Tab'); await page.waitForTimeout(150);
+  await page.click('#setupWin [data-c="resolution"]');
+  check('分類の最小表示量には「引き継ぐ」の候補を出さない', !(await page.locator('#setupWin .sv-basic .resin .combo__list').textContent()).includes('引き継ぐ'));
+  await page.click('#setupWin .sv-basic .resin .combo__item:has-text("入力値のまま")'); await page.waitForTimeout(250);
+  check('分類で「入力値のまま」にすると、型式の欄の空欄の説明も変わる', await KK(() => window.KK.repo.categories.get('cat-micro').resolution) === 'raw' &&
+    (await page.getAttribute(resCell, 'placeholder')).includes('入力値のまま'));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('分類の最小表示量も元に戻せる', await KK(() => window.KK.repo.categories.get('cat-micro').resolution) === '0.001');
   await shot('12-setup-models');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await KK(async ([k, id]) => { const K = window.KK; await K.setup.removeField('measure', 'cat-micro', k); await K.setup.removeModel(id); }, [kenKey, sm75]);
@@ -756,7 +788,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('[data-clear-sample]');
   await page.waitForTimeout(300);
   const left = await KK(() => window.KK.repo.assets.list().map((a) => a.serial || a.mgmtNo || a.props?.stdName));
-  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 6 && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
+  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 7 && left.includes('M-078') && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
   check('自分の機器が使う型式・会社はサンプルを消しても残る', await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.mgmtNo === 'M-009'); return !!K.repo.models.get(a.modelId) && K.inherit.makerName(a) === 'サンプル精機'; }));
   check('使われていないサンプルの会社は消える', await KK(() => !window.KK.repo.companies.list().some((c) => c.name === 'サンプルゲージ')));
   check('サンプルのセットに入れた子は親が外れて残る', await KK(() => window.KK.repo.assets.list().every((a) => !a.parentId)));

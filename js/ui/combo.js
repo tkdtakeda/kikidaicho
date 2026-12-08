@@ -7,6 +7,16 @@
   const KK = window.KK;
   const { esc, norm } = KK.util;
 
+  /** 表の中など、スクロールする枠（data-combo-fixed）の中の欄：一覧を枠の外に出し、下に余裕がなければ上に開く */
+  function placeList(input, list) {
+    if (!input.closest('[data-combo-fixed]')) return;
+    const r = input.getBoundingClientRect();
+    const h = Math.min(220, list.scrollHeight + 2);
+    const up = r.bottom + h + 8 > window.innerHeight && r.top - h - 8 > 0;
+    Object.assign(list.style, { position: 'fixed', left: `${r.left}px`, width: `${Math.max(r.width, 220)}px`, right: 'auto',
+      top: up ? `${r.top - h - 2}px` : `${r.bottom + 2}px`, marginTop: '0', zIndex: '80' });
+  }
+
   /** 欄の HTML。field は隠し欄の data-field 名 */
   function html({ name, field, id, label, placeholder = '', disabled = false }) {
     return `<div class="combo" data-combo="${esc(name)}">
@@ -40,15 +50,7 @@
       p.box._items = list;
       place(p);
     }
-    /** 表の中など、スクロールする枠の中の欄：一覧を枠の外に出し、下に余裕がなければ上に開く */
-    function place(p) {
-      if (!p.box.closest('[data-combo-fixed]')) return;
-      const r = p.input.getBoundingClientRect();
-      const h = Math.min(220, p.list.scrollHeight + 2);
-      const up = r.bottom + h + 8 > window.innerHeight && r.top - h - 8 > 0;
-      Object.assign(p.list.style, { position: 'fixed', left: `${r.left}px`, width: `${Math.max(r.width, 220)}px`, right: 'auto',
-        top: up ? `${r.top - h - 2}px` : `${r.bottom + 2}px`, marginTop: '0', zIndex: '80' });
-    }
+    const place = (p) => placeList(p.input, p.list);
     async function pick(p, it) {
       let id = it.id;
       if (it.create) {
@@ -80,7 +82,7 @@
     root.addEventListener('input', (e) => { const b = e.target.closest('[data-combo]'); if (b && e.target.matches('[data-combo-input]')) { active = 0; draw(parts(b)); } });
     root.addEventListener('focusout', (e) => { const b = e.target.closest('[data-combo]'); if (b && e.target.matches('[data-combo-input]')) setTimeout(() => settle(parts(b)), 120); });
     root.addEventListener('mousedown', (e) => {
-      const item = e.target.closest('.combo__item'); if (!item) return;
+      const item = e.target.closest('[data-combo] .combo__item'); if (!item) return;
       e.preventDefault();
       const p = parts(item.closest('[data-combo]'));
       pick(p, p.box._items[Number(item.dataset.i)]);
@@ -111,5 +113,5 @@
   /** フォームを保存する前に：一覧にない名前が残っていればその欄を返す */
   function unmatched(root) { return root.querySelector('.combo.is-unmatched [data-combo-input]'); }
 
-  KK.combo = { html, wire, unmatched };
+  KK.combo = { html, wire, unmatched, placeList };
 })();

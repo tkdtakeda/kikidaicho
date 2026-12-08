@@ -37,7 +37,7 @@
   function ctxAsset(v) {
     return {
       categoryId: v.categoryId, parentId: v.parentId || null, modelId: v.modelId || null,
-      resolution: KK.num.clean(v.resolution || '') || null, unit: v.unit === '__inherit' || v.unit === undefined ? null : v.unit,
+      resolution: KK.num.parseRes(v.resolution) || null, unit: v.unit === '__inherit' || v.unit === undefined ? null : v.unit,
       makerId: v.makerId || null, calibratorId: v.calibratorId || null, calType: v.calType || null,
       range: v.range && (v.range.min || v.range.max) ? v.range : null, props: v.props || {}
     };
@@ -51,7 +51,7 @@
   function resSample(v) {
     const a = ctxAsset(v);
     const d = R.digits(a); const unit = R.resolution(a).unit;
-    if (d == null) return '<span class="sub">最小表示量を決めると、桁をそろえて表示します</span>';
+    if (d == null) return '<span class="sub">入力値のまま：打ったとおりの桁で表示します</span>';
     return `<b>1</b> → <b>${esc(KK.num.format('1', d).text)}</b>${unit ? ' ' + esc(unit) : ''}`;
   }
 
@@ -76,8 +76,8 @@
           <input class="input" data-field="rangeMax" inputmode="decimal" value="${esc(v.range?.max ?? '')}" placeholder="${esc(r.value?.max ?? '上限')}" data-next><span class="unit">${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>
           <span class="hint">${r.value ? `空欄なら${I.SOURCE[r.source]}の値（${esc(I.rangeText(inh))}）` : '例：0〜25、0.01〜0.5'}</span></div>`);
     if (use('unit')) parts.push(`<div class="field span-2"><label>${L('unit')}</label><select class="input" data-field="unit" data-next>${KK.units.options(v.unit ?? null, { inherit: `${I.SOURCE[un.source]}に従う（${KK.units.label(un.value)}）` })}</select></div>`);
-    if (use('resolution')) parts.push(`<div class="field span-2"><label>${L('resolution')}</label><input class="input" data-field="resolution" inputmode="decimal" value="${esc(v.resolution || '')}" placeholder="${esc(res.value || '0.001')}" data-next>
-          <span class="hint" data-res-sample>${resSample(v)}${res.value ? `（空欄なら${I.SOURCE[res.source]}の ${esc(res.value)}）` : ''}</span></div>`);
+    if (use('resolution')) parts.push(`<div class="field span-2"><label>${L('resolution')}</label>${KK.resInput.html({ attrs: 'data-field="resolution" data-next', value: KK.num.parseRes(v.resolution) ?? v.resolution, inherit: { source: I.SOURCE[res.source], value: res.value }, label: KK.fieldLabel(cat, 'resolution') })}
+          <span class="hint" data-res-sample>${resSample(v)}${v.resolution ? '' : `（空欄なら${I.SOURCE[res.source]}の「${esc(KK.num.resLabel(res.value) || KK.num.RAW_LABEL)}」）`}</span></div>`);
     if (use('calType')) parts.push(`<div class="field span-2"><label>${L('calType')}</label><select class="input" data-field="calType" data-next>
           <option value="">引き継ぐ（${I.SOURCE[ct.source]}：${KK.calTypes[ct.value].label}）</option>
           ${Object.entries(KK.calTypes).map(([k, t]) => `<option value="${k}"${v.calType === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></div>`);
@@ -274,6 +274,7 @@
     applyPlaceholders(v);
     renderSuggest();
     KK.wireFormAssist(win);
+    KK.resInput.wire(win);
     KK.combo.wire(win, {
       model: { items: () => KK.directory.modelItems(read().categoryId), create: (t) => KK.directory.createModel(read().categoryId, t, { makerId: read().makerId || null }) },
       maker: { items: () => KK.directory.companyItems('maker'), create: (t) => KK.directory.createCompany(t) },

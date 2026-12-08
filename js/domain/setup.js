@@ -85,8 +85,8 @@
     if (dup) fail(`分類名「${name}」は既にあります`);
     const iv = Number(String(c.intervalMonths ?? '').normalize('NFKC'));
     if (!(iv > 0) || !Number.isInteger(iv)) fail('校正周期は 1 以上の月数で入れてください');
-    const res = KK.num.clean(c.resolution ?? '');
-    if (res === null || (res !== '' && !(Number(res) > 0))) fail('最小表示量は 0.001 のような正の数で入れてください');
+    const res = KK.num.parseRes(c.resolution);
+    if (res === null) fail(KK.num.RES_ERROR);
     return { ...c, name, intervalMonths: iv, resolution: res };
   }
 
@@ -317,16 +317,13 @@
     checkModel(m) {
       const modelNo = String(m.modelNo || '').trim(); const name = String(m.name || '').trim();
       if (!modelNo && !name) fail('型番か名称のどちらかを入れてください');
-      if (m.resolution != null && m.resolution !== '') {
-        const r = KK.num.clean(m.resolution);
-        if (r === null || !(Number(r) > 0)) fail('最小表示量は 0.001 のような正の数で入れてください');
-      }
+      if (m.resolution != null && m.resolution !== '' && KK.num.parseRes(m.resolution) === null) fail(KK.num.RES_ERROR);
       if (m.range && ((m.range.min !== '' && KK.num.clean(m.range.min) === null) || (m.range.max !== '' && KK.num.clean(m.range.max) === null))) fail('測定範囲は数値で入れてください');
       if (modelNo) {
         const dup = repo().models.list().find((x) => x.id !== m.id && x.categoryId === m.categoryId && nrm(x.modelNo) === nrm(modelNo));
         if (dup) fail(`型番「${modelNo}」はこの分類に既にあります`);
       }
-      return { ...m, modelNo, name };
+      return { ...m, modelNo, name, resolution: KK.num.parseRes(m.resolution) || null };
     },
     async createModel(catId, values) {
       const m = setup.checkModel({ id: U.uid('md'), categoryId: catId, modelNo: '', name: '', makerId: null, range: null, unit: null, resolution: null, props: {}, note: '', createdAt: U.nowIso(), sample: false, ...values });

@@ -281,6 +281,10 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .combo__item.is-current { font-weight: 600; }
 .combo__item--create { color: var(--color-primary); border-top: 1px solid var(--color-border); }
 .combo__empty { padding: var(--space-2); }
+/* 最小表示量の欄：入力欄が狭くても候補は 1 行で読める幅にする */
+.resin .combo__input { padding-right: var(--space-2); }
+.resin .combo__list { right: auto; min-width: 230px; }
+.resin .combo__item { white-space: nowrap; }
 .range-row { display: flex; align-items: center; gap: 3px; }
 .range-row .input { width: 0; flex: 1; text-align: right; }
 .tag--src { background: var(--color-primary-soft); color: var(--color-primary); margin-left: 4px; }

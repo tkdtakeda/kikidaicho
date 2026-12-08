@@ -200,7 +200,7 @@
       b.asset({ categoryId: 'cat-loadcell', locationId: lab, parentId: f.id, serial: 'LC-88120', model: 'LC-100 ロードセル', maker: 'サンプル試験機', lastCalDate: '', props: { capacity: 100 } });
       b.asset({ categoryId: 'cat-ext', locationId: lab, parentId: t.id, serial: 'EX-20514', model: 'EX-50 伸び計', maker: 'サンプル試験機', daysLeft: -4, by: 'サンプル試験機', note: '試験機と同日に校正できなかったため期限がずれている', props: { gauge: 50, stroke: 10 } });
       const t2 = b.asset({ categoryId: 'cat-tensile', locationId: lab, mgmtNo: 'T-02', serial: 'AGS-1102', model: 'UT-10 万能試験機', maker: 'サンプル試験機', calibrator: 'サンプル試験機', daysLeft: 210, props: { capacity: 10, grade: '1級' } });
-      b.asset({ categoryId: 'cat-force', locationId: lab, parentId: t2.id, serial: 'FC-10077', model: 'FC-10 荷重計測系', maker: 'サンプル試験機', lastCalDate: '' });
+      b.asset({ categoryId: 'cat-force', locationId: lab, parentId: t2.id, serial: 'FC-10077', model: 'FC-10 荷重計測系', maker: 'サンプル試験機', lastCalDate: '', resolution: 'raw', note: '表示器の桁がレンジで変わるため、最小表示量を「入力値のまま」にしている（分類の 0.01 を引き継がない）' });
       return b.out;
     }
   });

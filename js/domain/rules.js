@@ -72,7 +72,7 @@
     /** 「0.001 mm」のような表示 */
     resolutionText(a) {
       const r = rules.resolution(a);
-      if (!r.resolution) return '';
+      if (!r.resolution || KK.num.isRaw(r.resolution)) return KK.num.RAW_LABEL;
       return `${r.resolution}${r.unit ? ' ' + r.unit : ''}`;
     },
 
@@ -140,7 +140,7 @@
       if (input.lastCalDate && !U.isValidDate(input.lastCalDate)) err.lastCalDate = '日付が正しくありません';
       else if (input.lastCalDate && input.lastCalDate > U.today()) err.lastCalDate = '未来の日付は入力できません';
       if (input.intervalMonths !== '' && input.intervalMonths != null && !(Number(input.intervalMonths) > 0)) err.intervalMonths = '1 以上の月数を入力してください';
-      if (input.resolution && !(Number(KK.num.clean(input.resolution)) > 0)) err.resolution = '0.001 のような正の数で入力してください';
+      if (input.resolution && KK.num.parseRes(input.resolution) === null) err.resolution = '0.001 のような正の数か「入力値のまま」で入力してください';
 
       // 見分け方の重複（廃棄済みは対象外）
       if (sp && input.state !== 'retired' && !err[idErr]) {
@@ -205,9 +205,9 @@
         range: keep('range', (r) => (r && (KK.num.clean(r.min) || KK.num.clean(r.max)) ? { min: KK.num.clean(r.min) || '', max: KK.num.clean(r.max) || '', unit: r.unit ?? null } : null), null),
         lastCalDate: input.lastCalDate || '',
         intervalMonths: input.intervalMonths === '' || input.intervalMonths == null ? null : Number(input.intervalMonths),
-        // 単位・最小表示量：null は分類に従う（'' の単位は「単位なし」を選んだ状態）
+        // 単位・最小表示量：null は分類に従う。最小表示量の 'raw' は引き継がず入力値のまま（'' の単位は「単位なし」を選んだ状態）
         unit: input.unit === undefined ? (before?.unit ?? null) : (input.unit === '__inherit' ? null : input.unit),
-        resolution: input.resolution === undefined ? (before?.resolution ?? null) : (KK.num.clean(input.resolution) || null),
+        resolution: input.resolution === undefined ? (before?.resolution ?? null) : (KK.num.parseRes(input.resolution) || null),
         // 保管庫に置く機器は保管中（廃棄は除く）
         state: KK.storage?.isLoc(parent ? parent.locationId : input.locationId) && (input.state || 'active') === 'active' ? 'stored' : (input.state || 'active'),
         note: (input.note || '').trim(),

@@ -52,8 +52,8 @@
         <div class="field"><label>校正区分（既定）</label><select class="input" data-c="calType">${Object.entries(KK.calTypes).map(([k, t]) => `<option value="${k}"${(cat.calType || 'internal') === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></div>
         <div class="field"><label>測定値の単位（既定）</label><div class="unit-input"><select class="input" data-c="unit">${KK.units.options(cat.unit ?? '')}</select>
           <button type="button" class="btn btn--ghost btn--icon" data-open-units title="単位の選択肢を編集"><i class="fa-solid fa-pen-to-square"></i></button></div></div>
-        <div class="field"><label>最小表示量（既定）</label><input class="input" data-c="resolution" inputmode="decimal" value="${esc(cat.resolution || '')}" placeholder="0.001"></div>
-        <div class="field"><label>&nbsp;</label><span class="hint">${cat.resolution ? `表示桁：小数 ${KK.num.digitsOf(cat.resolution)} 桁（1 → ${esc(KK.num.format('1', KK.num.digitsOf(cat.resolution)).text)}）。型式・機器で上書きできます` : '空欄なら打ったとおりの桁で表示します'}</span></div>
+        <div class="field"><label>最小表示量（既定）</label>${KK.resInput.html({ attrs: 'data-c="resolution"', value: cat.resolution })}</div>
+        <div class="field"><label>&nbsp;</label><span class="hint">${KK.num.digitsOf(cat.resolution) != null ? `表示桁：小数 ${KK.num.digitsOf(cat.resolution)} 桁（1 → ${esc(KK.num.format('1', KK.num.digitsOf(cat.resolution)).text)}）。型式・機器で上書きできます` : '入力値のまま：打ったとおりの桁で表示します。型式・機器で桁を決めることもできます'}</span></div>
       </div>`;
   }
 
@@ -78,7 +78,7 @@
     if (it.key === 'range') return `<div class="range-row"><input class="input" data-cell="rangeMin" inputmode="decimal" value="${esc(m.range?.min ?? '')}" placeholder="下限" aria-label="${esc(it.label)}の下限"><span>〜</span>
       <input class="input" data-cell="rangeMax" inputmode="decimal" value="${esc(m.range?.max ?? '')}" placeholder="上限" aria-label="${esc(it.label)}の上限"><span class="unit" data-range-unit>${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>`;
     if (it.key === 'unit') return `<select class="input" data-cell="unit" aria-label="${esc(it.label)}">${KK.units.options(m.unit ?? null, { inherit: `分類（${KK.units.label(cat.unit ?? '')}）` })}</select>`;
-    if (it.key === 'resolution') return `<input class="input" data-cell="resolution" inputmode="decimal" value="${esc(m.resolution || '')}" placeholder="${esc(cat.resolution ? `${cat.resolution}（分類）` : '0.001')}" aria-label="${esc(it.label)}">`;
+    if (it.key === 'resolution') return KK.resInput.html({ attrs: 'data-cell="resolution"', value: m.resolution, inherit: { source: '分類', value: cat.resolution }, label: it.label });
     const ctx = { categoryId: cat.id, resolution: m.resolution, unit: m.unit, modelId: null, props: {} };
     return KK.fieldTypes.get(it.def.type)?.input(it.def, m.props?.[it.key] ?? '', ctx) || '';
   }
@@ -134,7 +134,11 @@
       return { range: { min: v('rangeMin'), max: v('rangeMax'), unit: null } };
     }
     if (cell === 'unit') return { unit: el.value === '__inherit' ? null : el.value };
-    if (cell === 'resolution') { const s = el.value.trim(); return { resolution: s ? (KK.num.clean(s) ?? s) : null }; }
+    if (cell === 'resolution') {
+      const r = KK.num.parseRes(el.value);
+      if (r === null) throw new Error(KK.num.RES_ERROR);
+      return { resolution: r || null };
+    }
     if (el.dataset.field === 'makerId') return { makerId: el.value || null };
     const host = el.closest('[data-prop]');
     if (host) {

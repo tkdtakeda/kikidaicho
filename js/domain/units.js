@@ -89,6 +89,22 @@
     const n = Number(field.digits);
     return Number.isInteger(n) ? n : null;
   };
+  /* 最小表示量の「入力値のまま」：上（型式・分類）の値を引き継がず、打ったとおりの桁で表示する。
+     分類で空欄のときも同じ動き（上がないため） */
+  num.RAW = 'raw';
+  num.RAW_LABEL = '入力値のまま';
+  num.isRaw = (v) => v === num.RAW;
+  /** 最小表示量の欄の文字 → 保存する値：'' 引き継ぐ／'raw' 入力値のまま／'0.001' など。正の数でなければ null */
+  num.parseRes = (text) => {
+    const s = String(text ?? '').trim();
+    if (s === '') return '';
+    if (s === num.RAW_LABEL || s === num.RAW) return num.RAW;
+    const c = num.clean(s);
+    return c && Number(c) > 0 ? c : null;
+  };
+  /** 保存した値 → 欄・表示の文字 */
+  num.resLabel = (v) => (v === num.RAW ? num.RAW_LABEL : (v || ''));
+  num.RES_ERROR = '最小表示量は 0.001 のような正の数か「入力値のまま」で入れてください';
   num.fieldDigitOptions = (sel) => [['', '入力どおり'], ['asset', '機器の表示桁'], ...[0, 1, 2, 3, 4, 5, 6].map((n) => [String(n), `小数 ${n} 桁`])]
     .map(([v, l]) => `<option value="${v}"${String(sel ?? '') === v ? ' selected' : ''}>${l}</option>`).join('');
 
