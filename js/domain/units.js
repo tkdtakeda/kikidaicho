@@ -32,6 +32,7 @@
         (c.fields || []).forEach((f) => { if (f.type === 'number' && (f.unit || '') === u) n++; });
       });
       KK.kinds.list().forEach((k) => KK.kindFields.custom(k.id).forEach((f) => { if (f.type === 'number' && (f.unit || '') === u) n++; }));
+      KK.repo.models.list().forEach((m) => { if (m.unit != null && m.unit === u) n++; });
       KK.repo.assets.list().forEach((a) => { if (a.unit != null && a.unit === u) n++; });
       return n;
     },
@@ -47,10 +48,12 @@
       const missing = [...new Set(list.filter((u) => u && !cur.includes(u)))];
       if (missing.length) await KK.repo.settings.set('units', [...cur.filter((x) => x !== ''), ...missing, '']);
     },
-    /** <option> の並び */
+    ADD: '__add',
+    /** <option> の並び。opt.add：最後に「＋ 単位を追加…」を出す（設定の画面だけ。KK.masters.wireUnitAdd で動かす） */
     options(selected, opt = {}) {
       const head = opt.inherit ? `<option value="__inherit"${selected == null ? ' selected' : ''}>${KK.util.esc(opt.inherit)}</option>` : '';
-      return head + units.list().map((u) => `<option value="${KK.util.esc(u)}"${selected === u ? ' selected' : ''}>${KK.util.esc(units.label(u))}</option>`).join('');
+      return head + units.list().map((u) => `<option value="${KK.util.esc(u)}"${selected === u ? ' selected' : ''}>${KK.util.esc(units.label(u))}</option>`).join('')
+        + (opt.add ? `<option value="${units.ADD}">＋ 単位を追加…</option>` : '');
     }
   };
 

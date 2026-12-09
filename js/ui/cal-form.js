@@ -36,7 +36,7 @@
       <div class="field span-2"><label>校正区分<span class="req">*</span></label>${seg('calType', v.calType, Object.entries(KK.calTypes))}</div>
       <div class="field span-4"><label>校正日<span class="req">*</span></label>${KK.dateInputHtml('date', v.date)}</div>
       <div class="field span-6"><label>校正会社${ext ? '<span class="req">*</span>' : ' <span class="sub">（社内校正のため不要）</span>'}</label>
-        ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: ext ? v.calibratorId : '', label: ext ? KK.inherit.companyName(v.calibratorId) : '', disabled: !ext, placeholder: ext ? '会社名で探す（一覧にない会社はその場で登録）' : '社内校正' })}</div>
+        ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: ext ? v.calibratorId : '', label: ext ? KK.inherit.companyName(v.calibratorId) : '', disabled: !ext, placeholder: ext ? '会社名で探す' : '社内校正' })}</div>
       <div class="field span-2"><label>結果<span class="req">*</span></label>${seg('result', v.result, Object.entries(C().RESULTS))}</div>
       <div class="field span-4"><label>成績書番号</label><input class="input" data-field="certNo" value="${esc(v.certNo)}" data-next></div>
       <div class="field span-6"><label>次回期限</label><div data-due>${dueHtml(a, v)}</div></div>
@@ -90,7 +90,7 @@
   }
 
   async function submit() {
-    if (KK.combo.unmatched(win)) { KK.combo.unmatched(win).focus(); KK.toast('一覧にない会社名です。候補から選ぶか、「新しく登録」を選んでください', { kind: 'warn' }); return; }
+    if (KK.combo.unmatched(win)) { KK.combo.unmatched(win).focus(); KK.toast('会社の台帳にない名前です。候補から選ぶか、欄の下の「会社の台帳で追加」で足してください', { kind: 'warn' }); return; }
     const v = read(); ctx.tried = true;
     const a = KK.repo.assets.get(ctx.assetId);
     const err = C().validate(a, v);
@@ -132,7 +132,7 @@
       onClose: () => { win = null; ctx = null; } });
     render();
     KK.wireFormAssist(win);
-    KK.combo.wire(win, { calibrator: { items: () => KK.directory.companyItems('calibrator'), create: (t) => KK.directory.createCompany(t) } });
+    KK.combo.wire(win, { calibrator: KK.directoryUi.companySource('calibrator') });
     win.addEventListener('click', (e) => {
       const b = e.target.closest('[data-seg] [data-val]');
       if (b) {

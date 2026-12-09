@@ -49,27 +49,6 @@
       return `${r.min ?? ''}〜${r.max ?? ''}${u ? ' ' + u : ''}`;
     },
 
-    async createCompany(name, extra = {}) {
-      const n = String(name || '').trim();
-      if (!n) throw new Error('会社名を入力してください');
-      const dup = repo().companies.list().find((c) => U.norm(c.name) === U.norm(n));
-      if (dup) return dup.id;
-      const c = { id: U.uid('co'), name: n, short: '', phone: '', address: '', url: '', accreditation: '', note: '', contacts: [], props: {}, createdAt: U.nowIso(), ...extra };
-      await repo().companies.save(c);
-      KK.toast(`会社「${n}」を登録しました。担当者や電話番号は「会社」の画面で追加できます`, { kind: 'info' });
-      return c.id;
-    },
-    /** 型式をその場で作る。打った文字は型番として扱う */
-    async createModel(categoryId, text, extra = {}) {
-      const t = String(text || '').trim();
-      if (!t) throw new Error('型番または名称を入力してください');
-      if (!categoryId) throw new Error('先に分類を選んでください');
-      const m = { id: U.uid('md'), categoryId, modelNo: t, name: '', makerId: null, range: null, unit: null, resolution: null, props: {}, note: '', createdAt: U.nowIso(), ...extra };
-      await repo().models.save(m);
-      KK.toast(`型式「${t}」を登録しました。測定範囲などは「分類と型式」の型式の表で入れられます`, { kind: 'info' });
-      return m.id;
-    },
-
     // ── 文字からの読み取り（旧データの移し替え・サンプル用） ──
     /** 「MDC-25MX 0-25mm」→ 型番 MDC-25MX ＋ 名称 0-25mm。先頭が型番らしくなければ全部を名称に */
     splitModel(text) {
@@ -87,8 +66,7 @@
     }
   };
 
-  /** 一覧にないときの「新しく登録」の言い方：どの台帳に無いかを言う（すでにあるのか、新しく作るのかを迷わせない） */
-  directory.notInCompanies = (t) => `「${t}」は会社の台帳にありません。新しく登録する`;
-  directory.notInModels = (t) => `「${t}」は型式の表にありません。新しく登録する`;
+  /* 型式・会社はここでは作らない。足すのは「分類と型式」の型式の表と、会社の台帳だけ（入れる場所を 1 つにする）。
+     選ぶ欄で一覧にないときの案内は KK.setupUi.modelSource・KK.directoryUi.companySource が出す */
   KK.directory = directory;
 })();

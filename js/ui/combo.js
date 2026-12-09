@@ -1,8 +1,9 @@
 /* ── 打ちながら探せる選択欄（型式・会社など） ──
    <div data-combo="名前"> の中に、見える入力欄と、選んだ id を持つ隠し欄を置く。
-   一覧にない名前は「＋新しく登録」でその場で作れる。空欄は「引き継ぐ」（placeholder に引き継ぐ値を出す）。
-   sources[名前] = { items: () => [{ id, label, sub }], create?: async (text) => id, createLabel?: (text) => 文, onPick?: (id) => {} }
-   createLabel：一覧にないときの「新しく登録」の言い方（どの台帳に無いのかを言う） */
+   ここでは選ぶだけ。一覧にない名前は、その台帳（型式の表・会社の台帳）を開いて足してもらう（missing）。
+   台帳に足されたら rematch で、打ってあった名前を自動で選ぶ（窓を閉じずに続けられる）。
+   sources[名前] = { items: () => [{ id, label, sub }], missing?: { label: (text) => 文, run: (text) => {} }, onPick?: (id) => {} }
+   missing.label：一覧にないときの案内（どの台帳に無いのか・どこで足すのかを言う） */
 (function () {
   'use strict';
   const KK = window.KK;
@@ -38,13 +39,13 @@
       const hits = q ? all.filter((it) => norm(`${it.label} ${it.sub || ''} ${it.keys || ''}`).includes(q)) : all;
       const exact = all.find((it) => norm(it.label) === q);
       const out = hits.slice(0, 50);
-      if (q && !exact && p.src.create) out.push({ create: true, label: p.input.value.trim() });
+      if (q && !exact && p.src.missing) out.push({ missing: true, label: p.input.value.trim() });
       return out;
     }
     function draw(p) {
       const list = candidates(p);
-      p.list.innerHTML = list.length ? list.map((it, i) => it.create
-        ? `<div class="combo__item combo__item--create${i === active ? ' is-active' : ''}" data-i="${i}" role="option"><i class="fa-solid fa-plus"></i>${esc(p.src.createLabel ? p.src.createLabel(it.label) : `「${it.label}」を新しく登録`)}</div>`
+      p.list.innerHTML = list.length ? list.map((it, i) => it.missing
+        ? `<div class="combo__item combo__item--create${i === active ? ' is-active' : ''}" data-i="${i}" role="option"><i class="fa-solid fa-arrow-up-right-from-square"></i>${esc(p.src.missing.label(it.label))}</div>`
         : `<div class="combo__item${i === active ? ' is-active' : ''}${it.id === p.hidden.value ? ' is-current' : ''}" data-i="${i}" role="option">${esc(it.label)}${it.sub ? `<span class="sub">${esc(it.sub)}</span>` : ''}</div>`).join('')
         : '<div class="combo__empty sub">候補がありません</div>';
       p.list.hidden = false;
@@ -52,14 +53,27 @@
       place(p);
     }
     const place = (p) => placeList(p.input, p.list);
-    async function pick(p, it) {
-      let id = it.id;
-      if (it.create) {
-        try { id = await p.src.create(it.label); } catch (e) { KK.toast(e.message, { kind: 'warn' }); return; }
-      }
+    /** 一覧にない名前：印を付けたまま、足す場所への案内を欄の下に出す */
+    function markMissing(p) {
+      p.box.classList.add('is-unmatched');
+      const text = p.input.value.trim();
+      let b = p.box.querySelector('[data-combo-miss]');
+      if (!p.src.missing || !text) { b?.remove(); return; }
+      if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'combo__miss'; b.dataset.comboMiss = ''; b.tabIndex = -1; p.box.appendChild(b); }
+      b.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i>${esc(p.src.missing.label(text))}`;
+    }
+    function unmark(p) { p.box.classList.remove('is-unmatched'); p.box.querySelector('[data-combo-miss]')?.remove(); }
+    function runMissing(p) {
+      p.list.hidden = true; active = -1;
+      markMissing(p);
+      p.src.missing.run(p.input.value.trim());
+    }
+    function pick(p, it) {
+      if (it.missing) { runMissing(p); return; }
+      const id = it.id;
       p.hidden.value = id || '';
       p.input.value = id ? (p.src.items().find((x) => x.id === id)?.label || it.label) : '';
-      p.box.classList.remove('is-unmatched');
+      unmark(p);
       p.box.querySelector('[data-combo-clear]').hidden = !id;
       p.list.hidden = true; active = -1;
       KK.flash(p.input);
@@ -71,13 +85,23 @@
       p.list.hidden = true; active = -1;
       const text = p.input.value.trim();
       const items = p.src.items();
-      if (!text) { if (p.hidden.value) { p.hidden.value = ''; p.box.querySelector('[data-combo-clear]').hidden = true; p.hidden.dispatchEvent(new Event('change', { bubbles: true })); } p.box.classList.remove('is-unmatched'); return; }
+      if (!text) { if (p.hidden.value) { p.hidden.value = ''; p.box.querySelector('[data-combo-clear]').hidden = true; p.hidden.dispatchEvent(new Event('change', { bubbles: true })); } unmark(p); return; }
       const cur = items.find((x) => x.id === p.hidden.value);
-      if (cur && cur.label === text) { p.box.classList.remove('is-unmatched'); return; }
+      if (cur && cur.label === text) { unmark(p); return; }
       const exact = items.find((x) => norm(x.label) === norm(text));
       if (exact) { pick(p, exact); return; }
-      p.box.classList.add('is-unmatched');
+      markMissing(p);
     }
+    /** 台帳が変わったとき：一覧になかった名前が足されていれば選ぶ */
+    roots.add(root);
+    root._comboRematch = () => {
+      root.querySelectorAll('.combo.is-unmatched').forEach((box) => {
+        const p = parts(box); if (!p.src) return;
+        const text = norm(p.input.value.trim());
+        const hit = text && p.src.items().find((x) => norm(x.label) === text);
+        if (hit) pick(p, hit); else markMissing(p);
+      });
+    };
 
     root.addEventListener('focusin', (e) => { const b = e.target.closest('[data-combo]'); if (b && e.target.matches('[data-combo-input]')) { active = -1; draw(parts(b)); } });
     root.addEventListener('input', (e) => { const b = e.target.closest('[data-combo]'); if (b && e.target.matches('[data-combo-input]')) { active = 0; draw(parts(b)); } });
@@ -89,6 +113,8 @@
       pick(p, p.box._items[Number(item.dataset.i)]);
     });
     root.addEventListener('click', (e) => {
+      const ms = e.target.closest('[data-combo-miss]');
+      if (ms) { runMissing(parts(ms.closest('[data-combo]'))); return; }
       const c = e.target.closest('[data-combo-clear]'); if (!c) return;
       const p = parts(c.closest('[data-combo]'));
       p.input.value = ''; settle(p); p.input.focus();
@@ -114,5 +140,14 @@
   /** フォームを保存する前に：一覧にない名前が残っていればその欄を返す */
   function unmatched(root) { return root.querySelector('.combo.is-unmatched [data-combo-input]'); }
 
-  KK.combo = { html, wire, unmatched, placeList };
+  /** 台帳が変わったら呼ぶ（wire した root ごと） */
+  function rematch(root) { root?._comboRematch && root._comboRematch(); }
+  // 型式・会社が足されたら、開いている窓の欄すべてで打ってあった名前を探し直す（窓を閉じずに続けられるように）
+  const roots = new Set();
+  KK.bus.on('data:changed', ({ what }) => {
+    if (!['models', 'companies', 'replace', 'restore'].includes(what)) return;
+    roots.forEach((r) => { if (!r.isConnected) roots.delete(r); else rematch(r); });
+  });
+
+  KK.combo = { html, wire, unmatched, placeList, rematch };
 })();

@@ -114,16 +114,21 @@
     coSelect(saved.id); KK.flash(coWin.querySelector('.editor-foot'));
   }
 
-  function openCompanies(selectId) {
+  /**
+   * 会社の台帳を開く。opt.name があれば、その名前で新しい会社を書き始める（選ぶ欄で一覧になかったとき）。
+   * 保存すると、開いている選ぶ欄が打ってあった名前を自動で選ぶ（KK.combo.rematch）
+   */
+  function openCompanies(selectId, opt = {}) {
+    if (coWin && opt.name) { startNew(opt.name); return; }
     coQuery = ''; editFields = false;
     coWin = KK.floating({ id: 'coWin', title: '会社', icon: 'fa-building', width: 900,
       body: '<div class="master"><nav class="mlist"></nav><div class="meditor"></div></div>', onClose: () => { coWin = null; coEdit = null; } });
-    coSelect(selectId || KK.repo.companies.list()[0]?.id);
+    if (opt.name) startNew(opt.name); else coSelect(selectId || KK.repo.companies.list()[0]?.id);
     coWin.addEventListener('input', (e) => { if (e.target.matches('[data-co-q]')) { coQuery = e.target.value; coWin.querySelector('.mlist').innerHTML = coListHtml(); const q = coWin.querySelector('[data-co-q]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } });
     coWin.addEventListener('click', async (e) => {
       const t = e.target;
       const it = t.closest('[data-co]'); if (it) { coSelect(it.dataset.co); return; }
-      if (t.closest('[data-co-new]')) { coEdit = { id: uid('co'), name: '', short: '', phone: '', address: '', url: '', accreditation: '', note: '', contacts: [], props: {} }; coRender(); coWin.querySelector('[data-co-f="name"]').focus(); return; }
+      if (t.closest('[data-co-new]')) { startNew(''); return; }
       if (!coEdit) return;
       if (t.closest('[data-ct-add]')) { coRead(); coEdit.contacts.push({ name: '', dept: '', phone: '', email: '', note: '' }); coRender(); coWin.querySelector('[data-ci]:last-child [data-ct="name"]')?.focus(); }
       else if (t.closest('[data-ct-del]')) { coRead(); coEdit.contacts.splice(Number(t.closest('[data-ci]').dataset.ci), 1); coRender(); }
@@ -143,6 +148,25 @@
     coWin.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); coSave(); } });
     KK.wireFormAssist(coWin);
   }
+  /** 新しい会社を書き始める。名前が決まっていれば次の欄（略称）へ進める */
+  function startNew(name) {
+    const dup = name && KK.repo.companies.list().find((c) => norm(c.name) === norm(name));
+    if (dup) { coSelect(dup.id); KK.flash(coWin.querySelector('[data-co-f="name"]')); return; }
+    coEdit = { id: uid('co'), name: name || '', short: '', phone: '', address: '', url: '', accreditation: '', note: '', contacts: [], props: {} };
+    coRender();
+    const el = coWin.querySelector(name ? '[data-co-f="short"]' : '[data-co-f="name"]');
+    if (name) KK.flash(coWin.querySelector('[data-co-f="name"]'));
+    el?.focus();
+    if (name) KK.toast(`「${name}」を会社の台帳に書き始めました。保存すると、選んでいた欄に入ります`, { kind: 'info' });
+  }
+  /** 会社を選ぶ欄の候補と、一覧にないときの案内（会社の台帳で足す） */
+  function companySource(role) {
+    return {
+      items: () => KK.directory.companyItems(role),
+      missing: { label: (t) => `「${t}」は会社の台帳にありません → 会社の台帳で追加`, run: (t) => openCompanies(null, { name: t }) }
+    };
+  }
+
   function readFieldDefs() {
     const defs = companyFields().map((x) => ({ ...x }));
     coWin.querySelectorAll('[data-cfi]').forEach((tr) => {
@@ -152,5 +176,5 @@
     return defs;
   }
 
-  KK.directoryUi = { openCard, openCompanies };
+  KK.directoryUi = { openCard, openCompanies, companySource };
 })();

@@ -215,6 +215,28 @@
         if (ops.length) await repo.commit(ops, 'migrate');
         return ops.length;
       }
+    },
+    {
+      version: 9,
+      label: '型式の値は型式の表だけで決める（機器が型式と同じ値を持っているだけのものは整理する）',
+      async run() {
+        const repo = KK.repo;
+        // 既定の「ブロックゲージ」（セットの中の 1 個ずつ）は型式を使わない：型式を選んだ機器が無いときだけ切り替える
+        const gb = repo.categories.get('cat-gb');
+        if (gb && gb.builtins?.model === undefined && !repo.assets.list().some((a) => a.categoryId === gb.id && a.modelId)) {
+          await repo.commit([repo.put('categories', { ...gb, builtins: { ...(gb.builtins || {}), model: { use: false } } })], 'migrate');
+          KK.migrate.notes.push('「ブロックゲージ」（セットの中の 1 個ずつ）は型式を使わないようにしました。型式はセットの側で選びます');
+        }
+        const ops = KK.conform.redundantOps();
+        if (ops.length) await repo.commit(ops, 'migrate');
+        // 型式と違う値・型式のない機器は勝手に直さず、知らせる（分類と型式の画面に一覧が出る）
+        const cats = repo.categories.list().map((c) => ({ c, n: KK.conform.count(c.id) })).filter((x) => x.n);
+        if (cats.length) {
+          KK.migrate.notes.push(`型式の値は「分類と型式」の型式の表で決めるようにしました。型式と違う値・型式のない機器が ${cats.map((x) => `${x.c.name} ${x.n} 台`).join('、')} あります。` +
+            '今の値のまま表示しています。「分類と型式」の各分類の上に出る一覧で直してください');
+        }
+        return ops.length + cats.length;
+      }
     }
   ];
 

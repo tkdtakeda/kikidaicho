@@ -23,7 +23,7 @@
     { id: 'model', label: '型式', max: 260, sortVal: (a) => KK.inherit.modelText(a), cell: (a) => esc(KK.inherit.modelText(a)) || dash },
     { id: 'range', label: '測定範囲', sortVal: (a) => Number(KK.inherit.range(a).value?.max) || 0, cell: (a) => esc(KK.inherit.rangeText(a)) || dash },
     { id: 'resolution', label: '最小表示量', num: true, sortVal: (a) => Number(R.resolution(a).resolution) || 0,
-      cell: (a) => (R.resolutionText(a) ? `${esc(R.resolutionText(a))}${R.resolution(a).inheritedRes && R.resolution(a).inheritedUnit ? '' : ' <span class="tag" title="この機器で上書き">上書き</span>'}` : dash) },
+      cell: (a) => (R.resolutionText(a) ? `${esc(R.resolutionText(a))}${KK.conform.check(a)?.diffs.some((d) => d.key === 'resolution' || d.key === 'unit') ? ' <span class="tag tag--warn" title="型式・分類と違う値を機器が持っています（分類と型式で直せます）">要確認</span>' : ''}` : dash) },
     { id: 'mgmtNo', label: '管理番号', sortVal: (a) => a.mgmtNo, cell: (a) => esc(a.mgmtNo) || dash },
     { id: 'serial', label: '製造番号', sortVal: (a) => a.serial, cell: (a) => esc(a.serial) || dash },
     { id: 'maker', label: 'メーカー', sortVal: (a) => KK.inherit.makerName(a), cell: (a) => esc(KK.inherit.makerName(a)) || dash },

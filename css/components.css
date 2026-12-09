@@ -281,6 +281,11 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .combo__item:hover, .combo__item.is-active { background: var(--color-primary-soft); }
 .combo__item.is-current { font-weight: 600; }
 .combo__item--create { color: var(--color-primary); border-top: 1px solid var(--color-border); }
+.combo__item--create { justify-content: flex-start; }
+.combo__item--create i, .combo__miss i { margin-right: 4px; }
+/* 一覧にない名前：足す場所への案内（欄の下に出す） */
+.combo__miss { display: block; margin-top: 3px; padding: 0; border: 0; background: none; color: var(--color-primary); font: inherit; font-size: var(--font-size-small); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.combo__miss:hover { color: var(--color-primary-hover); }
 .combo__empty { padding: var(--space-2); }
 /* 最小表示量の欄：入力欄が狭くても候補は 1 行で読める幅にする */
 .resin .combo__input { padding-right: var(--space-2); }
@@ -369,3 +374,20 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .tag--warn { background: var(--color-warn-soft); color: var(--color-warn); }
 .ident-card { align-items: center; }
 .ident-card .btn { margin-left: auto; }
+
+/* ── 読むだけの値（型式・分類で決まる値）── */
+.roval { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); padding: 0 var(--space-2); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface-sub); }
+.roval > span { flex: 1; }
+.roval__go { padding: 0; border: 0; background: none; color: var(--color-primary); font: inherit; font-size: var(--font-size-small); cursor: pointer; white-space: nowrap; }
+.roval__go i { margin-left: 3px; font-size: 0.85em; }
+.roval__go:hover { color: var(--color-primary-hover); text-decoration: underline; }
+.mvals { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); padding: 6px var(--space-2); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface-sub); }
+.mvals.is-empty { color: var(--color-text-sub); gap: var(--space-2); }
+.mvals__item { display: inline-flex; align-items: baseline; gap: 4px; }
+.mvals__k { color: var(--color-text-sub); font-size: var(--font-size-small); }
+.mvals__k::after { content: '：'; }
+.mvals__v { font-weight: 600; }
+.mvals__item.is-odd .mvals__v { color: var(--color-warn); }
+.mvals__go { margin-left: auto; }
+.mvals__warn { margin-top: 4px; color: var(--color-warn); font-size: var(--font-size-small); }
+.mvals__warn .roval__go { margin-left: var(--space-2); }

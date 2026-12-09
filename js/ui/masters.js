@@ -131,44 +131,82 @@
     }, true);
   }
 
-  // ════ 単位の選択肢 ════
+  // ════ 単位 ════
+  /* 単位は、単位を選ぶ欄（分類の基本・型式の表・数値の項目）の「＋ 単位を追加…」でその場で足す。
+     この窓は、使っていない単位を消すためだけに使う（足す場所を 1 つにする） */
   let unitWin = null;
   function renderUnits() {
     unitWin.querySelector('.floating__body').innerHTML = `
+      <div class="hint">使っていない単位だけを消せます。単位を足すときは、分類・型式の単位の欄で「＋ 単位を追加…」を選びます。</div>
       <div class="unit-list">${KK.units.list().map((u) => {
         const n = KK.units.usage(u);
         const why = u === '' ? '「単位なし」は削除できません' : n ? `${n} か所で使っているため削除できません` : '削除';
         return `<div class="unit-row"><span class="unit-row__name">${esc(KK.units.label(u))}</span><span class="sub">${n ? `${n} か所で使用` : '未使用'}</span>
           <button class="btn btn--ghost btn--icon" data-unit-del="${esc(u)}" ${u === '' || n ? 'disabled' : ''} title="${esc(why)}"><i class="fa-solid fa-trash-can"></i></button></div>`;
-      }).join('')}</div>
-      <div class="unit-add"><input class="input" data-unit-new placeholder="追加する単位（例：mN・deg）"><button class="btn" data-unit-add><i class="fa-solid fa-plus"></i>追加</button></div>
-      <div class="hint">追加した単位は、分類・機器・数値の項目の選択肢に出ます。</div>`;
-  }
-  async function addUnit() {
-    const input = unitWin.querySelector('[data-unit-new]');
-    try {
-      const u = await KK.units.add(input.value);
-      renderUnits(); KK.toast(`単位「${u}」を追加しました`);
-      KK.flash(unitWin.querySelector('.unit-list').lastElementChild?.previousElementSibling);
-      unitsChanged();
-      unitWin.querySelector('[data-unit-new]').focus();
-    } catch (e) { KK.toast(e.message, { kind: 'warn' }); input.focus(); input.select(); }
+      }).join('')}</div>`;
   }
   function openUnits() {
-    unitWin = KK.floating({ id: 'unitWin', title: '単位の選択肢', icon: 'fa-ruler', width: 380, body: '', onClose: () => { unitWin = null; } });
+    unitWin = KK.floating({ id: 'unitWin', title: '使っていない単位の整理', icon: 'fa-broom', width: 380, body: '', onClose: () => { unitWin = null; } });
     renderUnits();
     unitWin.addEventListener('click', async (e) => {
-      if (e.target.closest('[data-unit-add]')) addUnit();
       const d = e.target.closest('[data-unit-del]');
       if (d) {
         const u = d.dataset.unitDel;
-        try { await KK.units.remove(u); renderUnits(); unitsChanged(); KK.toast(`単位「${u}」を削除しました`, { kind: 'warn', undo: async () => { await KK.units.ensure([u]); if (unitWin) renderUnits(); } }); }
+        try { await KK.units.remove(u); renderUnits(); unitsChanged(); KK.toast(`単位「${u}」を削除しました`, { kind: 'warn', undo: async () => { await KK.units.ensure([u]); if (unitWin) renderUnits(); unitsChanged(); } }); }
         catch (err) { KK.toast(err.message, { kind: 'warn' }); }
       }
     });
-    unitWin.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('[data-unit-new]')) { e.preventDefault(); addUnit(); } });
-    unitWin.querySelector('[data-unit-new]').focus();
   }
 
-  KK.masters = { openLocations, openUnits };
+  /**
+   * 単位を選ぶ欄の「＋ 単位を追加…」：選ぶと欄のすぐ下に入力欄を出し、Enter で足してその単位を選ぶ。
+   * 選び直した値は change で知らせる（窓の保存の手続きがそのまま動く）
+   */
+  function wireUnitAdd(root) {
+    // 選び直す前の値を覚えておく（「＋ 単位を追加…」を選んだら元の値に戻すため）
+    root.addEventListener('focusin', (e) => { if (e.target.matches('select')) e.target.dataset.prev = e.target.value; });
+    root.addEventListener('change', (e) => {
+      const sel = e.target;
+      if (!sel.matches('select')) return;
+      if (sel.value !== KK.units.ADD) { sel.dataset.prev = sel.value; return; }
+      e.stopPropagation();
+      sel.value = sel.dataset.prev ?? [...sel.options].find((o) => o.defaultSelected)?.value ?? '';
+      openAdder(sel);
+    }, true);
+  }
+  function openAdder(sel) {
+    const host = sel.closest('td, .field') || sel.parentElement;
+    host.querySelector('.unitadd')?.remove();
+    const box = document.createElement('div');
+    box.className = 'unitadd';
+    box.innerHTML = `<input class="input" data-unitadd placeholder="例：mN" aria-label="足す単位">
+      <button type="button" class="btn btn--primary btn--small" data-unitadd-ok><i class="fa-solid fa-plus"></i>追加</button>
+      <button type="button" class="btn btn--ghost btn--icon" data-unitadd-no title="やめる (Esc)"><i class="fa-solid fa-xmark"></i></button>`;
+    host.appendChild(box);
+    const input = box.querySelector('[data-unitadd]');
+    const close = () => { box.remove(); sel.focus(); };
+    const ok = async () => {
+      try {
+        const u = await KK.units.add(input.value);
+        const opt = document.createElement('option'); opt.value = u; opt.textContent = KK.units.label(u);
+        const before = sel.querySelector('option[value=""]') || sel.querySelector(`option[value="${KK.units.ADD}"]`);
+        sel.insertBefore(opt, before);
+        box.remove();
+        sel.value = u; sel.dataset.prev = u;
+        KK.flash(sel); sel.focus();
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        KK.toast(`単位「${u}」を追加して選びました`);
+        unitsChanged();
+      } catch (err) { input.classList.add('is-invalid'); KK.toast(err.message, { kind: 'warn' }); input.focus(); input.select(); }
+    };
+    box.addEventListener('click', (e) => { if (e.target.closest('[data-unitadd-ok]')) ok(); else if (e.target.closest('[data-unitadd-no]')) close(); });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); ok(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    });
+    box.addEventListener('input', () => input.classList.remove('is-invalid'));
+    input.focus();
+  }
+
+  KK.masters = { openLocations, openUnits, wireUnitAdd };
 })();

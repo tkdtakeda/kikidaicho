@@ -71,25 +71,36 @@
     const link = (attr, id, text) => `<button class="tree-link" ${attr}="${id}">${esc(text)}</button>`;
     const mk = I.maker(a); const cal = I.calibrator(a); const ct = I.calType(a); const rg = I.range(a);
     const res = R.resolution(a);
-    const resTag = res.resSource === 'asset' || res.unitSource === 'asset' ? '<span class="tag">この機器で上書き</span>' : I.tag(res.resSource);
+    const tag = oddTagger(a);
+    const resTag = tag('resolution', res.resSource);
     const cat = R.category(a);
     const use = (id) => KK.useField(cat, id);
     const L = (id) => KK.fieldLabel(cat, id);
     return [
-      !use('model') ? '' : propRow(L('model'), m ? link('data-open-model', m.id, I.modelLabel(m)) : (a.model ? `${esc(a.model)} <span class="sub">（型式の台帳に未登録）</span>` : '')),
-      !use('maker') ? '' : propRow(L('maker'), mk.value ? link('data-open-company', mk.value, I.companyName(mk.value)) + I.tag(mk.source) : ''),
-      !use('range') ? '' : propRow(L('range'), rg.value ? esc(I.rangeText(a)) + I.tag(rg.source) : ''),
+      !use('model') ? '' : propRow(L('model'), m ? link('data-open-model', m.id, I.modelLabel(m)) : `${a.model ? `${esc(a.model)} ` : ''}<span class="tag tag--warn" title="型式を選ぶと、型式で決まる値を引き継ぎます">型式なし</span>`),
+      !use('maker') ? '' : propRow(L('maker'), mk.value ? link('data-open-company', mk.value, I.companyName(mk.value)) + tag('maker', mk.source) : ''),
+      !use('range') ? '' : propRow(L('range'), rg.value ? esc(I.rangeText(a)) + tag('range', rg.source) : ''),
       !use('resolution') ? '' : propRow(L('resolution'), R.resolutionText(a) ? `${esc(R.resolutionText(a))} ${resTag}` : ''),
       !use('calType') ? '' : propRow(L('calType'), `<i class="fa-solid ${KK.calTypes[ct.value].icon}"></i> ${KK.calTypes[ct.value].label}${I.tag(ct.source)}`),
       ct.value === 'external' && use('calibrator') ? propRow(L('calibrator'), cal.value ? link('data-open-company', cal.value, I.companyName(cal.value)) + I.tag(cal.source) : '<span class="sub">未設定</span>') : ''
     ].join('');
   }
 
+  /**
+   * 値の出どころの札。型式（型式を使わない分類では分類の基本）と違う値を機器が持っていれば、警告の札にする
+   * （古いデータ。分類と型式の「直してほしい機器」で直す）
+   */
+  function oddTagger(a) {
+    const x = KK.conform.check(a);
+    const odd = new Set((x?.diffs || []).map((d) => d.key));
+    const text = x?.toCategory ? '分類と違う値' : '型式と違う値';
+    return (key, source) => (odd.has(key) ? `<span class="tag tag--warn" title="「分類と型式」の「直してほしい機器」で直せます">${text}</span>` : KK.inherit.tag(source));
+  }
   /** 項目（props）1 行：型式から引き継いだ値には札を付ける */
   function propFieldRow(a, f) {
     const r = KK.inherit.prop(a, f.key);
     const html = KK.fieldTypes.get(f.type)?.format(r.value ?? '', f, a) ?? esc(r.value);
-    return propRow(f.label, html ? html + KK.inherit.tag(r.source) : '');
+    return propRow(f.label, html ? html + oddTagger(a)(f.key, r.source) : '');
   }
   /** 大分類の共通項目のうち、番号・名称と追加した項目（型式などは specRows）。見分ける項目には札を付ける */
   function commonRows(a, cat) {

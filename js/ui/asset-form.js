@@ -33,13 +33,19 @@
   }
   const I = KK.inherit;
 
-  /** 桁・引き継ぎの基準にする「入力中の個体」（まだ保存していない値で決める） */
+  /**
+   * 桁・引き継ぎの基準にする「入力中の個体」（まだ保存していない値で決める）。
+   * フォームに欄の無い値（型式で決める値など）は、保存してある値を使う（古いデータの値もそのまま見せる）
+   */
   function ctxAsset(v) {
+    const st = ctx?.id ? KK.repo.assets.get(ctx.id) : null;
+    const pick = (k) => (v[k] !== undefined ? v[k] : st?.[k]);
+    const unit = pick('unit'); const range = pick('range');
     return {
       categoryId: v.categoryId, parentId: v.parentId || null, modelId: v.modelId || null,
-      resolution: KK.num.parseRes(v.resolution) || null, unit: v.unit === '__inherit' || v.unit === undefined ? null : v.unit,
-      makerId: v.makerId || null, calibratorId: v.calibratorId || null, calType: v.calType || null,
-      range: v.range && (v.range.min || v.range.max) ? v.range : null, props: v.props || {}
+      resolution: KK.num.parseRes(pick('resolution')) || null, unit: unit === '__inherit' || unit === undefined ? null : unit,
+      makerId: pick('makerId') || null, calibratorId: v.calibratorId || null, calType: v.calType || null,
+      range: range && (range.min || range.max) ? range : null, props: { ...(st?.props || {}), ...(v.props || {}) }
     };
   }
   /** 自分の値を外したときに引き継ぐ値（placeholder に出す） */
@@ -55,37 +61,81 @@
     return `<b>1</b> → <b>${esc(KK.num.format('1', d).text)}</b>${unit ? ' ' + esc(unit) : ''}`;
   }
 
-  /** 型式・メーカー・測定範囲・単位・最小表示量・校正区分・校正会社 */
+  /**
+   * 型式・メーカー・測定範囲・単位・最小表示量・校正区分・校正会社。値を入れる場所は 1 つにする：
+   * ・型式を使う分類：型式を選ぶだけ（必須）。メーカーなど型式で決める値は、型式の値を読むだけで見せる
+   * ・型式を使わない分類：メーカー・測定範囲・単位はこの機器に入れる。最小表示量は分類の基本で決める
+   * ・校正区分・校正会社はいつも機器ごと
+   */
   function modelSectionHtml(v, cat) {
     const own = ctxAsset(v); const inh = inheritedCtx(v);
-    const model = KK.repo.models.get(v.modelId);
     const mk = I.maker(inh); const cal = I.calibrator(inh); const ct = I.calType(inh);
-    const r = I.range(inh); const res = I.resolution(inh); const un = I.unit(inh);
+    const r = I.range(inh); const un = I.unit(inh);
     const external = I.calType(own).value === 'external';
     const unitLabel = KK.units.label(I.unit(own).value);
     const use = (id) => KK.useField(cat, id);
     const L = (id) => esc(KK.fieldLabel(cat, id));
     const parts = [];
-    if (use('model')) parts.push(`<div class="field span-4"><label>${L('model')} <span class="sub">（型番・名称。一覧にない型番はその場で登録できます）</span></label>
-          ${KK.combo.html({ name: 'model', field: 'modelId', id: v.modelId, label: I.modelLabel(model), placeholder: '型番で探す（空欄可）' })}
+    const calTypeHtml = use('calType') ? `<div class="field span-2"><label>${L('calType')}</label><select class="input" data-field="calType" data-next>
+          <option value="">${esc(I.inheritLabel(ct.source, KK.calTypes[ct.value].label))}</option>
+          ${Object.entries(KK.calTypes).map(([k, t]) => `<option value="${k}"${v.calType === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></div>` : '';
+    if (KK.conform.usesModel(cat)) {
+      const model = KK.repo.models.get(v.modelId);
+      parts.push(`<div class="field span-4"><label>${L('model')}<span class="req" title="型式で決まる値を引き継ぐため必須">*</span> <span class="sub">（「${esc(cat.name)}」の型式の表から選ぶ）</span></label>
+          ${KK.combo.html({ name: 'model', field: 'modelId', id: v.modelId, label: I.modelLabel(model), placeholder: '型番・名称・メーカーで探す' })}
           ${!model && v.model ? `<span class="hint">旧い記述：${esc(v.model)}</span>` : ''}</div>`);
-    if (use('maker')) parts.push(`<div class="field span-2"><label>${L('maker')}</label>
+      parts.push(calTypeHtml);
+      parts.push(`<div class="field span-6" data-model-panel>${modelPanelHtml(v, cat)}</div>`);
+    } else {
+      if (use('maker')) parts.push(`<div class="field span-2"><label>${L('maker')}</label>
           ${KK.combo.html({ name: 'maker', field: 'makerId', id: v.makerId, label: I.companyName(v.makerId), placeholder: fromText(mk, I.companyName(mk.value)) || '会社名で探す' })}
           ${mk.value ? `<span class="hint">空欄なら${esc(fromText(mk, I.companyName(mk.value)))}</span>` : ''}</div>`);
-    if (use('range')) parts.push(`<div class="field span-2"><label>${L('range')}</label><div class="range-row">
-          <input class="input" data-field="rangeMin" inputmode="decimal" value="${esc(v.range?.min ?? '')}" placeholder="${esc(r.value?.min ?? '下限')}" data-next><span>〜</span>
-          <input class="input" data-field="rangeMax" inputmode="decimal" value="${esc(v.range?.max ?? '')}" placeholder="${esc(r.value?.max ?? '上限')}" data-next><span class="unit">${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>
+      if (use('range')) parts.push(`<div class="field span-2"><label>${L('range')}</label><div class="range-row">
+          <input class="input" data-field="rangeMin" inputmode="decimal" value="${esc(v.range?.min ?? '')}" placeholder="下限" data-next><span>〜</span>
+          <input class="input" data-field="rangeMax" inputmode="decimal" value="${esc(v.range?.max ?? '')}" placeholder="上限" data-next><span class="unit">${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>
           <span class="hint">${r.value ? `空欄なら${esc(I.inheritLabel(r.source, I.rangeText(inh)))}` : '例：0〜25、0.01〜0.5'}</span></div>`);
-    if (use('unit')) parts.push(`<div class="field span-2"><label>${L('unit')}</label><select class="input" data-field="unit" data-next>${KK.units.options(v.unit ?? null, { inherit: I.inheritLabel(un.source, KK.units.label(un.value)) })}</select></div>`);
-    if (use('resolution')) parts.push(`<div class="field span-2"><label>${L('resolution')}</label>${KK.resInput.html({ attrs: 'data-field="resolution" data-next', value: KK.num.parseRes(v.resolution) ?? v.resolution, inherit: { source: res.source, value: res.value }, label: KK.fieldLabel(cat, 'resolution') })}
-          <span class="hint" data-res-sample>${resSample(v)}</span></div>`);
-    if (use('calType')) parts.push(`<div class="field span-2"><label>${L('calType')}</label><select class="input" data-field="calType" data-next>
-          <option value="">${esc(I.inheritLabel(ct.source, KK.calTypes[ct.value].label))}</option>
-          ${Object.entries(KK.calTypes).map(([k, t]) => `<option value="${k}"${v.calType === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></div>`);
+      if (use('unit')) parts.push(`<div class="field span-2"><label>${L('unit')}</label><select class="input" data-field="unit" data-next>${KK.units.options(v.unit ?? null, { inherit: I.inheritLabel(un.source, KK.units.label(un.value)) })}</select></div>`);
+      if (use('resolution')) {
+        // 最小表示量は分類の基本で決める（機器ごとには入れない）
+        const res = I.resolution(own);
+        parts.push(`<div class="field span-2"><label>${L('resolution')}</label>
+          <div class="roval"><span>${esc(KK.num.resLabel(res.value))}</span><button type="button" class="roval__go" data-goto-res title="分類と型式の「${esc(cat.name)}」で変えます">分類で決める<i class="fa-solid fa-arrow-right"></i></button></div>
+          <span class="hint" data-res-sample>${res.source === 'asset' ? '<i class="fa-solid fa-triangle-exclamation"></i> この機器だけ違う値です（分類と型式で直せます）' : resSample(v)}</span></div>`);
+      }
+      parts.push(calTypeHtml);
+    }
     if (use('calibrator')) parts.push(`<div class="field span-4"><label>${L('calibrator')} ${external ? '' : '<span class="sub">（社内校正のため不要）</span>'}</label>
           ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: v.calibratorId, label: I.companyName(v.calibratorId), disabled: !external,
             placeholder: external ? (fromText(cal, I.companyName(cal.value)) || '会社名で探す') : '社内校正' })}</div>`);
     return parts.join('');
+  }
+
+  /** 型式で決まる値の一覧（読むだけ）。値を変えるのは型式の表だけ */
+  function modelPanelHtml(v, cat) {
+    const keys = KK.conform.modelKeys(cat);
+    if (!keys.length) return '';
+    const model = KK.repo.models.get(v.modelId);
+    const head = `<label>型式で決まる値 <span class="sub">（型式の表で決めます。機器ごとには変えません）</span></label>`;
+    if (!model) {
+      return `${head}<div class="mvals is-empty"><i class="fa-solid fa-arrow-up"></i>型式を選ぶと、${esc(keys.map((k) => k.label).join('・'))} が入ります</div>`;
+    }
+    const a = ctxAsset(v);
+    const text = (k) => {
+      if (k.key === 'maker') return esc(I.companyName(I.maker(a).value));
+      if (k.key === 'range') return esc(I.rangeText(a));
+      if (k.key === 'unit') return esc(KK.units.label(I.unit(a).value));
+      if (k.key === 'resolution') return esc(KK.num.resLabel(I.resolution(a).value));
+      const val = I.prop(a, k.key).value;
+      return KK.fieldTypes.get(k.def.type)?.format(val, k.def, a) ?? esc(val);
+    };
+    const st = ctx?.id ? KK.repo.assets.get(ctx.id) : null;
+    const bad = st ? KK.conform.check({ ...st, categoryId: cat.id, modelId: model.id }) : null;
+    const odd = new Set((bad?.diffs || []).map((d) => d.key));
+    return `${head}<div class="mvals">
+        ${keys.map((k) => { const t = text(k); return `<span class="mvals__item${odd.has(k.key) ? ' is-odd' : ''}"><span class="mvals__k">${esc(k.label)}</span><span class="mvals__v">${t || '<span class="sub">—</span>'}</span></span>`; }).join('')}
+        <button type="button" class="roval__go mvals__go" data-edit-model title="「${esc(I.modelLabel(model))}」の行を開きます">型式の表で直す<i class="fa-solid fa-arrow-right"></i></button></div>
+      ${bad ? `<div class="mvals__warn"><i class="fa-solid fa-triangle-exclamation"></i> この機器だけ型式と違う値を持っています（${esc(bad.diffs.map((d) => `${d.label} ${d.own}／型式は ${d.base}`).join('、'))}）。今はこの機器の値で表示しています。
+        <button type="button" class="roval__go" data-fix-conform>分類と型式で直す<i class="fa-solid fa-arrow-right"></i></button></div>` : ''}`;
   }
 
   /** 入力中の値で見分け方を決める（保管庫かどうかで変わる） */
@@ -99,7 +149,8 @@
   function commonHtml(v, cat, sp) {
     if (!cat) return '';
     const cf = KK.catFields(cat);
-    const list = KK.kindFields.list(cat.kind).filter((f) => (f.textual || !f.builtin) && KK.useField(cat, f.id));
+    const viaModel = KK.conform.usesModel(cat);
+    const list = KK.kindFields.list(cat.kind).filter((f) => (f.textual || !f.builtin) && KK.useField(cat, f.id) && !(viaModel && f.place === 'model'));
     list.sort((x, y) => (y.id === sp.fid) - (x.id === sp.fid));
     return list.map((f) => {
       const isId = f.id === sp.fid;
@@ -115,6 +166,9 @@
         ${KK.fieldTypes.get(fd.type)?.input(fd, v.props?.[fd.key] ?? '', ctxAsset(v)) || ''}${extra}</div>`;
     }).join('');
   }
+
+  /** 分類だけの項目のうち、この機器に入れるもの（型式を使う分類では、型式で決める項目は型式の表で入れる） */
+  const ownFields = (cat) => (cat?.fields || []).filter((f) => !(KK.conform.usesModel(cat) && f.place === 'model'));
 
   // ── フォーム本体 ──
   function bodyHtml(v) {
@@ -143,8 +197,8 @@
         ${I.calType(ctxAsset(v)).value === 'external'
           ? '<div class="field span-6"><label>校正に使った標準器</label><span class="hint"><i class="fa-solid fa-truck-fast"></i> 外部校正のため、標準器は記録しません（校正会社の成績書を「写真・書類」に添付してください）</span></div>'
           : '<div class="field span-6"><label>校正に使った標準器 <span class="sub">（前回校正日の校正で使ったもの）</span></label><div data-std-host></div></div>'}
-        ${(cat?.fields || []).length ? `<div class="form-sep">${esc(cat.name)} の項目 <button type="button" class="btn btn--ghost btn--small" data-edit-cat title="この分類の項目を編集"><i class="fa-solid fa-shapes"></i>項目を編集</button></div>` : ''}
-        ${(cat?.fields || []).map((f) => `<div class="field ${f.type === 'longtext' ? 'span-6' : 'span-2'}"><label>${esc(f.label)}${f.required ? '<span class="req">*</span>' : ''}</label>
+        ${ownFields(cat).length ? `<div class="form-sep">${esc(cat.name)} の項目</div>` : ''}
+        ${ownFields(cat).map((f) => `<div class="field ${f.type === 'longtext' ? 'span-6' : 'span-2'}"><label>${esc(f.label)}${f.required ? '<span class="req">*</span>' : ''}</label>
           ${KK.fieldTypes.get(f.type)?.input(f, v.props?.[f.key] ?? '', ctxAsset(v)) || ''}</div>`).join('')}
         <div class="field span-6"><label>備考</label><textarea class="input input--area" data-field="note" rows="2">${esc(v.note)}</textarea></div>
         ${ctx.mode === 'new' ? `<div class="field span-6"><label>写真・書類</label>
@@ -185,6 +239,12 @@
     return v;
   }
 
+  /** 登録の窓だけで確かめること：型式を使う分類では型式が必須（型式の値を引き継ぐため） */
+  function formErrors(v) {
+    const cat = KK.repo.categories.get(v.categoryId);
+    return KK.conform.usesModel(cat) && !v.modelId ? { modelId: `型式を選んでください（無いときは欄の下の案内から「${cat.name}」の型式の表に足せます）` } : {};
+  }
+
   function showErrors(err) {
     ctx.std.error = err.calStandards || '';
     stdCtl && stdCtl.redraw();
@@ -192,7 +252,8 @@
     win.querySelectorAll('.is-invalid').forEach((x) => x.classList.remove('is-invalid'));
     Object.entries(err).forEach(([k, msg]) => {
       const sel = k.startsWith('prop:') ? `[data-prop="${CSS.escape(k.slice(5))}"]` : `[data-field="${k}"]`;
-      const el = win.querySelector(sel); if (!el) return;
+      let el = win.querySelector(sel); if (!el) return;
+      if (el.type === 'hidden') el = el.closest('.combo')?.querySelector('[data-combo-input]') || el;
       el.classList.add('is-invalid');
       el.closest('.field').insertAdjacentHTML('beforeend', `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(msg)}</span>`);
     });
@@ -236,9 +297,9 @@
 
   async function submit() {
     const bad = KK.combo.unmatched(win);
-    if (bad) { bad.focus(); KK.toast('一覧にない名前があります。候補から選ぶか、「新しく登録」を選んでください', { kind: 'warn' }); return; }
+    if (bad) { bad.focus(); KK.toast('一覧にない名前があります。候補から選ぶか、欄の下の案内から台帳に足してください', { kind: 'warn' }); return; }
     const v = read();
-    const err = R.validate(v, ctx.id);
+    const err = { ...R.validate(v, ctx.id), ...formErrors(v) };
     const first = showErrors(err);
     if (first) { (first.querySelector?.('input') || first).focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
     try {
@@ -276,10 +337,11 @@
     renderSuggest();
     KK.wireFormAssist(win);
     KK.resInput.wire(win);
+    // 型式・会社はここでは選ぶだけ。一覧にないときは型式の表・会社の台帳を開き、足されたら自動で選ぶ
     KK.combo.wire(win, {
-      model: { items: () => KK.directory.modelItems(read().categoryId), create: (t) => KK.directory.createModel(read().categoryId, t, { makerId: read().makerId || null }), createLabel: KK.directory.notInModels },
-      maker: { items: () => KK.directory.companyItems('maker'), create: (t) => KK.directory.createCompany(t), createLabel: KK.directory.notInCompanies },
-      calibrator: { items: () => KK.directory.companyItems('calibrator'), create: (t) => KK.directory.createCompany(t), createLabel: KK.directory.notInCompanies }
+      model: KK.setupUi.modelSource(() => read().categoryId, () => win),
+      maker: KK.directoryUi.companySource('maker'),
+      calibrator: KK.directoryUi.companySource('calibrator')
     });
     wire();
     setTimeout(() => (mode === 'new' && v.categoryId && KK.repo.categories.get(v.categoryId) ? win.querySelector(KK.fieldSelector(specOf(v).fid)) : win.querySelector('[data-field="categoryId"]'))?.focus(), 0);
@@ -342,7 +404,9 @@
       if (e.target.closest('[data-submit]')) submit();
       else if (e.target.closest('[data-close-form]')) win.close();
       else if (e.target.closest('[data-unpend]')) { ctx.pending.splice(Number(e.target.closest('[data-unpend]').dataset.unpend), 1); rerender(read()); }
-      else if (e.target.closest('[data-edit-cat]')) KK.setupUi.open({ categoryId: read().categoryId });
+      else if (e.target.closest('[data-edit-model]')) KK.setupUi.open({ modelId: read().modelId });
+      else if (e.target.closest('[data-fix-conform]')) KK.setupUi.open({ categoryId: read().categoryId, goto: 'conform' });
+      else if (e.target.closest('[data-goto-res]')) KK.setupUi.open({ categoryId: read().categoryId, goto: 'basic:resolution' });
     });
     win.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(); } });
     win.addEventListener('paste', (e) => {
@@ -412,6 +476,21 @@
     rerender(read());
     KK.flash(win.querySelector('.pending'));
   }
+
+  /**
+   * 型式の表・会社・単位が変わったら、型式で決まる値の一覧を描き直す（入力中の欄は触らない）。
+   * 分類の設定（型式を使う・使わない など）が変わったら、打っている途中でなければ全体を描き直す
+   */
+  KK.bus.on('data:changed', ({ what }) => {
+    if (!win || !win.isConnected) return;
+    const v = read(); const cat = KK.repo.categories.get(v.categoryId);
+    if (['categories', 'kinds'].includes(what)) {
+      const typing = win.contains(document.activeElement) && document.activeElement.matches('input, textarea');
+      if (!typing && !KK.combo.unmatched(win)) { rerender(v); return; }
+    }
+    const host = win.querySelector('[data-model-panel]');
+    if (host && cat && ['models', 'companies', 'units', 'categories', 'kinds', 'assets'].includes(what)) host.innerHTML = modelPanelHtml(v, cat);
+  });
 
   // ── 開き方 ──
   KK.assetForm = {

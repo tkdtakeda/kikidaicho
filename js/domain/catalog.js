@@ -87,7 +87,7 @@
       fields: [] },
     { id: 'cat-gbset', builtins: { range: { use: false } }, name: 'ブロックゲージセット', kind: 'standard', intervalMonths: 24, calType: 'external', unit: 'mm', resolution: '0.0001',
       fields: [F('grade', '等級', 'select', { options: ['K級', '0級', '1級', '2級'], place: 'model' }), F('pieces', '個数', 'number', { unit: '', digits: '0', place: 'model' }), F('certNo', '校正証明書番号', 'text', { place: 'asset' })] },
-    { id: 'cat-gb', builtins: { range: { use: false } }, name: 'ブロックゲージ', kind: 'standard', intervalMonths: 24, calType: 'external', unit: 'mm', resolution: '0.0001',
+    { id: 'cat-gb', builtins: { range: { use: false }, model: { use: false } }, name: 'ブロックゲージ', kind: 'standard', intervalMonths: 24, calType: 'external', unit: 'mm', resolution: '0.0001',
       fields: [F('nominal', '呼び寸法', 'number', { unit: 'mm', digits: 'asset', place: 'asset' }), F('deviation', '寸法差', 'number', { unit: 'µm', digits: '2', place: 'asset' })] },
     { id: 'cat-calmicro', name: '校正用マイクロメータ', kind: 'standard', intervalMonths: 12, calType: 'external', unit: 'mm', resolution: '0.001',
       fields: [F('certNo', '校正証明書番号', 'text', { place: 'asset' })] },

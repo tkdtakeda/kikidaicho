@@ -149,3 +149,20 @@
 .ffind__name { font-weight: 600; grid-area: name; }
 .ffind__item > .sub { grid-area: where; font-size: var(--font-size-small); }
 .ffind__act { grid-area: act; color: var(--color-primary); font-size: var(--font-size-small); white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+
+/* ── 直してほしい機器（型式とずれている値）── */
+.snav__warn { color: var(--color-warn); margin-right: 4px; }
+.conform { margin: 0 0 var(--space-3); border: 1px solid var(--color-warn-soft); border-left: 3px solid var(--color-warn); border-radius: var(--radius-m); background: var(--color-surface); }
+.conform > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); padding: var(--space-2); cursor: pointer; color: var(--color-warn); background: var(--color-warn-soft); }
+.conform > summary .sub { color: var(--color-text-mid); }
+.conform__list { width: 100%; border-collapse: collapse; font-size: var(--font-size-small); }
+.conform__list th { text-align: left; font-weight: 600; color: var(--color-text-sub); padding: 4px var(--space-2); border-bottom: 1px solid var(--color-border); }
+.conform__list td { padding: 4px var(--space-2); border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+.conform__who { white-space: nowrap; }
+.conform__who .sub { display: block; }
+.conform__act { white-space: nowrap; text-align: right; }
+.conform__act .btn + .btn { margin-left: 4px; }
+
+/* ── 単位をその場で足す ── */
+.unitadd { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+.unitadd .input { width: 0; flex: 1; min-width: 80px; }

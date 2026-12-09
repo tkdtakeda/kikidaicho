@@ -71,11 +71,11 @@
       return c.id;
     }
     /** 型式：分類・文字・メーカーが同じなら 1 件にまとめる */
-    function model(categoryId, text, makerId, range) {
+    function model(categoryId, text, makerId, range, props = {}, resolution = null) {
       const parts = KK.directory.splitModel(text);
       const found = [...repo.models.list(), ...out.models].find((m) => m.categoryId === categoryId && m.modelNo === parts.modelNo && m.name === parts.name && (m.makerId || null) === makerId);
       if (found) return found.id;
-      const m = { id: U.uid('md'), categoryId, ...parts, makerId, range, unit: null, resolution: null, props: {}, note: '', createdAt: U.nowIso(), sample: true };
+      const m = { id: U.uid('md'), categoryId, ...parts, makerId, range, unit: null, resolution, props, note: '', createdAt: U.nowIso(), sample: true };
       out.models.push(m);
       return m.id;
     }
@@ -89,11 +89,16 @@
       const interval = a.intervalMonths || def?.intervalMonths || 12;
       const lastCalDate = a.lastCalDate !== undefined ? a.lastCalDate
         : calForDaysLeft(interval, a.daysLeft ?? Math.round(rnd() * 330 - 20));
-      // 測定範囲・メーカーは型式に持たせる（型式がなければ機器に直接）
-      const { range: rangeText, ...props } = a.props || {};
+      // 型式で決める値（メーカー・測定範囲・最小表示量・型式で決める項目）は型式に持たせる（型式がなければ機器に直接）
+      const { range: rangeText, ...all } = a.props || {};
       const range = rangeText ? { ...KK.directory.parseRange(rangeText), unit: null } : null;
       const makerId = company(a.maker);
-      const modelId = a.model ? model(a.categoryId, a.model, makerId, range) : null;
+      const viaModel = new Set([...(def?.fields || []), ...KK.kindFields.custom(def?.kind || 'measure')].filter((f) => f.place === 'model').map((f) => f.key));
+      const props = {}; const modelProps = {};
+      Object.entries(all).forEach(([k, v]) => { (a.model && viaModel.has(k) ? modelProps : props)[k] = v; });
+      const modelId = a.model ? model(a.categoryId, a.model, makerId, range, modelProps, a.modelRes || null) : null;
+      // 古いデータの例：型式と違う値を機器が持っている（分類と型式の「直してほしい機器」に出る）
+      Object.assign(props, a.legacy?.props || {});
       const x = {
         id: U.uid('a'), createdAt: U.nowIso(), updatedAt: U.nowIso(),
         categoryId: cat(a.categoryId), locationId: a.locationId, parentId: a.parentId || null,
@@ -101,7 +106,7 @@
         modelId, makerId: modelId ? null : makerId, range: modelId ? null : range,
         calType: a.calType || null, calibratorId: company(a.calibrator),
         lastCalDate, intervalMonths: a.intervalMonths || null, state: a.state || 'active',
-        unit: a.unit ?? null, resolution: a.resolution || null,
+        unit: a.unit ?? null, resolution: a.legacy?.resolution || null,
         note: a.note || '', props, sample: true
       };
       out.assets.push(x);
@@ -121,7 +126,7 @@
   // ── パターン：測定機器（ライン別） ──
   KK.samplePatterns.register({
     id: 'lines', order: 1, label: '測定機器（ライン別）', icon: 'fa-ruler-combined',
-    desc: '3 ラインに同じ管理番号（M-001 など）があり、期限切れ・期限間近・保管中・廃棄後の番号再利用、表示桁を上書きしたマイクロメータ、保管庫の割り当て待ちの機器、精度確認（外部校正）の合格・不合格を含む',
+    desc: '3 ラインに同じ管理番号（M-001 など）があり、期限切れ・期限間近・保管中・廃棄後の番号再利用、型式で表示桁を変えたマイクロメータ、型式と違う値が残った古いデータの例、保管庫の割り当て待ちの機器、精度確認（外部校正）の合格・不合格を含む',
     build() {
       const b = builder(101);
       const lines = [['製造部', '加工課', '第1加工ライン'], ['製造部', '加工課', '第2加工ライン'], ['製造部', '組立課', '組立ライン']];
@@ -144,12 +149,12 @@
       });
       const l2 = b.loc(lines[1]);
       b.asset({ categoryId: 'cat-micro', locationId: l2, mgmtNo: 'M-002', model: 'SM-25D デジタル外側マイクロ', maker: 'サンプル精機', state: 'retired', daysLeft: -400, note: '摩耗のため廃棄。管理番号は後継機で再利用' });
-      b.asset({ categoryId: 'cat-micro', locationId: b.loc(lines[2]), mgmtNo: 'M-005', model: 'SM-25A アナログ外側マイクロ', maker: 'サンプル精機', resolution: '0.01', daysLeft: 140, props: { range: '0-25 mm', tolerance: '4' }, note: 'アナログ表示のため、表示桁を 0.01 mm に上書きしている' });
+      b.asset({ categoryId: 'cat-micro', locationId: b.loc(lines[2]), mgmtNo: 'M-005', model: 'SM-25A アナログ外側マイクロ', maker: 'サンプル精機', modelRes: '0.01', daysLeft: 140, props: { range: '0-25 mm', tolerance: '4' }, note: 'アナログ表示のため、型式（SM-25A）で表示桁を 0.01 mm にしている' });
       b.asset({ categoryId: 'cat-caliper', locationId: b.loc(['製造部', '加工課']), mgmtNo: 'N-003', model: 'SC-150D デジタルノギス', maker: 'サンプル精機', state: 'stored', daysLeft: 80, note: '予備機。課で保管' });
       // 保管庫：ラインに割り当てる前の機器（マイクロメータ・ノギスは製造番号だけ、ダイヤルゲージは管理番号で見分ける）
       const store = KK.storage.ID;
       b.asset({ categoryId: 'cat-micro', locationId: store, serial: 'SN25-70411', model: 'SM-25D デジタル外側マイクロ', maker: 'サンプル精機', state: 'stored', daysLeft: 200, props: { range: '0-25 mm', tolerance: '2' }, note: '新規購入。割り当て待ち' });
-      b.asset({ categoryId: 'cat-micro', locationId: store, serial: 'SN25-70412', model: 'SM-25D デジタル外側マイクロ', maker: 'サンプル精機', state: 'stored', daysLeft: -15, props: { range: '0-25 mm', tolerance: '2' }, note: '期限切れ。割り当て前に校正が必要' });
+      b.asset({ categoryId: 'cat-micro', locationId: store, serial: 'SN25-70412', model: 'SM-25D デジタル外側マイクロ', maker: 'サンプル精機', state: 'stored', daysLeft: -15, props: { range: '0-25 mm', tolerance: '2' }, legacy: { props: { tolerance: '3' } }, note: '期限切れ。割り当て前に校正が必要。古いデータの例：器差許容値を機器に 3 µm と入れたまま（型式は 2 µm）。「分類と型式」の「直してほしい機器」で直せます' });
       b.asset({ categoryId: 'cat-caliper', locationId: store, serial: 'SC15-33019', model: 'SC-150D デジタルノギス', maker: 'サンプル精機', state: 'stored', daysLeft: 160, props: { range: '0-150 mm', display: 'デジタル' } });
       b.asset({ categoryId: 'cat-dial', locationId: store, mgmtNo: 'D-900', serial: '', model: 'DG-10 ダイヤルゲージ', maker: 'サンプル精機', state: 'stored', daysLeft: 100, props: { range: '0-10 mm' } });
       // 精度確認：社内校正の機器を外部に出した記録（第2加工ラインの M-001 は不合格）
@@ -200,7 +205,7 @@
       b.asset({ categoryId: 'cat-loadcell', locationId: lab, parentId: f.id, serial: 'LC-88120', model: 'LC-100 ロードセル', maker: 'サンプル試験機', lastCalDate: '', props: { capacity: 100 } });
       b.asset({ categoryId: 'cat-ext', locationId: lab, parentId: t.id, serial: 'EX-20514', model: 'EX-50 伸び計', maker: 'サンプル試験機', daysLeft: -4, by: 'サンプル試験機', note: '試験機と同日に校正できなかったため期限がずれている', props: { gauge: 50, stroke: 10 } });
       const t2 = b.asset({ categoryId: 'cat-tensile', locationId: lab, mgmtNo: 'T-02', serial: 'AGS-1102', model: 'UT-10 万能試験機', maker: 'サンプル試験機', calibrator: 'サンプル試験機', daysLeft: 210, props: { capacity: 10, grade: '1級' } });
-      b.asset({ categoryId: 'cat-force', locationId: lab, parentId: t2.id, serial: 'FC-10077', model: 'FC-10 荷重計測系', maker: 'サンプル試験機', lastCalDate: '', resolution: 'raw', note: '表示器の桁がレンジで変わるため、最小表示量を「入力値のまま」にしている（分類の 0.01 を引き継がない）' });
+      b.asset({ categoryId: 'cat-force', locationId: lab, parentId: t2.id, serial: 'FC-10077', model: 'FC-10 荷重計測系', maker: 'サンプル試験機', lastCalDate: '', modelRes: 'raw', note: '表示器の桁がレンジで変わるため、型式（FC-10）の最小表示量を「入力値のまま」にしている（分類の 0.01 を引き継がない）' });
       return b.out;
     }
   });

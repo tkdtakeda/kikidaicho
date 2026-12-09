@@ -63,16 +63,18 @@
         <div class="field"><label>大分類</label><select class="input" data-c="kind" ${used ? 'disabled title="機器が登録されている分類は、大分類を変えられません"' : ''}>${kinds.map((k) => `<option value="${k.id}"${k.id === cat.kind ? ' selected' : ''}>${esc(k.label)}</option>`).join('')}</select></div>
         <div class="field"><label>校正周期（既定）</label><div class="unit-input"><input class="input" data-c="intervalMonths" inputmode="numeric" value="${esc(cat.intervalMonths)}"><span class="unit">か月</span></div></div>
         <div class="field"><label>校正区分（既定）</label><select class="input" data-c="calType">${Object.entries(KK.calTypes).map(([k, t]) => `<option value="${k}"${(cat.calType || 'internal') === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></div>
-        <div class="field"><label>測定値の単位（既定）</label><div class="unit-input"><select class="input" data-c="unit">${KK.units.options(cat.unit ?? '')}</select>
-          <button type="button" class="btn btn--ghost btn--icon" data-open-units title="単位の選択肢を編集"><i class="fa-solid fa-pen-to-square"></i></button></div></div>
+        <div class="field"><label>測定値の単位（既定）</label><div class="unit-input"><select class="input" data-c="unit">${KK.units.options(cat.unit ?? '', { add: true })}</select>
+          <button type="button" class="btn btn--ghost btn--icon" data-open-units title="使っていない単位を整理する（足すときは欄の「＋ 単位を追加…」）"><i class="fa-solid fa-broom"></i></button></div></div>
         <div class="field"><label>最小表示量（既定）</label>${KK.resInput.html({ attrs: 'data-c="resolution"', value: cat.resolution })}</div>
-        <div class="field"><label>&nbsp;</label><span class="hint">${KK.num.digitsOf(cat.resolution) != null ? `表示桁：小数 ${KK.num.digitsOf(cat.resolution)} 桁（1 → ${esc(KK.num.format('1', KK.num.digitsOf(cat.resolution)).text)}）。型式・機器で上書きできます` : '入力値のまま：打ったとおりの桁で表示します。型式・機器で桁を決めることもできます'}</span></div>
+        <div class="field"><label>&nbsp;</label><span class="hint">${KK.num.digitsOf(cat.resolution) != null ? `表示桁：小数 ${KK.num.digitsOf(cat.resolution)} 桁（1 → ${esc(KK.num.format('1', KK.num.digitsOf(cat.resolution)).text)}）。型式で変えられます（機器では変えません）` : '入力値のまま：打ったとおりの桁で表示します。型式で桁を決めることもできます'}</span></div>
       </div>`;
   }
 
   // ── ① 1 台ずつ入れる項目 ──
+  /** 型式を使わない分類では、型式で決める項目も 1 台ずつ入れる（最小表示量だけは分類の基本で決める） */
   function assetSecHtml(cat, list) {
-    const on = list.filter((it) => it.place === 'asset' && it.use);
+    const viaModel = KK.useField(cat, 'model');
+    const on = list.filter((it) => it.use && (it.place === 'asset' || (!viaModel && it.key !== 'resolution')));
     const off = list.filter((it) => !it.use);
     return `<section class="sv-sec">
       <div class="sv-sec__head"><h4><span class="sv-num">1</span>1 台ずつ入れる項目</h4><span class="sub">機器の登録・編集で入れます。押すと名前・型・入れる場所を変えられます</span></div>
@@ -91,7 +93,7 @@
     if (it.key === 'maker') return KK.combo.html({ name: 'mdMaker', field: 'makerId', id: m.makerId, label: I().companyName(m.makerId), placeholder: '会社名で探す' });
     if (it.key === 'range') return `<div class="range-row"><input class="input" data-cell="rangeMin" inputmode="decimal" value="${esc(m.range?.min ?? '')}" placeholder="下限" aria-label="${esc(it.label)}の下限"><span>〜</span>
       <input class="input" data-cell="rangeMax" inputmode="decimal" value="${esc(m.range?.max ?? '')}" placeholder="上限" aria-label="${esc(it.label)}の上限"><span class="unit" data-range-unit>${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>`;
-    if (it.key === 'unit') return `<select class="input" data-cell="unit" aria-label="${esc(it.label)}">${KK.units.options(m.unit ?? null, { inherit: I().inheritLabel('category', KK.units.label(cat.unit ?? '')) })}</select>`;
+    if (it.key === 'unit') return `<select class="input" data-cell="unit" aria-label="${esc(it.label)}">${KK.units.options(m.unit ?? null, { inherit: I().inheritLabel('category', KK.units.label(cat.unit ?? '')), add: true })}</select>`;
     if (it.key === 'resolution') return KK.resInput.html({ attrs: 'data-cell="resolution"', value: m.resolution, inherit: { source: 'category', value: cat.resolution }, label: it.label });
     const ctx = { categoryId: cat.id, resolution: m.resolution, unit: m.unit, modelId: null, props: {} };
     return KK.fieldTypes.get(it.def.type)?.input(it.def, m.props?.[it.key] ?? '', ctx) || '';
@@ -108,7 +110,7 @@
   function modelSecHtml(cat, list, q) {
     if (!KK.useField(cat, 'model')) {
       return `<section class="sv-sec"><div class="sv-sec__head"><h4><span class="sv-num">2</span>型式</h4></div>
-        <div class="notice notice--info"><i class="fa-solid fa-circle-info"></i><span>この分類は型式を使いません。① の「型式」を押して「使う」にすると、ここに型式の表が出ます。</span></div></section>`;
+        <div class="notice notice--info"><i class="fa-solid fa-circle-info"></i><span>この分類は型式を使いません。メーカー・測定範囲などは ① で 1 台ずつ入れ、最小表示量は上の基本で決めます。① の「型式」を押して「使う」にすると、ここに型式の表が出ます。</span></div></section>`;
     }
     const cols = list.filter((it) => it.place === 'model' && it.use);
     const models = KK.repo.models.forCategory(cat.id);
@@ -127,9 +129,37 @@
     </section>`;
   }
 
-  function html(cat, q = '') {
+  // ── 型式とずれている機器（古いデータ）──
+  /**
+   * 値を入れる場所を 1 つにしたため、機器が自分で持っている型式の値・型式のない機器を一覧にする。
+   * 勝手に直さず、1 台ずつ「そろえる」か「この値で型式を作る」を選んでもらう。今はこの機器の値で表示している
+   */
+  function conformHtml(cat, open) {
+    const list = KK.conform.list(cat.id);
+    if (!list.length) return '';
+    const viaModel = KK.conform.usesModel(cat);
+    const row = (x) => {
+      const a = x.asset;
+      const what = x.noModel ? '<span class="tag tag--warn">型式なし</span>' : esc(I().modelLabel(KK.repo.models.get(a.modelId)) || '');
+      const diffs = x.diffs.map((d) => `${esc(d.label)} <b>${esc(d.own)}</b>${d.base ? `<span class="sub">（${x.toCategory ? '分類' : '型式'}は ${esc(d.base)}）</span>` : ''}`).join('、') || '<span class="sub">（この機器の値はありません）</span>';
+      const acts = x.toCategory
+        ? '<button type="button" class="btn btn--small" data-conform="align"><i class="fa-solid fa-arrows-rotate"></i>分類の値にそろえる</button>'
+        : `${x.noModel ? '<button type="button" class="btn btn--small" data-conform="edit"><i class="fa-solid fa-pen"></i>型式を選ぶ</button>'
+          : '<button type="button" class="btn btn--small" data-conform="align"><i class="fa-solid fa-arrows-rotate"></i>型式の値にそろえる</button>'}
+          <button type="button" class="btn btn--small" data-conform="make"><i class="fa-solid fa-plus"></i>この値で型式を作る</button>`;
+      return `<tr data-aid="${a.id}"><td class="conform__who">${esc(KK.rules.identity(a) || '（名前なし）')}<span class="sub">${esc(KK.repo.locations.path(a.locationId))}</span></td>
+        <td>${what}</td><td>${diffs}</td><td class="conform__act">${acts}</td></tr>`;
+    };
+    return `<details class="conform" data-conform-box ${open ? 'open' : ''}>
+      <summary><i class="fa-solid fa-triangle-exclamation"></i><b>直してほしい機器が ${list.length} 台あります</b>
+        <span class="sub">${viaModel ? '型式と違う値を持つ機器・型式のない機器です。今はこの機器の値で表示しています' : '最小表示量は分類の基本で決めます。この機器だけ違う値を持っています'}</span></summary>
+      <table class="conform__list"><thead><tr><th>機器</th><th>型式</th><th>この機器だけの値</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>
+    </details>`;
+  }
+
+  function html(cat, q = '', opt = {}) {
     const list = items(cat);
-    return basicHtml(cat) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q);
+    return basicHtml(cat) + conformHtml(cat, opt.conformOpen) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q);
   }
 
   const DRAFT_HINT = '型番か名称を入れると、すでにある型式を上に出します。なければ新しい型式として追加します（型番は空欄でもかまいません）';

@@ -36,7 +36,7 @@
     const parts = [];
     if (!f.builtin) {
       parts.push(`<div class="field"><label>型</label><select class="input" data-p="type" ${busyWhy ? `disabled title="${esc(busyWhy)}"` : ''}>${KK.fieldTypes.list().map((t) => `<option value="${t.id}"${t.id === f.type ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></div>`);
-      if (f.type === 'number') parts.push(`<div class="fpop__row"><div class="field"><label>単位</label><select class="input" data-p="unit">${KK.units.options(f.unit || '')}</select></div>
+      if (f.type === 'number') parts.push(`<div class="fpop__row"><div class="field"><label>単位</label><select class="input" data-p="unit">${KK.units.options(f.unit || '', { add: true })}</select></div>
         <div class="field"><label>表示の桁</label><select class="input" data-p="digits" title="入力どおり：打った桁で表示／機器の表示桁：機器の最小表示量にそろえる">${KK.num.fieldDigitOptions(f.digits)}</select></div></div>`);
       if (f.type === 'select') parts.push(`<div class="field"><label>選択肢 <span class="sub">「、」で区切る</span></label><input class="input" data-p="options" value="${esc((f.options || []).join('、'))}" placeholder="例：デジタル、ダイヤル"></div>`);
     }
