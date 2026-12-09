@@ -87,5 +87,8 @@
     }
   };
 
+  /** 一覧にないときの「新しく登録」の言い方：どの台帳に無いかを言う（すでにあるのか、新しく作るのかを迷わせない） */
+  directory.notInCompanies = (t) => `「${t}」は会社の台帳にありません。新しく登録する`;
+  directory.notInModels = (t) => `「${t}」は型式の表にありません。新しく登録する`;
   KK.directory = directory;
 })();

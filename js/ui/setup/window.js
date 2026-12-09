@@ -202,6 +202,20 @@
     } catch (e) { ctl.warn(e.message); }
   }
 
+  /** つながりの札を押したとき：その場所へ移り、光らせる（KK.fieldGuide の行き先） */
+  function goTo(target) {
+    KK.fieldPop.close();
+    const kind = node?.type === 'kind' ? node.kind : KK.repo.categories.get(node?.id)?.kind;
+    const shine = (sel) => { const el = win.querySelector(sel); if (!el) return; el.scrollIntoView({ block: 'nearest' }); KK.flash(el); return el; };
+    if (target === 'identity' || target === 'kind') {
+      select({ type: 'kind', kind });
+      shine(target === 'identity' ? '.setup__view .sv-sec' : '.setup__view .sv-sec:last-of-type .fchips');
+    } else if (target === 'models') shine('.mgrid-wrap');
+    else if (target === 'companies') KK.directoryUi.openCompanies();
+    else if (target === 'units') KK.masters.openUnits();
+    else if (target.startsWith('basic:')) { const el = shine(`[data-c="${CSS.escape(target.slice(6))}"]`); el?.focus(); }
+  }
+
   // ── 操作をつなぐ ──
   function wire() {
     win.addEventListener('click', (e) => {
@@ -210,6 +224,7 @@
       const nd = t.closest('[data-node]');
       if (nd) { const [type, id] = nd.dataset.node.split(':'); select(type === 'kind' ? { type, kind: id } : { type, id }); return; }
       const nc = t.closest('[data-new-cat]'); if (nc) { newCategory(nc.dataset.newCat); return; }
+      const go = t.closest('[data-goto]'); if (go) { goTo(go.dataset.goto); return; }
       if (t.closest('.fpop')) return;
       if (node?.type === 'kind') { KK.setupKindView.click(e, ctl, node.kind); return; }
       const cat = KK.repo.categories.get(node?.id); if (!cat) return;
@@ -242,6 +257,13 @@
         return;
       }
       if (t.matches('[data-mq]')) { modelQuery = t.value; V().filterRows(win, modelQuery); }
+      // 点線の行：打った言葉で、すでにある型式を上に出し、ほかの分類にあるかも知らせる
+      if (t.matches('[data-new]')) {
+        const row = t.closest('[data-draft]'); const cat = KK.repo.categories.get(node?.id);
+        const text = [...row.querySelectorAll('[data-new]')].map((x) => x.value.trim()).filter(Boolean).join(' ');
+        V().filterRows(win, text || modelQuery);
+        const hint = row.querySelector('[data-draft-hint]'); if (hint && cat) hint.innerHTML = V().draftHint(cat, text);
+      }
       if (t.classList.contains('is-invalid')) t.classList.remove('is-invalid');
     });
     win.addEventListener('keydown', (e) => {
@@ -271,7 +293,7 @@
         else KK.combo.placeList(input, l);
       });
     }, true);
-    KK.combo.wire(win, { mdMaker: { items: () => KK.directory.companyItems('maker'), create: (t) => KK.directory.createCompany(t) } });
+    KK.combo.wire(win, { mdMaker: { items: () => KK.directory.companyItems('maker'), create: (t) => KK.directory.createCompany(t), createLabel: KK.directory.notInCompanies } });
     KK.resInput.wire(win);
     KK.wireFormAssist(win);
   }

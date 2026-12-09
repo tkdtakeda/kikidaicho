@@ -277,9 +277,9 @@
     KK.wireFormAssist(win);
     KK.resInput.wire(win);
     KK.combo.wire(win, {
-      model: { items: () => KK.directory.modelItems(read().categoryId), create: (t) => KK.directory.createModel(read().categoryId, t, { makerId: read().makerId || null }) },
-      maker: { items: () => KK.directory.companyItems('maker'), create: (t) => KK.directory.createCompany(t) },
-      calibrator: { items: () => KK.directory.companyItems('calibrator'), create: (t) => KK.directory.createCompany(t) }
+      model: { items: () => KK.directory.modelItems(read().categoryId), create: (t) => KK.directory.createModel(read().categoryId, t, { makerId: read().makerId || null }), createLabel: KK.directory.notInModels },
+      maker: { items: () => KK.directory.companyItems('maker'), create: (t) => KK.directory.createCompany(t), createLabel: KK.directory.notInCompanies },
+      calibrator: { items: () => KK.directory.companyItems('calibrator'), create: (t) => KK.directory.createCompany(t), createLabel: KK.directory.notInCompanies }
     });
     wire();
     setTimeout(() => (mode === 'new' && v.categoryId && KK.repo.categories.get(v.categoryId) ? win.querySelector(KK.fieldSelector(specOf(v).fid)) : win.querySelector('[data-field="categoryId"]'))?.focus(), 0);

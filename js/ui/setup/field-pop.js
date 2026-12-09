@@ -54,15 +54,18 @@
     if (!f) return '';
     const busy = S().identityUse(kind, key);
     const busyWhy = busy ? `${busy}、「文字」「機器ごと」のままにします` : '';
-    const where = f.builtin ? `組み込みの項目（${esc(f.typeLabel)}）・${esc(kindLabel)}のすべての分類に出ます`
+    const where = f.builtin ? `最初からある項目（${esc(f.typeLabel)}）・${esc(kindLabel)}のすべての分類に出ます`
       : f.home === 'kind' ? `${esc(kindLabel)}のすべての分類（${f.kindCount} 分類）に共通の項目です` : `${esc(cat?.name || '')}だけの項目です`;
     const removeWhy = S().removeBlock(kind, catId, key);
     const room = S().moveRoom(kind, catId, key);
     const placeOpts = [['asset', '機器ごと', 'fa-ruler-combined'], ['model', '型式で決める', 'fa-tag']];
     return `
-      <div class="fpop__head"><i class="fa-solid ${f.builtin ? 'fa-lock' : 'fa-pen'} sub"></i><b>${esc(f.shown)}</b>
+      <div class="fpop__head"><i class="fa-solid fa-pen sub"></i><b>${esc(f.shown)}</b>
         <button type="button" class="btn btn--ghost btn--icon" data-pclose title="閉じる (Esc)"><i class="fa-solid fa-xmark"></i></button></div>
       <div class="fpop__where">${where}</div>
+      <div class="fpop__flow"><div class="fpop__flow-h"><i class="fa-solid fa-route"></i>値の出どころ・つながり</div>
+        <div>${esc(KK.fieldGuide.flow(kind, catId, key))}</div>
+        ${KK.setupCatView.linkHtml(KK.fieldGuide.link(kind, catId, key))}</div>
       <div class="field"><label>項目名</label><input class="input" data-p="label" value="${esc(f.label)}" placeholder="${esc(f.placeholder)}">
         ${f.home === 'kind' ? `<span class="hint">名前は${esc(kindLabel)}のすべての分類で変わります${f.builtin ? '（空欄なら「' + esc(f.placeholder) + '」）' : ''}</span>` : ''}</div>
       ${detailHtml(f, busyWhy)}
@@ -72,7 +75,7 @@
       ${!f.builtin && catId ? `<div class="field"><label>どの分類に出すか</label>${seg('scope', f.home === 'kind' ? 'kind' : 'cat', [['cat', `${cat.name}だけ`], ['kind', `${kindLabel}すべて`]], f.home === 'kind' && busy ? `${busy}、${kindLabel}すべてのままにします` : '')}</div>` : ''}
       ${f.home === 'cat' ? `<label class="fpop__check"><input type="checkbox" data-p="required" ${f.required ? 'checked' : ''}><span>登録で必須にする</span></label>` : ''}
       ${f.home === 'kind' && catId ? `<label class="fpop__check"><input type="checkbox" data-p="use" ${f.use ? 'checked' : ''} ${f.locked ? `disabled title="${esc(f.locked)}"` : ''}><span>${esc(cat.name)}で使う</span></label>
-        ${f.locked ? `<div class="why"><i class="fa-solid fa-lock"></i>${esc(f.locked)}</div>` : ''}` : ''}
+        ${f.locked ? `<div class="why"><i class="fa-solid fa-circle-info"></i>${esc(f.locked)}</div>` : ''}` : ''}
       <div class="fpop__foot">
         <button type="button" class="btn btn--ghost btn--icon" data-pmove="-1" title="前へ" ${room.prev ? '' : 'disabled'}><i class="fa-solid fa-arrow-left"></i></button>
         <button type="button" class="btn btn--ghost btn--icon" data-pmove="1" title="後へ" ${room.next ? '' : 'disabled'}><i class="fa-solid fa-arrow-right"></i></button>
@@ -80,21 +83,75 @@
         <button type="button" class="btn btn--ghost" data-premove ${removeWhy ? `disabled title="${esc(removeWhy)}"` : `title="${f.home === 'kind' ? `${esc(kindLabel)}のすべての分類から外します` : 'この分類から外します'}（入れた値は残ります）"`}>
           <i class="fa-solid fa-trash-can"></i>${f.home === 'kind' ? `${esc(kindLabel)}から外す` : '外す'}</button>
       </div>
-      ${removeWhy ? `<div class="why"><i class="fa-solid fa-lock"></i>${esc(removeWhy)}</div>` : ''}`;
+      ${removeWhy ? `<div class="why"><i class="fa-solid fa-circle-info"></i>${esc(removeWhy)}</div>` : ''}`;
   }
 
-  /** 新しい項目：名前・型・置き場所を決めて「追加する」 */
+  /**
+   * 新しい項目：まず名前で「すでにある項目」を探して見せる（この分類・大分類・ほかの分類・外した項目）。
+   * なければ型・置き場所を決めて「新しく作る」。すでにあるのに作り直す迷いをなくす
+   */
   function newHtml(kindLabel, cat) {
     const d = st.draft;
     return `
       <div class="fpop__head"><i class="fa-solid fa-plus sub"></i><b>${d.place === 'model' ? '型式で決める項目を追加' : '項目を追加'}</b>
         <button type="button" class="btn btn--ghost btn--icon" data-pclose title="閉じる (Esc)"><i class="fa-solid fa-xmark"></i></button></div>
-      <div class="field"><label>項目名<span class="req">*</span></label><input class="input" data-d="label" value="${esc(d.label)}" placeholder="${d.place === 'model' ? '例：器差許容値' : '例：購入日'}">
+      <div class="field"><label>項目名<span class="req">*</span> <span class="sub">まず、すでにある項目から探します</span></label><input class="input" data-d="label" value="${esc(d.label)}" placeholder="${d.place === 'model' ? '例：器差許容値' : '例：購入日'}" autocomplete="off">
         <span class="field-error" data-derr ${d.err ? '' : 'hidden'}><i class="fa-solid fa-circle-exclamation"></i>${esc(d.err || '')}</span></div>
-      ${detailHtml({ ...d, builtin: false, textual: d.type === 'text', format: d.format || 'free' }, '')}
-      <div class="field"><label>値を入れる場所</label>${seg('place', d.place, [['asset', '機器ごと', 'fa-ruler-combined'], ['model', '型式で決める', 'fa-tag']])}</div>
-      ${cat ? `<div class="field"><label>どの分類に出すか</label>${seg('scope', d.scope, [['cat', `${cat.name}だけ`], ['kind', `${kindLabel}すべて`]])}</div>` : ''}
-      <div class="fpop__foot"><span class="spacer"></span><button type="button" class="btn btn--primary" data-padd><i class="fa-solid fa-check"></i>追加する</button></div>`;
+      <div class="ffind" data-ffind>${findHtml(kindLabel)}</div>
+      <div data-newpart ${newPartShown() ? '' : 'hidden'}>
+        <div class="fpop__flow-h"><i class="fa-solid fa-plus"></i>新しく作るときの設定</div>
+        ${detailHtml({ ...d, builtin: false, textual: d.type === 'text', format: d.format || 'free' }, '')}
+        <div class="field"><label>値を入れる場所</label>${seg('place', d.place, [['asset', '機器ごと', 'fa-ruler-combined'], ['model', '型式で決める', 'fa-tag']])}</div>
+        ${cat ? `<div class="field"><label>どの分類に出すか</label>${seg('scope', d.scope, [['cat', `${cat.name}だけ`], ['kind', `${kindLabel}すべて`]])}</div>` : ''}
+      </div>
+      <div class="fpop__foot"><span class="spacer"></span>${addBtnHtml()}</div>`;
+  }
+  const ACT = { open: '開く', use: 'この分類で使う', restore: '戻す' };
+  /** すでにある項目の一覧（名前を打つたびに描き直す） */
+  function findHtml(kindLabel) {
+    const q = st.draft.label.trim();
+    const list = st.found = KK.fieldGuide.find(st.kind, st.catId, q);
+    const exact = KK.fieldGuide.exact(list, q);
+    const head = q ? (list.length ? 'すでにある項目' : '') : (list.length ? 'まだ使っていない項目（選ぶとすぐ使えます）' : '');
+    const place = (p) => (p === 'model' ? '型式で決める' : '機器ごと');
+    return `${head ? `<div class="ffind__h">${head}</div>` : ''}
+      ${list.map((c, i) => `<button type="button" class="ffind__item" data-fact="${i}"><span class="ffind__name">${esc(c.label)}</span>
+        <span class="sub">${esc(c.where)}・${place(c.place)}</span><span class="ffind__act">${esc(c.act === 'widen' ? `${kindLabel}すべての項目にして使う` : ACT[c.act])}<i class="fa-solid fa-arrow-right"></i></span></button>`).join('')}
+      ${q && exact ? '<div class="why"><i class="fa-solid fa-circle-info"></i>同じ名前の項目がすでにあります。上から選んでください</div>'
+        : q && !list.length ? '<div class="why"><i class="fa-solid fa-circle-check"></i>同じ名前の項目はありません。下の設定で新しく作れます</div>' : ''}`;
+  }
+  /** 新しく作る設定は、名前を打ち、同じ名前の項目がないときだけ出す（迷う選択肢を先に見せない） */
+  function newPartShown() { const q = st.draft.label.trim(); return !!q && !KK.fieldGuide.exact(st.found || KK.fieldGuide.find(st.kind, st.catId, q), q); }
+  function addBtnHtml() {
+    const q = st.draft.label.trim(); const ok = newPartShown();
+    return `<button type="button" class="btn btn--primary" data-padd ${ok ? '' : `disabled title="${q ? '同じ名前の項目があります' : '項目名を入れてください'}"`}><i class="fa-solid fa-plus"></i>${q ? `「${esc(q)}」を新しく作る` : '新しく作る'}</button>`;
+  }
+  /** 名前を打ったとき：一覧・新しく作る設定・ボタンだけを描き直す（打っている欄はそのまま） */
+  function refreshFind(box) {
+    st.draft.label = box.querySelector('[data-d="label"]').value;
+    box.querySelector('[data-ffind]').innerHTML = findHtml(KK.kinds.get(st.kind).label);
+    box.querySelector('[data-newpart]').hidden = !newPartShown();
+    box.querySelector('.fpop__foot').innerHTML = `<span class="spacer"></span>${addBtnHtml()}`;
+    position();
+  }
+  /** すでにある項目を選んだとき */
+  function pickFound(c) {
+    const { ctl, kind, catId } = st;
+    const kindLabel = KK.kinds.get(kind).label;
+    const flash = `[data-fkey="${CSS.escape(c.key)}"]`;
+    if (c.act === 'open') {
+      const anchorSel = catId ? `.${c.place === 'model' ? 'colhead' : 'fchip'}${flash}` : `[data-kfield="${CSS.escape(c.key)}"]`;
+      KK.fieldPop.open({ ctl, kind, catId, key: c.key, anchorSel });
+      return;
+    }
+    const job = c.act === 'use' ? () => S().setUse(catId, c.key, true)
+      : c.act === 'restore' ? () => S().restoreBuiltin(kind, c.key)
+        : () => S().setFieldScope(kind, c.catId, c.key, 'kind');
+    const msg = c.act === 'use' ? `「${c.label}」をこの分類で使うようにしました`
+      : c.act === 'restore' ? `「${c.label}」を戻しました`
+        : `「${c.label}」を${kindLabel}すべての項目にしました（${KK.repo.categories.get(c.catId)?.name || ''}で入れた値はそのまま）`;
+    close();
+    job().then((undo) => { ctl.done(msg, undo); ctl.refresh({ flash }); }).catch((e) => ctl.warn(e.message));
   }
 
   function host() { return st?.ctl.win()?.querySelector('.setup__view'); }
@@ -166,6 +223,7 @@
       const t = e.target;
       if (t.closest('[data-pclose]')) { close(); return; }
       if (t.closest('[data-padd]')) { add(box); return; }
+      const fa = t.closest('[data-fact]'); if (fa) { pickFound(st.found[Number(fa.dataset.fact)]); return; }
       const sb = t.closest('.seg[data-p] .seg__btn');
       if (sb && !sb.disabled) {
         const k = sb.closest('.seg').dataset.p; const v = sb.dataset.v;
@@ -198,10 +256,19 @@
     });
     box.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
-      if (!st.key && e.target.dataset.d === 'label') { e.preventDefault(); e.stopPropagation(); add(box); }
+      if (!st.key && e.target.dataset.d === 'label') {
+        e.preventDefault(); e.stopPropagation();
+        // 同じ名前の項目があればそれを選ぶ。なければ新しく作る
+        const ex = KK.fieldGuide.exact(st.found || [], e.target.value);
+        if (ex) pickFound(ex); else if (newPartShown()) add(box);
+      }
       else if (e.target.dataset.p === 'label') { e.preventDefault(); e.stopPropagation(); saveLabel(e.target); }
     });
-    box.addEventListener('input', (e) => { if (e.target.dataset.d === 'label' && st.draft.err) { st.draft.err = ''; box.querySelector('[data-derr]').hidden = true; } });
+    box.addEventListener('input', (e) => {
+      if (e.target.dataset.d !== 'label') return;
+      if (st.draft.err) { st.draft.err = ''; box.querySelector('[data-derr]').hidden = true; }
+      refreshFind(box);
+    });
   }
   function saveLabel(input) {
     const f = info(st.kind, st.catId, st.key); if (!f) return;

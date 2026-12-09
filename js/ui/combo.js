@@ -1,7 +1,8 @@
 /* ── 打ちながら探せる選択欄（型式・会社など） ──
    <div data-combo="名前"> の中に、見える入力欄と、選んだ id を持つ隠し欄を置く。
    一覧にない名前は「＋新しく登録」でその場で作れる。空欄は「引き継ぐ」（placeholder に引き継ぐ値を出す）。
-   sources[名前] = { items: () => [{ id, label, sub }], create?: async (text) => id, onPick?: (id) => {} } */
+   sources[名前] = { items: () => [{ id, label, sub }], create?: async (text) => id, createLabel?: (text) => 文, onPick?: (id) => {} }
+   createLabel：一覧にないときの「新しく登録」の言い方（どの台帳に無いのかを言う） */
 (function () {
   'use strict';
   const KK = window.KK;
@@ -43,7 +44,7 @@
     function draw(p) {
       const list = candidates(p);
       p.list.innerHTML = list.length ? list.map((it, i) => it.create
-        ? `<div class="combo__item combo__item--create${i === active ? ' is-active' : ''}" data-i="${i}" role="option"><i class="fa-solid fa-plus"></i>「${esc(it.label)}」を新しく登録</div>`
+        ? `<div class="combo__item combo__item--create${i === active ? ' is-active' : ''}" data-i="${i}" role="option"><i class="fa-solid fa-plus"></i>${esc(p.src.createLabel ? p.src.createLabel(it.label) : `「${it.label}」を新しく登録`)}</div>`
         : `<div class="combo__item${i === active ? ' is-active' : ''}${it.id === p.hidden.value ? ' is-current' : ''}" data-i="${i}" role="option">${esc(it.label)}${it.sub ? `<span class="sub">${esc(it.sub)}</span>` : ''}</div>`).join('')
         : '<div class="combo__empty sub">候補がありません</div>';
       p.list.hidden = false;

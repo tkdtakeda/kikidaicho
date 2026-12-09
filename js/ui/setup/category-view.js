@@ -29,10 +29,23 @@
     return [...fromKind, ...own];
   }
 
-  function chip(it) {
-    const pills = [it.ident ? '<span class="pill pill--ident">見分ける</span>' : '', it.storage ? '<span class="pill" title="保管庫ではこの項目で見分けます">保管庫で見分ける</span>' : '',
-      it.home === 'kind' && !it.builtin ? `<span class="pill pill--kind" title="大分類のすべての分類に共通">共通</span>` : '', it.required ? '<span class="pill">必須</span>' : ''].join('');
-    return `<button type="button" class="fchip${it.use ? '' : ' is-off'}" data-fkey="${esc(it.key)}" title="${it.use ? '押すと名前・型・入れる場所を変えられます' : 'この分類では使っていません。押すと「使う」に戻せます'}">${it.builtin ? '<i class="fa-solid fa-lock" title="組み込みの項目"></i>' : ''}${esc(it.label)}${pills}</button>`;
+  /** つながりの小さな札。行き先があれば押せる（押すとその場所へ移る） */
+  function linkHtml(link, cls = 'fchip__link') {
+    if (!link) return '';
+    const body = `${link.icon ? `<i class="fa-solid ${link.icon}"></i>` : ''}${esc(link.text)}`;
+    return link.target
+      ? `<button type="button" class="${cls}" data-goto="${esc(link.target)}" title="押すと、つながっている場所へ移ります">${body}<i class="fa-solid fa-arrow-right fchip__go"></i></button>`
+      : `<span class="${cls} is-static">${body}</span>`;
+  }
+  /**
+   * 項目のチップ：左は項目名（押すと小窓）、右は「何とつながっているか」（押すとその場所へ）。
+   * 錠などの記号で区別せず、つながり先を言葉で出す（見ただけで、考えるべき項目か・どこで決まるかが分かるように）
+   */
+  function chip(kind, catId, it, extraAttrs = '') {
+    const link = it.use === false ? null : KK.fieldGuide.link(kind, catId, it.key);
+    const pills = [it.required ? '<span class="pill">必須</span>' : '', it.placePill || ''].join('');
+    return `<span class="fchip-g${link ? ' has-link' : ''}"><button type="button" class="fchip${it.use === false ? ' is-off' : ''}" data-fkey="${esc(it.key)}" ${extraAttrs}
+      title="${it.use === false ? 'この分類では使っていません。押すと「使う」に戻せます' : '押すと名前・型・入れる場所を変えられます'}">${esc(it.label)}${pills}</button>${linkHtml(link)}</span>`;
   }
 
   // ── 基本 ──
@@ -63,14 +76,15 @@
     const off = list.filter((it) => !it.use);
     return `<section class="sv-sec">
       <div class="sv-sec__head"><h4><span class="sv-num">1</span>1 台ずつ入れる項目</h4><span class="sub">機器の登録・編集で入れます。押すと名前・型・入れる場所を変えられます</span></div>
-      <div class="fchips">${on.map(chip).join('')}<button type="button" class="fchip fchip--add" data-fadd="asset" data-fkey="__new_asset"><i class="fa-solid fa-plus"></i>項目を追加</button></div>
-      ${off.length ? `<div class="fchips"><span class="fchips__label">この分類で使っていない項目：</span>${off.map(chip).join('')}</div>` : ''}
+      <div class="fchips">${on.map((it) => chip(cat.kind, cat.id, it)).join('')}<button type="button" class="fchip fchip--add" data-fadd="asset" data-fkey="__new_asset"><i class="fa-solid fa-plus"></i>項目を追加</button></div>
+      ${off.length ? `<div class="fchips"><span class="fchips__label">この分類で使っていない項目：</span>${off.map((it) => chip(cat.kind, cat.id, it)).join('')}</div>` : ''}
     </section>`;
   }
 
   // ── ② 型式の表 ──
-  function colHead(it) {
-    return `<th><button type="button" class="colhead" data-fkey="${esc(it.key)}" title="押すと名前・型・使う／使わないを変えられます">${esc(it.label)}${it.def?.unit && !it.builtin ? ` <span class="sub">${esc(it.def.unit)}</span>` : ''}<i class="fa-solid fa-gear"></i></button></th>`;
+  function colHead(cat, it) {
+    return `<th><div class="colhead-g"><button type="button" class="colhead" data-fkey="${esc(it.key)}" title="押すと名前・型・使う／使わないを変えられます">${esc(it.label)}${it.def?.unit && !it.builtin ? ` <span class="sub">${esc(it.def.unit)}</span>` : ''}<i class="fa-solid fa-gear"></i></button>
+      ${linkHtml(KK.fieldGuide.link(cat.kind, cat.id, it.key), 'colhead__link')}</div></th>`;
   }
   function cellHtml(it, m, cat) {
     const unitLabel = KK.units.label(m.unit ?? cat.unit ?? '');
@@ -103,11 +117,11 @@
       <div class="sv-sec__head"><h4><span class="sv-num">2</span>型式と、型式で決める項目</h4><span class="sub">列が項目、行が型式です。型式を選んだ機器は、この値を引き継ぎます</span>
         <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-mq value="${esc(q)}" placeholder="型番・名称・メーカーで探す" aria-label="型式を探す"></label></div>
       <div class="mgrid-wrap" data-combo-fixed><table class="mgrid"><thead><tr>
-        <th class="col-key">型番</th><th>名称</th>${cols.map(colHead).join('')}<th class="col-n">台数</th>
+        <th class="col-key">型番</th><th>名称</th>${cols.map((it) => colHead(cat, it)).join('')}<th class="col-n">台数</th>
         <th class="col-add"><button type="button" class="colhead" data-fadd="model" data-fkey="__new_model" title="型式で決める項目（列）を足す"><i class="fa-solid fa-plus"></i>列</button></th></tr></thead>
         <tbody>${models.map((m) => rowHtml(m, cols, cat)).join('')}
           <tr class="is-draft" data-draft><td class="col-key"><input class="input" data-new="modelNo" placeholder="＋ 型番" aria-label="新しい型式の型番"></td>
-            <td><input class="input" data-new="name" placeholder="名称" aria-label="新しい型式の名称"></td><td colspan="${span - 2}" class="sub">型番か名称を入れると型式を追加します（型番は空欄でもかまいません）</td></tr>
+            <td><input class="input" data-new="name" placeholder="名称" aria-label="新しい型式の名称"></td><td colspan="${span - 2}" class="sub" data-draft-hint>${DRAFT_HINT}</td></tr>
         </tbody></table>
         ${models.length ? '' : '<div class="mgrid-empty">この分類の型式はまだありません。点線の行に型番か名称を入れると追加できます。</div>'}</div>
     </section>`;
@@ -116,6 +130,27 @@
   function html(cat, q = '') {
     const list = items(cat);
     return basicHtml(cat) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q);
+  }
+
+  const DRAFT_HINT = '型番か名称を入れると、すでにある型式を上に出します。なければ新しい型式として追加します（型番は空欄でもかまいません）';
+  /**
+   * 点線の行に打った言葉で、すでにある型式を知らせる（この分類は表を絞って見せ、ほかの分類は名前を出す）。
+   * 「すでにあるのか、新しく作るのか」を、追加する前に分かるようにする
+   */
+  function draftHint(cat, text) {
+    const n = norm(String(text || '').trim());
+    if (!n) return DRAFT_HINT;
+    const label = (m) => esc(I().modelLabel(m));
+    const here = KK.repo.models.forCategory(cat.id).filter((m) => norm(`${m.modelNo} ${m.name}`).includes(n));
+    const exact = here.find((m) => norm(m.modelNo) === n || (!m.modelNo && norm(m.name) === n));
+    if (exact) return `<i class="fa-solid fa-circle-check"></i> 「${label(exact)}」はこの分類にあります（上の行）。値は上の行で直せます`;
+    const others = KK.repo.models.list().filter((m) => m.categoryId !== cat.id && norm(`${m.modelNo} ${m.name}`).includes(n)).slice(0, 3)
+      .map((m) => `${esc(KK.repo.categories.get(m.categoryId)?.name || '')}（${label(m)}）`);
+    const parts = [];
+    if (here.length) parts.push(`<i class="fa-solid fa-magnifying-glass"></i> 似た型式が ${here.length} 件あります（上に表示）`);
+    if (others.length) parts.push(`ほかの分類にあります：${others.join('、')}`);
+    parts.push(`<b>Enter で新しい型式として追加</b>`);
+    return parts.join('。');
   }
 
   /** 型式の表を探す言葉で絞る（描き直さない） */
@@ -153,5 +188,5 @@
     return null;
   }
 
-  KK.setupCatView = { html, items, readCell, filterRows, MODEL_BUILTINS };
+  KK.setupCatView = { html, items, readCell, filterRows, draftHint, chip, linkHtml, MODEL_BUILTINS };
 })();

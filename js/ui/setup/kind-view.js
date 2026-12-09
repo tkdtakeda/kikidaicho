@@ -10,10 +10,8 @@
   const S = () => KK.setup;
 
   function chip(kind, f) {
-    const idn = KF().identity(kind);
-    const pills = [f.id === idn.id ? '<span class="pill pill--ident">見分ける</span>' : '',
-      `<span class="pill">${f.place === 'model' ? '型式で決める' : '機器ごと'}</span>`].join('');
-    return `<button type="button" class="fchip" data-fkey="${esc(f.id)}" data-kfield="${esc(f.id)}" title="押すと名前・型・入れる場所を変えられます">${f.builtin ? '<i class="fa-solid fa-lock" title="組み込みの項目"></i>' : ''}${esc(f.label)}${pills}</button>`;
+    const placePill = `<span class="pill">${f.place === 'model' ? '型式で決める' : '機器ごと'}</span>`;
+    return KK.setupCatView.chip(kind, null, { key: f.id, label: f.label, placePill }, `data-kfield="${esc(f.id)}"`);
   }
 
   function html(kind) {
