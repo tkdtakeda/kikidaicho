@@ -700,9 +700,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('.fpop [data-padd]'); await page.waitForTimeout(250);
   const buyKey = await KK(() => window.KK.kindFields.list('measure').find((f) => f.label === '購入日')?.id);
   check('共通の項目を足すとすぐに保存される', !!buyKey);
-  await page.click(`#setupWin [data-kfield="${buyKey}"]`); await page.click('.fpop [data-pmove="-1"]'); await page.waitForTimeout(250);
+  // 並べ替えは、チップをつかんで動かす（離すまで保存しない。Esc で取りやめ。Alt+← → でも動かせる）
+  const drag = async (from, to, { esc = false } = {}) => {
+    const a = await page.locator(from).first().boundingBox(); const t = await page.locator(to).first().boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 - 20, a.y + a.height / 2, { steps: 3 });
+    await page.mouse.move(t.x + 6, t.y + t.height / 2, { steps: 12 });
+    if (esc) await page.keyboard.press('Escape');
+    else if (await page.locator('.sort-ghost').count() !== 1) check('つかむと影が付いて動く', false);
+    await page.mouse.up(); await page.waitForTimeout(250);
+  };
+  const kdIds = await KK(() => window.KK.kindFields.list('measure').map((f) => f.id));
+  await drag(`#setupWin [data-kfield="${buyKey}"]`, `#setupWin [data-kfield="${kdIds[kdIds.length - 2]}"]`, { esc: true });
+  check('Esc で取りやめると並びは変わらない', (await KK(() => window.KK.kindFields.list('measure').map((f) => f.id))).join() === kdIds.join());
+  check('つかんで離した後に小窓が開かない', await page.locator('.fpop').count() === 0);
+  await drag(`#setupWin [data-kfield="${buyKey}"]`, `#setupWin [data-kfield="${kdIds[kdIds.length - 2]}"]`);
   let kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
-  check('共通の項目を並べ替えられる', kd[kd.length - 2] === '購入日', kd.join(','));
+  check('共通の項目をつかんで並べ替えられる', kd[kd.length - 2] === '購入日', kd.join(','));
+  check('つかんで離した後に小窓が開かない', await page.locator('.fpop').count() === 0);
   await page.keyboard.press('Escape');
   await page.click('#setupWin [data-node="cat:cat-micro"]');
   check('足した共通の項目が分類の画面に「測定機器すべてに共通」の札付きで出る', (await page.locator('#setupWin .fchip-g:has(.fchip:has-text("購入日")) .fchip__link').textContent()).includes('測定機器すべてに共通'));
@@ -713,6 +728,33 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
   kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
   check('「元に戻す」で直前の変更（並べ替え）を取り消せる', kd[kd.length - 1] === '購入日', kd.join(','));
+  await page.keyboard.press('Escape');
+  await page.click('#setupWin [data-node="kind:measure"]');
+  await page.focus(`#setupWin [data-kfield="${buyKey}"]`); await page.keyboard.press('Alt+ArrowLeft'); await page.waitForTimeout(250);
+  kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
+  check('Alt+← で 1 つ前へ動かせる', kd[kd.length - 2] === '購入日', kd.join(','));
+  await page.keyboard.press('Alt+ArrowRight'); await page.waitForTimeout(250);
+  kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
+  check('Alt+→ で 1 つ後ろへ動かせる', kd[kd.length - 1] === '購入日', kd.join(','));
+
+  // 日付の表示形式：見本から選ぶ。入れた値は変えず、見せ方だけが変わる
+  await page.click(`#setupWin [data-kfield="${buyKey}"]`);
+  check('日付の項目の小窓に「表示のしかた」の見本が並ぶ', await page.locator('.fpop .dfmt__opt').count() === 10);
+  await page.click('.fpop [data-dpreset="YYYY年M月"]'); await page.waitForTimeout(250);
+  const dfmt = (v, k) => KK(([v, k]) => window.KK.fieldTypes.get('date').format(v, window.KK.kindFields.get('measure', k)), [v, k]);
+  check('表示形式を選ぶと保存され、値の見え方が変わる', await KK((k) => window.KK.kindFields.get('measure', k).dateFmt, buyKey) === 'YYYY年M月' && await dfmt('2026-12-10', buyKey) === '2026年12月');
+  await page.click('.fpop [data-dpreset="FYYYY年度"]'); await page.waitForTimeout(250);
+  check('年度：始まりの月（既定 4 月）で年度が決まる', await dfmt('2027-03-31', buyKey) === '2026年度' && await dfmt('2027-04-01', buyKey) === '2027年度');
+  await page.selectOption('.fpop [data-p="fyStart"]', '1'); await page.waitForTimeout(250);
+  check('年度の始まりを 1 月にすると暦年になる', await dfmt('2027-03-31', buyKey) === '2027年度');
+  await page.fill('.fpop [data-p="dateFmt"]', 'GE年M月D日'); await page.press('.fpop [data-p="dateFmt"]', 'Enter'); await page.waitForTimeout(250);
+  check('書式を自分で決められる（和暦）', await dfmt('2026-12-10', buyKey) === '令和8年12月10日' && await dfmt('2019-05-01', buyKey) === '令和元年5月1日');
+  await page.fill('.fpop [data-p="dateFmt"]', '年月'); await page.press('.fpop [data-p="dateFmt"]', 'Enter'); await page.waitForTimeout(250);
+  check('年・月・日のしるしがない書式は保存されない', await KK((k) => window.KK.kindFields.get('measure', k).dateFmt, buyKey) === 'GE年M月D日');
+  await page.click('.fpop [data-dpreset="YYYY"]'); await page.waitForTimeout(250);
+  check('年だけの形式では、年だけで入力できる（年だけの値も正しい）', await KK((k) => window.KK.fieldTypes.get('date').validate('2026', window.KK.kindFields.get('measure', k)), buyKey) === '');
+  check('年月日の形式に戻すと、年だけの値は「日まで」と指摘される', (await KK(() => window.KK.fieldTypes.get('date').validate('2026', { dateFmt: 'YYYY/MM/DD' }))).includes('年・月・日まで'));
+  await page.click('.fpop [data-dpreset="YYYY-MM-DD"]'); await page.waitForTimeout(250);
   await page.keyboard.press('Escape');
 
   // ── 型式の表：その場で列（型式で決める項目）を足し、値を入れる ──

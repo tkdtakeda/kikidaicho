@@ -3,7 +3,7 @@
    例：測定機器は「管理番号」（英数字・設置先ごとに重複不可）、標準器は「標準器名」（自由な文字・全社で重複不可）。
    保存場所：設定 'kindDefs' = { [大分類]: { fields: [項目], identity: 項目id, scope: 'location'|'global' } }
    項目：組み込み（型が決まっている）は { id, builtin: true, label?, format? }、
-        追加した項目は { id(=key), key, label, type, place, format, unit, digits, options }（値は機器・型式の props[key]） */
+        追加した項目は { id(=key), key, label, type, place, format, unit, digits, options, dateFmt, fyStart }（値は機器・型式の props[key]。dateFmt・fyStart は日付だけ：datefmt.js） */
 (function () {
   'use strict';
   const KK = window.KK;
@@ -105,7 +105,7 @@
     get: (kind, id) => memo(kind).byId.get(id) || null,
     /** 追加した項目（値を props に入れる）。分類の項目と同じ形 */
     custom: (kind) => kf.list(kind).filter((f) => !f.builtin)
-      .map((f) => ({ key: f.key, label: f.label, type: f.type || 'text', place: f.place, format: f.format, unit: f.unit, digits: f.digits, options: f.options })),
+      .map((f) => ({ key: f.key, label: f.label, type: f.type || 'text', place: f.place, format: f.format, unit: f.unit, digits: f.digits, options: f.options, dateFmt: f.dateFmt, fyStart: f.fyStart })),
     candidates: (kind) => kf.list(kind).filter(isCandidate),
     /** 見分け方：{ id, label, scope, field } */
     identity: (kind) => memo(kind).identity,

@@ -159,7 +159,7 @@
       KK.catFields(cat).forEach((f) => {
         const v = input.props?.[f.key];
         if (f.required && (v === '' || v == null) && !KK.inherit.prop({ props: {}, modelId: input.modelId }, f.key).value) err['prop:' + f.key] = '必須です';
-        const msg = KK.fieldTypes.get(f.type)?.validate?.(v ?? '');
+        const msg = KK.fieldTypes.get(f.type)?.validate?.(v ?? '', f);
         if (msg && !err['prop:' + f.key]) err['prop:' + f.key] = msg;
       });
       return err;

@@ -166,3 +166,31 @@
 /* ── 単位をその場で足す ── */
 .unitadd { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
 .unitadd .input { width: 0; flex: 1; min-width: 80px; }
+
+/* ── 並べ替え（つかんで動かす）：つかむ印・つかんでいる間の見た目（sortable.js） ── */
+.fchip__grip, .colhead__grip { font-size: 10px; color: var(--color-text-sub); opacity: .55; margin-right: 1px; }
+.fchip[data-fkey]:not(.fchip--add):hover .fchip__grip, .colhead:hover .colhead__grip { opacity: 1; color: var(--color-primary); }
+[data-sort-key] .fchip, [data-sort-key] .colhead { cursor: grab; touch-action: none; }
+.fchips__sep { align-self: stretch; width: 0; margin: 3px var(--space-1); border-left: 1px solid var(--color-border-strong); }
+.setup__view.is-sorting, .setup__view.is-sorting * { cursor: grabbing !important; }
+body.is-sorting { user-select: none; -webkit-user-select: none; }
+.is-sort-src { opacity: .4; }
+.fchip-g.is-sort-src .fchip { border-style: dashed; border-color: var(--color-primary); background: var(--color-primary-soft); }
+.mgrid th.is-sort-src { opacity: 1; background: var(--color-primary-line); }
+.mgrid td.is-sort-col { background: var(--color-primary-soft); }
+.is-sort-locked { opacity: .4; }
+.sort-ghost { position: fixed; left: 0; top: 0; z-index: 10000; pointer-events: none; cursor: grabbing; box-shadow: var(--shadow-pop); border-radius: 999px; background: var(--color-surface); opacity: .96; }
+.sort-ghost .fchip { cursor: grabbing; border-color: var(--color-primary); background: var(--color-primary-soft); }
+.sort-ghost--col { border-radius: var(--radius-m); padding: 3px 6px; background: var(--color-surface); border: 1px solid var(--color-primary); font-size: var(--font-size-small); white-space: nowrap; }
+
+/* ── 日付の表示形式（項目の小窓）・省略できる欄 ── */
+.date-row .input.is-optional { border-style: dashed; }
+.dfmt__grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.dfmt__opt { height: calc(var(--control-height) - 4px); padding: 0 var(--space-2); border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--color-surface); cursor: pointer; white-space: nowrap; font: inherit; color: var(--color-text); }
+.dfmt__opt:hover { border-color: var(--color-primary-line); background: var(--color-primary-soft); }
+.dfmt__opt[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); box-shadow: inset 0 0 0 1px var(--color-primary); color: var(--color-primary); font-weight: 600; }
+.dfmt__fy { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.dfmt__fy .input { width: 84px; }
+.dfmt__adv { margin-top: var(--space-2); }
+.dfmt__adv summary { cursor: pointer; color: var(--color-text-sub); font-size: var(--font-size-small); margin-bottom: var(--space-1); }
+.dfmt [data-dsample] { margin-top: var(--space-2); }

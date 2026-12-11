@@ -20,16 +20,39 @@
       const b = cat ? KK.builtin(cat, key) : { use: true, locked: '' };
       return { key, home: 'kind', builtin: kf.builtin, label: kf.builtin ? (kf.label === kf.defaultLabel ? '' : kf.label) : kf.label,
         placeholder: kf.builtin ? kf.defaultLabel : '項目名', shown: kf.label, type: kf.type || 'text', unit: kf.unit || '', digits: kf.digits ?? '',
-        options: kf.options || [], format: kf.format, textual: kf.textual, place: kf.place, typeLabel: kf.typeLabel, use: b.use, locked: b.locked, kindCount: n };
+        options: kf.options || [], dateFmt: kf.dateFmt || '', fyStart: kf.fyStart ?? '', format: kf.format, textual: kf.textual, place: kf.place, typeLabel: kf.typeLabel, use: b.use, locked: b.locked, kindCount: n };
     }
     const f = (cat?.fields || []).find((x) => x.key === key);
     if (!f) return null;
     return { key, home: 'cat', builtin: false, label: f.label, placeholder: '項目名', shown: f.label, type: f.type || 'text', unit: f.unit || '', digits: f.digits ?? '',
-      options: f.options || [], format: (f.type || 'text') === 'text' ? (f.format || 'free') : null, textual: (f.type || 'text') === 'text', place: f.place || 'asset', required: !!f.required, use: true, locked: '' };
+      options: f.options || [], dateFmt: f.dateFmt || '', fyStart: f.fyStart ?? '', format: (f.type || 'text') === 'text' ? (f.format || 'free') : null, textual: (f.type || 'text') === 'text', place: f.place || 'asset', required: !!f.required, use: true, locked: '' };
   }
 
   const seg = (name, value, opts, disabledWhy = '') => `<div class="seg" role="group" data-p="${name}">${opts.map(([v, label, icon]) =>
     `<button type="button" class="seg__btn" data-v="${v}" aria-pressed="${v === value}" ${disabledWhy ? `disabled title="${esc(disabledWhy)}"` : ''}>${icon ? `<i class="fa-solid ${icon}"></i>` : ''}${esc(label)}</button>`).join('')}</div>`;
+
+  // ── 日付の表示形式（日付の項目だけ）──
+  /** 見本の文：今日の日付がどう見えるか、入力でどこまで必須か */
+  function dateSampleHtml(f) {
+    const D = KK.dateFmt; const bad = D.check(f);
+    if (bad) return `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(bad)}</span>`;
+    const today = KK.util.today(); const need = D.required(f);
+    return `今日（${today}）は「<b>${esc(D.format(today, f))}</b>」と見えます。入力は${D.LABEL[need]}までが必須です${need === 'day' ? '' : '（細かい分は省略でき、入れれば残ります）'}`;
+  }
+  /** 形式の選び方：見本を並べて選ぶ（見たまま選べる）。決めたパターンは下の欄に出し、自分で直せる */
+  function dateFmtHtml(f) {
+    const D = KK.dateFmt; const today = KK.util.today();
+    const cur = D.patternOf(f) || D.LEGACY;
+    const preset = D.PRESETS.some((p) => p.pattern === cur);
+    return `<div class="field dfmt"><label>表示のしかた <span class="sub">入れた日付は変わらず、見せ方だけが変わります</span></label>
+      <div class="dfmt__grid" role="group" aria-label="表示のしかた">${D.PRESETS.map((p) => `<button type="button" class="dfmt__opt" data-dpreset="${esc(p.pattern)}" aria-pressed="${p.pattern === cur}" title="${esc(p.label)}（${esc(p.pattern)}）">${esc(D.format(today, { dateFmt: p.pattern, fyStart: f.fyStart }))}</button>`).join('')}</div>
+      ${D.usesFiscal(cur) ? `<div class="dfmt__fy"><label for="fpop-fy">年度の始まり</label><select class="input" id="fpop-fy" data-p="fyStart">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${D.startOf(f) === i + 1 ? ' selected' : ''}>${i + 1} 月</option>`).join('')}</select>
+        <span class="hint">${D.startOf(f)} 月〜${D.startOf(f) === 1 ? '12' : D.startOf(f) - 1} 月を 1 つの年度にします</span></div>` : ''}
+      <details class="dfmt__adv"${preset ? '' : ' open'}><summary>書式を自分で決める</summary>
+        <input class="input" data-p="dateFmt" value="${esc(cur)}" placeholder="例：YYYY年M月" autocomplete="off" aria-label="表示の書式">
+        <span class="hint">YYYY＝西暦　M・MM＝月　D・DD＝日　G＝元号　E＝和暦の年　FYYYY＝年度　FG・FE＝年度の和暦　[ ]で囲むとそのまま表示</span></details>
+      <div class="hint" data-dsample>${dateSampleHtml(f)}</div></div>`;
+  }
 
   /** 型に応じた細かい設定（単位・桁／選択肢／書式） */
   function detailHtml(f, busyWhy) {
@@ -38,6 +61,7 @@
       parts.push(`<div class="field"><label>型</label><select class="input" data-p="type" ${busyWhy ? `disabled title="${esc(busyWhy)}"` : ''}>${KK.fieldTypes.list().map((t) => `<option value="${t.id}"${t.id === f.type ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></div>`);
       if (f.type === 'number') parts.push(`<div class="fpop__row"><div class="field"><label>単位</label><select class="input" data-p="unit">${KK.units.options(f.unit || '', { add: true })}</select></div>
         <div class="field"><label>表示の桁</label><select class="input" data-p="digits" title="入力どおり：打った桁で表示／機器の表示桁：機器の最小表示量にそろえる">${KK.num.fieldDigitOptions(f.digits)}</select></div></div>`);
+      if (f.type === 'date') parts.push(dateFmtHtml(f));
       if (f.type === 'select') parts.push(`<div class="field"><label>選択肢 <span class="sub">「、」で区切る</span></label><input class="input" data-p="options" value="${esc((f.options || []).join('、'))}" placeholder="例：デジタル、ダイヤル"></div>`);
     }
     if (f.textual) parts.push(`<div class="field"><label>書式</label>${seg('format', f.format || 'free', Object.entries(KF().FORMATS).map(([k, x]) => [k, x.label]))}
@@ -57,7 +81,6 @@
     const where = f.builtin ? `最初からある項目（${esc(f.typeLabel)}）・${esc(kindLabel)}のすべての分類に出ます`
       : f.home === 'kind' ? `${esc(kindLabel)}のすべての分類（${f.kindCount} 分類）に共通の項目です` : `${esc(cat?.name || '')}だけの項目です`;
     const removeWhy = S().removeBlock(kind, catId, key);
-    const room = S().moveRoom(kind, catId, key);
     const placeOpts = [['asset', '機器ごと', 'fa-ruler-combined'], ['model', '型式で決める', 'fa-tag']];
     return `
       <div class="fpop__head"><i class="fa-solid fa-pen sub"></i><b>${esc(f.shown)}</b>
@@ -77,8 +100,7 @@
       ${f.home === 'kind' && catId ? `<label class="fpop__check"><input type="checkbox" data-p="use" ${f.use ? 'checked' : ''} ${f.locked ? `disabled title="${esc(f.locked)}"` : ''}><span>${esc(cat.name)}で使う</span></label>
         ${f.locked ? `<div class="why"><i class="fa-solid fa-circle-info"></i>${esc(f.locked)}</div>` : ''}` : ''}
       <div class="fpop__foot">
-        <button type="button" class="btn btn--ghost btn--icon" data-pmove="-1" title="前へ" ${room.prev ? '' : 'disabled'}><i class="fa-solid fa-arrow-left"></i></button>
-        <button type="button" class="btn btn--ghost btn--icon" data-pmove="1" title="後へ" ${room.next ? '' : 'disabled'}><i class="fa-solid fa-arrow-right"></i></button>
+        <span class="hint">並べ替えは、チップ・列見出しをつかんで動かします</span>
         <span class="spacer"></span>
         <button type="button" class="btn btn--ghost" data-premove ${removeWhy ? `disabled title="${esc(removeWhy)}"` : `title="${f.home === 'kind' ? `${esc(kindLabel)}のすべての分類から外します` : 'この分類から外します'}（入れた値は残ります）"`}>
           <i class="fa-solid fa-trash-can"></i>${f.home === 'kind' ? `${esc(kindLabel)}から外す` : '外す'}</button>
@@ -200,7 +222,7 @@
 
   function readDraft(box) {
     const d = st.draft;
-    box.querySelectorAll('[data-d], select[data-p], input[data-p="options"]').forEach((x) => {
+    box.querySelectorAll('[data-d], select[data-p], input[data-p="options"], input[data-p="dateFmt"]').forEach((x) => {
       const k = x.dataset.d || x.dataset.p;
       d[k] = k === 'options' ? x.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) : x.value;
     });
@@ -224,6 +246,12 @@
       if (t.closest('[data-pclose]')) { close(); return; }
       if (t.closest('[data-padd]')) { add(box); return; }
       const fa = t.closest('[data-fact]'); if (fa) { pickFound(st.found[Number(fa.dataset.fact)]); return; }
+      const dp = t.closest('[data-dpreset]');
+      if (dp) {
+        if (!st.key) { readDraft(box); st.draft.dateFmt = dp.dataset.dpreset; draw(); return; }
+        run(() => S().updateField(st.kind, st.catId, st.key, { dateFmt: dp.dataset.dpreset }), `「${info(st.kind, st.catId, st.key).shown}」の表示を「${dp.textContent}」の形にしました`);
+        return;
+      }
       const sb = t.closest('.seg[data-p] .seg__btn');
       if (sb && !sb.disabled) {
         const k = sb.closest('.seg').dataset.p; const v = sb.dataset.v;
@@ -232,8 +260,6 @@
         else run(() => S().updateField(st.kind, st.catId, st.key, { [k]: v }), `「${info(st.kind, st.catId, st.key).shown}」を変えました`);
         return;
       }
-      const mv = t.closest('[data-pmove]');
-      if (mv) { run(() => S().moveField(st.kind, st.catId, st.key, Number(mv.dataset.pmove)), `「${info(st.kind, st.catId, st.key).shown}」を並べ替えました`); return; }
       if (t.closest('[data-premove]')) {
         const name = info(st.kind, st.catId, st.key).shown; const ctl = st.ctl;
         S().removeField(st.kind, st.catId, st.key).then((undo) => {
@@ -246,12 +272,14 @@
     });
     box.addEventListener('change', (e) => {
       const p = e.target.dataset.p;
-      if (!st.key) { readDraft(box); if (e.target.matches('select')) draw(); return; }
+      if (!st.key) { readDraft(box); if (e.target.matches('select') || p === 'dateFmt') draw(); return; }
       const name = info(st.kind, st.catId, st.key)?.shown || '';
       if (p === 'use') run(() => S().setUse(st.catId, st.key, e.target.checked), `${KK.repo.categories.get(st.catId).name}で「${name}」を${e.target.checked ? '使う' : '使わない'}ようにしました`);
       else if (p === 'required') run(() => S().updateField(st.kind, st.catId, st.key, { required: e.target.checked }), `「${name}」を${e.target.checked ? '必須に' : '必須でなく'}しました`);
       else if (p === 'label') saveLabel(e.target);
       else if (p === 'options') run(() => S().updateField(st.kind, st.catId, st.key, { options: e.target.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) }), `「${name}」の選択肢を変えました`);
+      else if (p === 'dateFmt') run(() => S().updateField(st.kind, st.catId, st.key, { dateFmt: e.target.value }), `「${name}」の表示の書式を変えました`);
+      else if (p === 'fyStart') run(() => S().updateField(st.kind, st.catId, st.key, { fyStart: e.target.value }), `「${name}」の年度の始まりを ${e.target.value} 月にしました`);
       else if (p) run(() => S().updateField(st.kind, st.catId, st.key, { [p]: e.target.value }), `「${name}」を変えました`);
     });
     box.addEventListener('keydown', (e) => {
@@ -263,8 +291,15 @@
         if (ex) pickFound(ex); else if (newPartShown()) add(box);
       }
       else if (e.target.dataset.p === 'label') { e.preventDefault(); e.stopPropagation(); saveLabel(e.target); }
+      else if (e.target.dataset.p === 'dateFmt') { e.preventDefault(); e.stopPropagation(); e.target.blur(); }
     });
     box.addEventListener('input', (e) => {
+      // 書式を打っている間は、見本だけを描き直す（保存は欄を出たとき・Enter）
+      if (e.target.dataset.p === 'dateFmt') {
+        const fy = box.querySelector('[data-p="fyStart"]')?.value ?? (st.key ? info(st.kind, st.catId, st.key)?.fyStart : st.draft.fyStart);
+        box.querySelector('[data-dsample]').innerHTML = dateSampleHtml({ dateFmt: e.target.value, fyStart: fy });
+        return;
+      }
       if (e.target.dataset.d !== 'label') return;
       if (st.draft.err) { st.draft.err = ''; box.querySelector('[data-derr]').hidden = true; }
       refreshFind(box);
