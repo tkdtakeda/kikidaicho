@@ -132,7 +132,7 @@
 
     // ════ 項目 ════
     /**
-     * 項目を足す。spec = { label, type, place, scope: 'kind'|'cat', unit, digits, options, format, required }
+     * 項目を足す。spec = { label, type, place, scope: 'kind'|'cat', unit, digits, options, format, required, dateFmt, fyStart }（日付の表示形式は datefmt.js）
      * scope 'kind' は大分類のすべての分類に出る。{ key, undo } を返す
      */
     async addField(kind, catId, spec) {
@@ -143,6 +143,11 @@
       const type = KK.fieldTypes.get(spec.type) ? spec.type : 'text';
       const base = { label, type, place: spec.place === 'model' ? 'model' : 'asset', unit: spec.unit || '', digits: spec.digits ?? '', options: spec.options || [] };
       if (type === 'text') base.format = spec.format || 'free';
+      if (type === 'date') {
+        const d = KK.dateFmt.normalize(spec);
+        const bad = KK.dateFmt.check(d); if (bad) fail(bad);
+        base.dateFmt = d.dateFmt; base.fyStart = d.fyStart;
+      }
       const undo = snapshot(scope === 'kind' ? kind : null, catId ? [catId] : []);
       let key;
       if (scope === 'kind') {
@@ -181,6 +186,12 @@
         if ('place' in patch) f.place = patch.place === 'model' ? 'model' : 'asset';
         if ('required' in patch && at.home === 'cat') f.required = !!patch.required;
         if (f.type === 'text' && !f.format) f.format = 'free';
+        // 日付の表示形式（日付の項目だけが持つ）。変えても入れた値は変わらない
+        if ((f.type || 'text') === 'date') {
+          const d = KK.dateFmt.normalize({ dateFmt: 'dateFmt' in patch ? patch.dateFmt : f.dateFmt, fyStart: 'fyStart' in patch ? patch.fyStart : f.fyStart });
+          const bad = KK.dateFmt.check(d); if (bad) fail(bad);
+          f.dateFmt = d.dateFmt; f.fyStart = d.fyStart;
+        } else { delete f.dateFmt; delete f.fyStart; }
         if (busy && !KF().isCandidate({ ...f, builtin: false })) fail(`${busy}、「文字」「機器ごと」から変えられません（先にほかの項目で見分けてください）`);
       }
       const undo = snapshot(at.home === 'kind' ? kind : null, at.home === 'cat' ? [catId] : []);
@@ -279,22 +290,28 @@
       else { at.cat.fields.splice(at.index, 1); await saveCat(at.cat); }
       return undo;
     },
-    /** 並べ替え（同じ置き場所の中で前後に） */
-    async moveField(kind, catId, key, dir) {
+    /**
+     * ドラッグでの並べ替え。同じ置き場所の中（大分類の共通項目どうし／分類だけの項目どうし）で、key を beforeKey の前
+     * （なければ afterKey の後ろ）へ移す。画面に出ていない項目（使わない項目・ほかの欄の項目）は飛ばし、見えている並びのとおりになる。
+     * { undo, label, refLabel, moved } を返す
+     */
+    async reorderField(kind, catId, key, { beforeKey = null, afterKey = null } = {}) {
       const at = locate(kind, catId, key);
       const list = at.home === 'kind' ? at.def.fields : at.cat.fields;
-      const j = at.index + dir;
-      if (j < 0 || j >= list.length) return async () => {};
+      const idOf = (f) => (at.home === 'kind' ? f.id : f.key);
+      const nameOf = (f) => (at.home === 'kind' ? labelOf(f) : f.label);
+      const ref = beforeKey || afterKey;
+      if (!ref || ref === key) return { undo: async () => {}, label: nameOf(at.f), refLabel: '', moved: false };
+      const refField = list.find((f) => idOf(f) === ref);
+      if (!refField) fail('並べ替えは、共通の項目どうし・この分類だけの項目どうしでできます');
+      const before = list.map(idOf);
       const undo = snapshot(at.home === 'kind' ? kind : null, at.home === 'cat' ? [catId] : []);
-      [list[at.index], list[j]] = [list[j], list[at.index]];
+      const [item] = list.splice(list.findIndex((f) => idOf(f) === key), 1);
+      list.splice(list.findIndex((f) => idOf(f) === ref) + (beforeKey ? 0 : 1), 0, item);
+      const out = { undo, label: nameOf(item), refLabel: nameOf(refField), moved: list.some((f, i) => idOf(f) !== before[i]) };
+      if (!out.moved) return out;
       if (at.home === 'kind') await saveKind(kind, at.def); else await saveCat(at.cat);
-      return undo;
-    },
-    /** 並べ替えできるか：{ prev, next } */
-    moveRoom(kind, catId, key) {
-      const at = locate(kind, catId, key);
-      const n = (at.home === 'kind' ? at.def.fields : at.cat.fields).length;
-      return { prev: at.index > 0, next: at.index < n - 1, home: at.home };
+      return out;
     },
 
     // ════ 見分け方 ════

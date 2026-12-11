@@ -132,7 +132,8 @@
     const m = KK.repo.models.get(tr.dataset.mid); if (!m) return;
     const cat = KK.repo.categories.get(m.categoryId);
     const dateRow = el.closest('[data-date]');
-    if (dateRow) { const parts = [...dateRow.querySelectorAll('input')].map((x) => x.value.trim()); if (parts.some(Boolean) && !parts.every(Boolean)) return; }
+    // 日付の欄：省略できる月・日があるため、3 つの欄から出たときに保存する（打っている間は保存しない）。値が変わっていなければ何もしない
+    if (dateRow && KK.readDateInput(dateRow) === String(m.props?.[dateRow.dataset.prop] ?? '')) { dateRow.classList.remove('is-invalid'); return; }
     let patch;
     try { patch = V().readCell(el, m, cat); } catch (e) { el.classList.add('is-invalid'); ctl.warn(e.message); return; }
     if (!patch) return;
@@ -255,8 +256,44 @@
     finally { quiet--; }
   }
 
+  // ── 並べ替え（つかんで動かす。表の列は見出しと各行の欄をいっしょに動かす）──
+  const sortPlace = (item, ref, after) => {
+    if (item.tagName !== 'TH') { after ? ref.after(item) : ref.before(item); return; }
+    const key = item.dataset.sortKey; const refKey = ref.dataset.sortKey;
+    after ? ref.after(item) : ref.before(item);
+    item.closest('table').querySelectorAll('tbody tr').forEach((tr) => {
+      const cell = tr.querySelector(`td[data-col="${CSS.escape(key)}"]`); const to = tr.querySelector(`td[data-col="${CSS.escape(refKey)}"]`);
+      if (cell && to) { after ? to.after(cell) : to.before(cell); }
+    });
+  };
+  async function sortDrop(info) {
+    const cat = node?.type === 'cat' ? KK.repo.categories.get(node.id) : null;
+    const kind = node?.type === 'kind' ? node.kind : cat?.kind;
+    if (!kind) return;
+    try {
+      quiet++;
+      const r = await S().reorderField(kind, cat?.id || null, info.key, info.beforeKey ? { beforeKey: info.beforeKey } : { afterKey: info.afterKey });
+      if (r.moved) ctl.done(`「${r.label}」を「${r.refLabel}」の${info.beforeKey ? '前' : '後ろ'}へ移しました`, r.undo);
+      render();
+      const el = win.querySelector(`.setup__view [data-sort-key="${CSS.escape(info.key)}"]`);
+      if (r.moved && el) KK.flash(el);
+      if (info.viaKey) el?.querySelector('button')?.focus(); // キーボードで動かしたときは、動かしたものに印を残す
+    } catch (e) { ctl.warn(e.message); render(); }
+    finally { quiet--; }
+  }
+
   // ── 操作をつなぐ ──
   function wire() {
+    KK.sortable.attach(win, {
+      handle: '.setup__view [data-sort-key]',
+      item: (h) => h.closest('[data-sort-key]'),
+      place: sortPlace,
+      // 列をつかんだら、その列の欄に色を付ける（どの列を動かしているかが、表のどの行でも分かる）
+      mark: (item, on) => { if (item.tagName === 'TH') item.closest('table').querySelectorAll(`td[data-col="${CSS.escape(item.dataset.sortKey)}"]`).forEach((td) => td.classList.toggle('is-sort-col', on)); },
+      onStart: () => KK.fieldPop.close(),
+      onDrop: sortDrop,
+      onCancel: () => render()
+    });
     win.addEventListener('click', (e) => {
       const t = e.target;
       if (t.closest('[data-undo]')) { undoLast(); return; }
@@ -288,7 +325,14 @@
       if (node?.type === 'kind') { KK.setupKindView.change(e, ctl, node.kind); return; }
       if (t.matches('[data-c]')) { saveBasic(t); return; }
       if (t.matches('[data-new]')) { addModel(t); return; }
+      if (t.closest('[data-date]') && e.isTrusted) return; // 日付は欄を出たときに保存する（下の focusout）。「今日」のボタンは自分で change を起こす
       if (t.closest('[data-mid]') && !t.matches('[data-combo-input]')) saveCell(t);
+    });
+    // 日付の欄（年・月・日）から出たとき
+    win.addEventListener('focusout', (e) => {
+      const row = e.target.closest?.('[data-date]');
+      if (!row || !row.isConnected || !row.closest('[data-mid]') || row.contains(e.relatedTarget)) return;
+      saveCell(row.querySelector('input'));
     });
     win.addEventListener('input', (e) => {
       const t = e.target;

@@ -11,7 +11,7 @@
 
   function chip(kind, f) {
     const placePill = `<span class="pill">${f.place === 'model' ? '型式で決める' : '機器ごと'}</span>`;
-    return KK.setupCatView.chip(kind, null, { key: f.id, label: f.label, placePill, use: !f.off, kindOff: f.off }, `data-kfield="${esc(f.id)}"`);
+    return KK.setupCatView.chip(kind, null, { key: f.id, label: f.label, placePill, home: 'kind', use: !f.off, kindOff: f.off }, `data-kfield="${esc(f.id)}"`, !f.off);
   }
 
   function html(kind) {
@@ -44,7 +44,7 @@
           <td class="sub">${KK.storageKeyOf(c) === idn.id ? `保管庫でも${esc(idn.label)}が必須` : `保管庫では${esc(idn.label)}を空欄にできます`}</td></tr>`).join('')}</tbody></table>` : '<div class="sub">この大分類の分類はまだありません</div>'}
       </section>` : ''}
       <section class="sv-sec">
-        <div class="sv-sec__head"><h4><span class="sv-num">${idn.scope === 'location' ? 3 : 2}</span>共通の項目（${esc(k.label)}のすべての分類に出る）</h4><span class="sub">押すと名前・型・入れる場所を変えられます。並びは登録の窓・詳細の並びです</span></div>
+        <div class="sv-sec__head"><h4><span class="sv-num">${idn.scope === 'location' ? 3 : 2}</span>共通の項目（${esc(k.label)}のすべての分類に出る）</h4><span class="sub">押すと名前・型・入れる場所を変えられます。つかんで動かすと並べ替えられます（登録の窓・詳細の並びになります）</span></div>
         <div class="fchips">${fields.filter((f) => !f.off).map((f) => chip(kind, f)).join('')}
           <button type="button" class="fchip fchip--add" data-kadd data-fkey="__new_kind"><i class="fa-solid fa-plus"></i>共通の項目を追加</button></div>
         ${off.length ? `<div class="fchips"><span class="fchips__label">使っていない項目（${esc(k.label)}すべて）：</span>${off.map((f) => chip(kind, f)).join('')}</div>` : ''}

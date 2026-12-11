@@ -41,18 +41,23 @@
    * 項目のチップ：左は項目名（押すと小窓）、右は「何とつながっているか」（押すとその場所へ）。
    * 錠などの記号で区別せず、つながり先を言葉で出す（見ただけで、考えるべき項目か・どこで決まるかが分かるように）
    */
-  function chip(kind, catId, it, extraAttrs = '') {
+  function chip(kind, catId, it, extraAttrs = '', sortable = false) {
     const link = it.use === false ? null : KK.fieldGuide.link(kind, catId, it.key);
     const kindLabel = KK.kinds.get(kind).label;
     // 使っていない範囲を札で言う（大分類すべてか、この分類だけか）。言葉は「使わない」だけにそろえる
     const offPill = it.use === false && it.kindOff && catId ? `<span class="pill">${esc(kindLabel)}すべて</span>` : '';
     const pills = [it.required ? '<span class="pill">必須</span>' : '', it.placePill || '', offPill].join('');
-    const title = it.use === false
+    // 並べ替えられるチップ：つかむ印を付け、同じ置き場所（home）のものどうしで入れ替える（sortable.js）
+    const sort = sortable && it.use !== false ? ` data-sort-key="${esc(it.key)}" data-sort-home="${it.home || 'kind'}"` : '';
+    const grip = sort ? '<i class="fa-solid fa-grip-vertical fchip__grip" aria-hidden="true"></i>' : '';
+    const tip = it.use === false
       ? (it.kindOff ? `${kindLabel}すべてで使っていません。押すと「使う」に戻せます（${kindLabel}のすべての分類に出ます）` : 'この分類では使っていません。押すと「使う」に戻せます')
-      : '押すと名前・型・入れる場所・使うかを変えられます';
-    return `<span class="fchip-g${link ? ' has-link' : ''}"><button type="button" class="fchip${it.use === false ? ' is-off' : ''}" data-fkey="${esc(it.key)}" ${extraAttrs}
-      title="${esc(title)}">${esc(it.label)}${pills}</button>${linkHtml(link)}</span>`;
+      : `押すと名前・型・入れる場所・使うかを変えられます${sort ? '。つかんで動かすと並べ替えられます（Alt+← →）' : ''}`;
+    return `<span class="fchip-g${link ? ' has-link' : ''}"${sort}><button type="button" class="fchip${it.use === false ? ' is-off' : ''}" data-fkey="${esc(it.key)}" ${extraAttrs}
+      title="${esc(tip)}">${grip}${esc(it.label)}${pills}</button>${linkHtml(link)}</span>`;
   }
+  /** 同じ置き場所のチップが 2 つ以上あるときだけ、並べ替えの印を付ける */
+  const sortableIn = (list) => { const n = {}; list.forEach((it) => { n[it.home] = (n[it.home] || 0) + 1; }); return (it) => n[it.home] > 1; };
 
   // ── 基本 ──
   function basicHtml(cat) {
@@ -82,16 +87,18 @@
     const viaModel = KK.useField(cat, 'model');
     const on = list.filter((it) => it.use && (it.place === 'asset' || (!viaModel && it.key !== 'resolution')));
     const off = list.filter((it) => !it.use);
+    const can = sortableIn(on);
     return `<section class="sv-sec">
-      <div class="sv-sec__head"><h4><span class="sv-num">1</span>1 台ずつ入れる項目</h4><span class="sub">機器の登録・編集で入れます。押すと名前・型・入れる場所を変えられます</span></div>
-      <div class="fchips">${on.map((it) => chip(cat.kind, cat.id, it)).join('')}<button type="button" class="fchip fchip--add" data-fadd="asset" data-fkey="__new_asset"><i class="fa-solid fa-plus"></i>項目を追加</button></div>
+      <div class="sv-sec__head"><h4><span class="sv-num">1</span>1 台ずつ入れる項目</h4><span class="sub">機器の登録・編集で入れます。押すと名前・型・入れる場所を変えられ、つかんで動かすと並べ替えられます</span></div>
+      <div class="fchips">${on.map((it, i) => `${i && on[i - 1].home !== it.home ? '<span class="fchips__sep" title="ここから「この分類だけ」の項目（並べ替えは、仕切りの左右それぞれの中でできます）" aria-hidden="true"></span>' : ''}${chip(cat.kind, cat.id, it, '', can(it))}`).join('')}<button type="button" class="fchip fchip--add" data-fadd="asset" data-fkey="__new_asset"><i class="fa-solid fa-plus"></i>項目を追加</button></div>
       ${off.length ? `<div class="fchips"><span class="fchips__label">使っていない項目：</span>${off.map((it) => chip(cat.kind, cat.id, it)).join('')}</div>` : ''}
     </section>`;
   }
 
   // ── ② 型式の表 ──
-  function colHead(cat, it) {
-    return `<th><div class="colhead-g"><button type="button" class="colhead" data-fkey="${esc(it.key)}" title="押すと名前・型・使う／使わないを変えられます">${esc(it.label)}${it.def?.unit && !it.builtin ? ` <span class="sub">${esc(it.def.unit)}</span>` : ''}<i class="fa-solid fa-gear"></i></button>
+  function colHead(cat, it, sortable = false) {
+    const sort = sortable ? ` data-sort-key="${esc(it.key)}" data-sort-home="${it.home}"` : '';
+    return `<th${sort}><div class="colhead-g"><button type="button" class="colhead" data-fkey="${esc(it.key)}" title="押すと名前・型・使う／使わないを変えられます${sort ? '。つかんで動かすと列を並べ替えられます（Alt+← →）' : ''}">${sort ? '<i class="fa-solid fa-grip-vertical colhead__grip" aria-hidden="true"></i>' : ''}${esc(it.label)}${it.def?.unit && !it.builtin ? ` <span class="sub">${esc(it.def.unit)}</span>` : ''}<i class="fa-solid fa-gear"></i></button>
       ${linkHtml(KK.fieldGuide.link(cat.kind, cat.id, it.key), 'colhead__link')}</div></th>`;
   }
   function cellHtml(it, m, cat) {
@@ -119,13 +126,14 @@
         <div class="notice notice--info"><i class="fa-solid fa-circle-info"></i><span>この分類は型式を使いません。メーカー・測定範囲などは ① で 1 台ずつ入れ、最小表示量は上の基本で決めます。① の「型式」を押して「使う」にすると、ここに型式の表が出ます。</span></div></section>`;
     }
     const cols = list.filter((it) => it.place === 'model' && it.use);
+    const canCol = sortableIn(cols);
     const models = KK.repo.models.forCategory(cat.id);
     const span = cols.length + 4;
     return `<section class="sv-sec sv-sec--grow">
-      <div class="sv-sec__head"><h4><span class="sv-num">2</span>型式と、型式で決める項目</h4><span class="sub">列が項目、行が型式です。型式を選んだ機器は、この値を引き継ぎます</span>
+      <div class="sv-sec__head"><h4><span class="sv-num">2</span>型式と、型式で決める項目</h4><span class="sub">列が項目、行が型式です。型式を選んだ機器は、この値を引き継ぎます。列見出しをつかんで動かすと、列を並べ替えられます</span>
         <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-mq value="${esc(q)}" placeholder="型番・名称・メーカーで探す" aria-label="型式を探す"></label></div>
       <div class="mgrid-wrap" data-combo-fixed><table class="mgrid"><thead><tr>
-        <th class="col-key">型番</th><th>名称</th>${cols.map((it) => colHead(cat, it)).join('')}<th class="col-n">台数</th>
+        <th class="col-key">型番</th><th>名称</th>${cols.map((it) => colHead(cat, it, canCol(it))).join('')}<th class="col-n">台数</th>
         <th class="col-add"><button type="button" class="colhead" data-fadd="model" data-fkey="__new_model" title="型式で決める項目（列）を足す"><i class="fa-solid fa-plus"></i>列</button></th></tr></thead>
         <tbody>${models.map((m) => rowHtml(m, cols, cat)).join('')}
           <tr class="is-draft" data-draft><td class="col-key"><input class="input" data-new="modelNo" placeholder="＋ 型番" aria-label="新しい型式の型番"></td>
@@ -217,7 +225,7 @@
       const f = items(cat).find((it) => it.key === key)?.def;
       const t = KK.fieldTypes.get(f?.type || 'text');
       const v = t.read(host);
-      const bad = t.validate ? t.validate(v) : '';
+      const bad = t.validate ? t.validate(v, f) : '';
       if (bad) throw Object.assign(new Error(`${f.label}：${bad}`), { soft: true });
       return { props: { [key]: v } };
     }

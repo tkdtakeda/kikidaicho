@@ -43,12 +43,20 @@
     read: (el) => el.value,
     format: (v) => esc(v)
   });
+  // 日付：入れた値は 2026-12-10／2026-12／2026 のどれか。見せ方は項目ごとの表示形式（datefmt.js）。
+  // 年・月・日の 3 つの欄を出し、必須なのは表示形式が必要とするところまで（それより細かい分は省略してよい）
   KK.fieldTypes.register({
     id: 'date', order: 4, label: '日付',
-    input: (f, v) => KK.dateInputHtml(f.key, v, true),
+    input: (f, v) => KK.dateInputHtml(f.key, v, true, KK.dateFmt.required(f)),
     read: (el) => KK.readDateInput(el),
-    validate: (v) => (v === '' || KK.util.isValidDate(v) ? '' : '日付が正しくありません'),
-    format: (v) => esc(v)
+    validate: (v, f) => {
+      if (v === '' || v == null) return '';
+      const p = KK.dateFmt.parse(v);
+      if (!p) return '日付が正しくありません';
+      const need = KK.dateFmt.required(f);
+      return KK.dateFmt.RANK[p.precision] >= KK.dateFmt.RANK[need] ? '' : `${KK.dateFmt.LABEL[need]}まで入れてください`;
+    },
+    format: (v, f) => esc(KK.dateFmt.format(v, f))
   });
   KK.fieldTypes.register({
     id: 'longtext', order: 5, label: '長い文章',
@@ -57,20 +65,29 @@
     format: (v) => esc(v).replace(/\n/g, '<br>')
   });
 
-  /** 年4桁・月2桁・日2桁の日付入力。桁がそろうと次の欄へ移る */
-  KK.dateInputHtml = function (key, value, isProp) {
+  /**
+   * 年4桁・月2桁・日2桁の日付入力。桁がそろうと次の欄へ移る。
+   * need：必須の細かさ（'year' | 'month' | 'day'）。それより細かい欄は省略できる（破線で示す）
+   */
+  KK.dateInputHtml = function (key, value, isProp, need = 'day') {
     const [y = '', m = '', d = ''] = (value || '').split('-');
     const a = isProp ? `data-prop="${esc(key)}"` : `data-field="${esc(key)}"`;
-    return `<div class="date-row" ${a} data-date>
+    const opt = (rank) => (KK.dateFmt.RANK[need] < rank ? ' is-optional' : '');
+    const lab = (name, rank) => (KK.dateFmt.RANK[need] < rank ? `${name}（省略できます）` : name);
+    const why = KK.dateFmt.RANK[need] < 3 ? ` title="${need === 'year' ? '年が必須です。月・日は省略できます（入れれば残ります）' : '年と月が必須です。日は省略できます（入れれば残ります）'}"` : '';
+    return `<div class="date-row" ${a} data-date${why}>
       <input class="input" data-len="4" maxlength="4" inputmode="numeric" value="${esc(y)}" placeholder="年" aria-label="年">
-      <span>/</span><input class="input" data-len="2" maxlength="2" inputmode="numeric" value="${esc(m)}" placeholder="月" aria-label="月">
-      <span>/</span><input class="input" data-len="2" maxlength="2" inputmode="numeric" value="${esc(d)}" placeholder="日" aria-label="日">
+      <span>/</span><input class="input${opt(2)}" data-len="2" maxlength="2" inputmode="numeric" value="${esc(m)}" placeholder="月" aria-label="${lab('月', 2)}"${opt(2) ? ' title="省略できます"' : ''}>
+      <span>/</span><input class="input${opt(3)}" data-len="2" maxlength="2" inputmode="numeric" value="${esc(d)}" placeholder="日" aria-label="${lab('日', 3)}"${opt(3) ? ' title="省略できます"' : ''}>
       <button type="button" class="btn btn--ghost btn--icon" data-today title="今日"><i class="fa-solid fa-calendar-day"></i></button>
     </div>`;
   };
+  /** 入力から値を読む。全部空なら ''。年だけなら 2026、年と月なら 2026-12、そろっていれば 2026-12-10（日だけ入れて月が空などは正しくない値になり、検査で知らせる） */
   KK.readDateInput = function (row) {
     const [y, m, d] = [...row.querySelectorAll('input')].map((i) => i.value.trim().normalize('NFKC'));
     if (!y && !m && !d) return '';
+    if (!m && !d) return y.padStart(4, '0');
+    if (!d) return `${y.padStart(4, '0')}-${m.padStart(2, '0')}`;
     return `${y.padStart(4, '0')}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   };
 

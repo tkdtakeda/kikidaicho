@@ -23,6 +23,8 @@
     return [...b, ...c];
   }
 
+  /** 項目の値の表示（日付は項目の表示形式で） */
+  const show = (k, v) => (k.def?.type === 'date' ? KK.dateFmt.format(v, k.def) : String(v));
   const rangeText = (r, unit) => (r && (has(r.min) || has(r.max)) ? `${r.min ?? ''}〜${r.max ?? ''}${unit ? ' ' + unit : ''}` : '');
   const sameRange = (a, b) => String(a?.min ?? '') === String(b?.min ?? '') && String(a?.max ?? '') === String(b?.max ?? '');
 
@@ -33,7 +35,7 @@
       case 'range': return a.range && (has(a.range.min) || has(a.range.max)) ? { v: a.range, text: rangeText(a.range, KK.inherit.unit(a).value) } : null;
       case 'unit': return a.unit != null ? { v: a.unit, text: KK.units.label(a.unit) } : null;
       case 'resolution': return has(a.resolution) ? { v: a.resolution, text: KK.num.resLabel(a.resolution) } : null;
-      default: return has(a.props?.[k.key]) ? { v: a.props[k.key], text: String(a.props[k.key]) } : null;
+      default: return has(a.props?.[k.key]) ? { v: a.props[k.key], text: show(k, a.props[k.key]) } : null;
     }
   }
   /** 型式（無ければ分類）の値 */
@@ -43,7 +45,7 @@
       case 'range': return { v: m?.range || null, text: rangeText(m?.range, m?.unit ?? cat.unit) || '（なし）' };
       case 'unit': { const u = m?.unit ?? cat.unit ?? ''; return { v: u, text: KK.units.label(u) }; }
       case 'resolution': { const r = has(m?.resolution) ? m.resolution : cat.resolution; return { v: r, text: KK.num.resLabel(r) }; }
-      default: return { v: m?.props?.[k.key] ?? '', text: has(m?.props?.[k.key]) ? String(m.props[k.key]) : '（なし）' };
+      default: return { v: m?.props?.[k.key] ?? '', text: has(m?.props?.[k.key]) ? show(k, m.props[k.key]) : '（なし）' };
     }
   }
   const same = (k, x, y) => (k.key === 'range' ? sameRange(x, y) : String(x ?? '') === String(y ?? ''));
