@@ -20,7 +20,8 @@
       const b = cat ? KK.builtin(cat, key) : { use: true, locked: '' };
       return { key, home: 'kind', builtin: kf.builtin, label: kf.builtin ? (kf.label === kf.defaultLabel ? '' : kf.label) : kf.label,
         placeholder: kf.builtin ? kf.defaultLabel : '項目名', shown: kf.label, type: kf.type || 'text', unit: kf.unit || '', digits: kf.digits ?? '',
-        options: kf.options || [], format: kf.format, textual: kf.textual, place: kf.place, typeLabel: kf.typeLabel, use: b.use, locked: b.locked, kindCount: n };
+        options: kf.options || [], format: kf.format, textual: kf.textual, place: kf.place, typeLabel: kf.typeLabel, use: b.use, locked: b.locked, kindCount: n,
+        usage: kf.off ? 'kind' : (b.use ? 'on' : 'cat') };
     }
     const f = (cat?.fields || []).find((x) => x.key === key);
     if (!f) return null;
@@ -30,6 +31,25 @@
 
   const seg = (name, value, opts, disabledWhy = '') => `<div class="seg" role="group" data-p="${name}">${opts.map(([v, label, icon]) =>
     `<button type="button" class="seg__btn" data-v="${v}" aria-pressed="${v === value}" ${disabledWhy ? `disabled title="${esc(disabledWhy)}"` : ''}>${icon ? `<i class="fa-solid ${icon}"></i>` : ''}${esc(label)}</button>`).join('')}</div>`;
+
+  /**
+   * 使うか：「使う／{分類}で使わない／{大分類}すべてで使わない」の 1 列（言葉は「使わない」だけ、違いは範囲）。
+   * 大分類の画面では分類の行を出さない。見分け方に使う項目は使わないにできない（理由を出す）
+   */
+  function usageHtml(f, cat, kindLabel, busy) {
+    const opts = [['on', '使う', 'fa-eye', '']];
+    if (cat) opts.push(['cat', `${cat.name}で使わない`, 'fa-eye-slash', f.locked]);
+    opts.push(['kind', `${kindLabel}すべてで使わない`, 'fa-ban', busy ? `${busy}、使わないにはできません` : '']);
+    const why = opts.map((o) => o[3]).find(Boolean);
+    const hint = f.usage === 'kind' ? `${kindLabel}のどの分類にも出しません。入れた値は残ります`
+      : f.usage === 'cat' ? `${cat?.name || ''}の登録・詳細に出しません。ほかの分類はそれぞれの設定のまま。入れた値は残ります`
+        : '登録・詳細に出します';
+    return `<div class="field"><label>使うか</label>
+      <div class="seg seg--stack" role="group" data-p="usage">${opts.map(([v, label, icon, dis]) =>
+        `<button type="button" class="seg__btn" data-v="${v}" aria-pressed="${v === f.usage}" ${dis && v !== f.usage ? `disabled title="${esc(dis)}"` : ''}><i class="fa-solid ${icon}"></i>${esc(label)}</button>`).join('')}</div>
+      <span class="hint">${esc(hint)}</span>
+      ${why ? `<div class="why"><i class="fa-solid fa-circle-info"></i>${esc(why)}</div>` : ''}</div>`;
+  }
 
   /** 型に応じた細かい設定（単位・桁／選択肢／書式） */
   function detailHtml(f, busyWhy) {
@@ -54,7 +74,8 @@
     if (!f) return '';
     const busy = S().identityUse(kind, key);
     const busyWhy = busy ? `${busy}、「文字」「機器ごと」のままにします` : '';
-    const where = f.builtin ? `最初からある項目（${esc(f.typeLabel)}）・${esc(kindLabel)}のすべての分類に出ます`
+    const where = f.usage === 'kind' ? `${f.builtin ? `最初からある項目（${esc(f.typeLabel)}）・` : ''}${esc(kindLabel)}のすべての分類で使っていません`
+      : f.builtin ? `最初からある項目（${esc(f.typeLabel)}）・${esc(kindLabel)}のすべての分類に出ます`
       : f.home === 'kind' ? `${esc(kindLabel)}のすべての分類（${f.kindCount} 分類）に共通の項目です` : `${esc(cat?.name || '')}だけの項目です`;
     const removeWhy = S().removeBlock(kind, catId, key);
     const room = S().moveRoom(kind, catId, key);
@@ -74,20 +95,19 @@
           <span class="hint">${f.place === 'model' ? '下の型式の表の列になり、型式を選んだ機器に引き継ぎます' : '機器の登録・編集で 1 台ずつ入れます'}</span></div>`}
       ${!f.builtin && catId ? `<div class="field"><label>どの分類に出すか</label>${seg('scope', f.home === 'kind' ? 'kind' : 'cat', [['cat', `${cat.name}だけ`], ['kind', `${kindLabel}すべて`]], f.home === 'kind' && busy ? `${busy}、${kindLabel}すべてのままにします` : '')}</div>` : ''}
       ${f.home === 'cat' ? `<label class="fpop__check"><input type="checkbox" data-p="required" ${f.required ? 'checked' : ''}><span>登録で必須にする</span></label>` : ''}
-      ${f.home === 'kind' && catId ? `<label class="fpop__check"><input type="checkbox" data-p="use" ${f.use ? 'checked' : ''} ${f.locked ? `disabled title="${esc(f.locked)}"` : ''}><span>${esc(cat.name)}で使う</span></label>
-        ${f.locked ? `<div class="why"><i class="fa-solid fa-circle-info"></i>${esc(f.locked)}</div>` : ''}` : ''}
+      ${f.home === 'kind' ? usageHtml(f, cat, kindLabel, busy) : ''}
       <div class="fpop__foot">
         <button type="button" class="btn btn--ghost btn--icon" data-pmove="-1" title="前へ" ${room.prev ? '' : 'disabled'}><i class="fa-solid fa-arrow-left"></i></button>
         <button type="button" class="btn btn--ghost btn--icon" data-pmove="1" title="後へ" ${room.next ? '' : 'disabled'}><i class="fa-solid fa-arrow-right"></i></button>
         <span class="spacer"></span>
-        <button type="button" class="btn btn--ghost" data-premove ${removeWhy ? `disabled title="${esc(removeWhy)}"` : `title="${f.home === 'kind' ? `${esc(kindLabel)}のすべての分類から外します` : 'この分類から外します'}（入れた値は残ります）"`}>
-          <i class="fa-solid fa-trash-can"></i>${f.home === 'kind' ? `${esc(kindLabel)}から外す` : '外す'}</button>
+        ${f.builtin ? '' : `<button type="button" class="btn btn--ghost btn--danger" data-pdelete ${removeWhy ? `disabled title="${esc(removeWhy)}"` : `title="${f.home === 'kind' ? `${esc(kindLabel)}のすべての分類から` : 'この分類から'}削除します（入れた値は機器に残り、元に戻せます）"`}>
+          <i class="fa-solid fa-trash-can"></i>項目を削除</button>`}
       </div>
-      ${removeWhy ? `<div class="why"><i class="fa-solid fa-circle-info"></i>${esc(removeWhy)}</div>` : ''}`;
+      ${removeWhy && !f.builtin ? `<div class="why"><i class="fa-solid fa-circle-info"></i>${esc(removeWhy)}</div>` : ''}`;
   }
 
   /**
-   * 新しい項目：まず名前で「すでにある項目」を探して見せる（この分類・大分類・ほかの分類・外した項目）。
+   * 新しい項目：まず名前で「すでにある項目」を探して見せる（この分類・大分類・ほかの分類・使っていない項目）。
    * なければ型・置き場所を決めて「新しく作る」。すでにあるのに作り直す迷いをなくす
    */
   function newHtml(kindLabel, cat) {
@@ -106,7 +126,7 @@
       </div>
       <div class="fpop__foot"><span class="spacer"></span>${addBtnHtml()}</div>`;
   }
-  const ACT = { open: '開く', use: 'この分類で使う', restore: '戻す' };
+  const ACT = { open: '開く', use: 'この分類で使う', restore: '使う' };
   /** すでにある項目の一覧（名前を打つたびに描き直す） */
   function findHtml(kindLabel) {
     const q = st.draft.label.trim();
@@ -145,10 +165,10 @@
       return;
     }
     const job = c.act === 'use' ? () => S().setUse(catId, c.key, true)
-      : c.act === 'restore' ? () => S().restoreBuiltin(kind, c.key)
+      : c.act === 'restore' ? () => S().setUsage(kind, catId, c.key, 'on')
         : () => S().setFieldScope(kind, c.catId, c.key, 'kind');
     const msg = c.act === 'use' ? `「${c.label}」をこの分類で使うようにしました`
-      : c.act === 'restore' ? `「${c.label}」を戻しました`
+      : c.act === 'restore' ? `「${c.label}」を使うようにしました`
         : `「${c.label}」を${kindLabel}すべての項目にしました（${KK.repo.categories.get(c.catId)?.name || ''}で入れた値はそのまま）`;
     close();
     job().then((undo) => { ctl.done(msg, undo); ctl.refresh({ flash }); }).catch((e) => ctl.warn(e.message));
@@ -228,18 +248,19 @@
       if (sb && !sb.disabled) {
         const k = sb.closest('.seg').dataset.p; const v = sb.dataset.v;
         if (!st.key) { readDraft(box); st.draft[k] = v; draw(); return; }
+        if (k === 'usage') { setUsage(v); return; }
         if (k === 'scope') run(() => S().setFieldScope(st.kind, st.catId, st.key, v), v === 'kind' ? `「${info(st.kind, st.catId, st.key).shown}」を${KK.kinds.get(st.kind).label}すべてに出すようにしました` : `「${info(st.kind, st.catId, st.key).shown}」をこの分類だけにしました`);
         else run(() => S().updateField(st.kind, st.catId, st.key, { [k]: v }), `「${info(st.kind, st.catId, st.key).shown}」を変えました`);
         return;
       }
       const mv = t.closest('[data-pmove]');
       if (mv) { run(() => S().moveField(st.kind, st.catId, st.key, Number(mv.dataset.pmove)), `「${info(st.kind, st.catId, st.key).shown}」を並べ替えました`); return; }
-      if (t.closest('[data-premove]')) {
+      if (t.closest('[data-pdelete]')) {
         const name = info(st.kind, st.catId, st.key).shown; const ctl = st.ctl;
         S().removeField(st.kind, st.catId, st.key).then((undo) => {
           close();
-          KK.toast(`項目「${name}」を外しました（入れた値は残っています）`, { kind: 'warn', undo: async () => { await undo(); ctl.refresh(); } });
-          ctl.done(`項目「${name}」を外しました`, undo);
+          KK.toast(`項目「${name}」を削除しました（入れた値は機器に残っています）`, { kind: 'warn', undo: async () => { await undo(); ctl.refresh(); } });
+          ctl.done(`項目「${name}」を削除しました`, undo);
           ctl.refresh();
         }).catch((err) => ctl.warn(err.message));
       }
@@ -248,8 +269,7 @@
       const p = e.target.dataset.p;
       if (!st.key) { readDraft(box); if (e.target.matches('select')) draw(); return; }
       const name = info(st.kind, st.catId, st.key)?.shown || '';
-      if (p === 'use') run(() => S().setUse(st.catId, st.key, e.target.checked), `${KK.repo.categories.get(st.catId).name}で「${name}」を${e.target.checked ? '使う' : '使わない'}ようにしました`);
-      else if (p === 'required') run(() => S().updateField(st.kind, st.catId, st.key, { required: e.target.checked }), `「${name}」を${e.target.checked ? '必須に' : '必須でなく'}しました`);
+      if (p === 'required') run(() => S().updateField(st.kind, st.catId, st.key, { required: e.target.checked }), `「${name}」を${e.target.checked ? '必須に' : '必須でなく'}しました`);
       else if (p === 'label') saveLabel(e.target);
       else if (p === 'options') run(() => S().updateField(st.kind, st.catId, st.key, { options: e.target.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) }), `「${name}」の選択肢を変えました`);
       else if (p) run(() => S().updateField(st.kind, st.catId, st.key, { [p]: e.target.value }), `「${name}」を変えました`);
@@ -269,6 +289,19 @@
       if (st.draft.err) { st.draft.err = ''; box.querySelector('[data-derr]').hidden = true; }
       refreshFind(box);
     });
+  }
+  /** 使うかを変える（結果の文は範囲を言う） */
+  function setUsage(v) {
+    const { kind, catId, key } = st;
+    const name = info(kind, catId, key).shown;
+    const kindLabel = KK.kinds.get(kind).label;
+    // 大分類すべてで使わない項目を戻すときは、ほかの分類にも出ることを文で言う
+    const wasOff = !!KF().get(kind, key)?.off;
+    const catName = catId ? KK.repo.categories.get(catId).name : '';
+    const msg = v === 'kind' ? `「${name}」を${kindLabel}すべてで使わないようにしました（入れた値は残っています）`
+      : v === 'cat' ? (wasOff ? `「${name}」を${kindLabel}すべてで使うようにし、${catName}だけ使わないようにしました` : `${catName}で「${name}」を使わないようにしました`)
+        : (wasOff ? `「${name}」を${kindLabel}すべてで使うようにしました` : `「${name}」を使うようにしました`);
+    run(() => S().setUsage(kind, catId, key, v), msg);
   }
   function saveLabel(input) {
     const f = info(st.kind, st.catId, st.key); if (!f) return;

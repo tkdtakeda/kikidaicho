@@ -137,18 +137,20 @@
   ].forEach((f, i) => KK.builtinFields.register({ ...f, order: i }));
 
   /**
-   * 分類での共通項目の設定 { use, label, locked, def }。id は大分類の共通項目の id（管理番号なら 'mgmtNo'、追加した項目ならその key）。
-   * 大分類に無い項目は使わない。見分け方・保管庫での見分け方に使う項目は外せない。表示名は大分類で 1 つ（分類ごとには変えない）。
+   * 分類での共通項目の設定 { use, label, locked, def, kindOff }。id は大分類の共通項目の id（管理番号なら 'mgmtNo'、追加した項目ならその key）。
+   * 大分類に無い項目・大分類すべてで使わない項目（kindOff）は使わない（分類では戻せない）。
+   * 見分け方・保管庫での見分け方に使う項目は使わないにできない。表示名は大分類で 1 つ（分類ごとには変えない）。
    */
   KK.builtin = function (cat, id) {
     const kind = cat?.kind || 'measure';
     const def = KK.kindFields.get(kind, id);
     const own = cat?.builtins?.[id] || {};
-    if (!def) return { use: false, label: KK.builtinFields.get(id)?.label || id, locked: '', def: null };
+    if (!def) return { use: false, label: KK.builtinFields.get(id)?.label || id, locked: '', def: null, kindOff: false };
+    if (def.off) return { use: false, label: def.label, locked: '', def, kindOff: true };
     const idn = KK.kindFields.identity(kind);
-    const locked = idn.id === id ? `見分け方（${def.label}）に使うため外せません`
-      : (KK.storageKeyOf(cat) === id ? `保管庫での見分け方（${def.label}）に使うため外せません` : '');
-    return { use: locked ? true : own.use !== false, label: def.label, locked, def };
+    const locked = idn.id === id ? `見分け方（${def.label}）に使うため「使わない」にはできません`
+      : (KK.storageKeyOf(cat) === id ? `保管庫での見分け方（${def.label}）に使うため「使わない」にはできません` : '');
+    return { use: locked ? true : own.use !== false, label: def.label, locked, def, kindOff: false };
   };
   KK.useField = (cat, id) => KK.builtin(cat, id).use;
   /** 保管庫（ラインに割り当てる前）で見分ける項目の id。重複を全社で調べる大分類は見分け方と同じ */

@@ -446,7 +446,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('機器ごとの項目はチップ、型式で決める項目は型式の表の列に並ぶ', await page.locator('#setupWin .sv-sec:nth-of-type(1) .fchip[data-fkey="mgmtNo"]').count() + await page.locator('#setupWin .fchip[data-fkey="calType"]').count() === 2 &&
     await page.locator('#setupWin .colhead[data-fkey="range"]').count() === 1 && await page.locator('#setupWin .colhead[data-fkey="display"]').count() === 1);
   await page.click('#setupWin .fchip[data-fkey="mgmtNo"]');
-  check('見分け方に使う番号は「使う」を外せず理由が出る', await page.locator('.fpop [data-p="use"]').isDisabled() && (await page.locator('.fpop [data-p="use"]').getAttribute('title')).includes('外せません'));
+  check('見分け方に使う番号は「使わない」にできず理由が出る', await page.locator('.fpop [data-p="usage"] [data-v="cat"]').isDisabled() && await page.locator('.fpop [data-p="usage"] [data-v="kind"]').isDisabled() &&
+    (await page.locator('.fpop [data-p="usage"] [data-v="kind"]').getAttribute('title')).includes('できません') && await page.locator('.fpop [data-pdelete]').count() === 0);
   check('錠の記号は使わず、つながり先を言葉で出す（見分ける・② 型式の表・会社の台帳）', await page.locator('#setupWin .fa-lock').count() === 0 &&
     (await page.locator('#setupWin .fchip-g:has(.fchip[data-fkey="mgmtNo"]) .fchip__link').textContent()).includes('見分ける') &&
     (await page.locator('#setupWin .fchip-g:has(.fchip[data-fkey="model"]) .fchip__link').textContent()).includes('型式の表') &&
@@ -476,7 +477,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   // 測定範囲を使わない → 型式の表・登録の窓・詳細から消える。値は消えない
   const n001 = await KK(() => window.KK.repo.assets.list().find((a) => a.mgmtNo === 'N-001').id);
   const rBefore = await KK((id) => window.KK.inherit.rangeText(window.KK.repo.assets.get(id)), n001);
-  await page.click('#setupWin .colhead[data-fkey="range"]'); await page.uncheck('.fpop [data-p="use"]'); await page.waitForTimeout(250);
+  await page.click('#setupWin .colhead[data-fkey="range"]'); await page.click('.fpop [data-p="usage"] [data-v="cat"]'); await page.waitForTimeout(250);
   check('使わない項目は型式の表の列から消え、「使っていない項目」に出る', await page.locator('#setupWin .colhead[data-fkey="range"]').count() === 0 && await page.locator('#setupWin .fchip.is-off[data-fkey="range"]').count() === 1);
   await page.click('#setupWin .colhead[data-fkey="resolution"]');
   await page.fill('.fpop [data-p="label"]', '分解能'); await page.press('.fpop [data-p="label"]', 'Enter'); await page.waitForTimeout(250);
@@ -682,11 +683,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('標準器は標準器名で見分け、全社で重複を調べる', await page.getAttribute('#setupWin [data-ident="stdName"]', 'aria-pressed') === 'true' &&
     await page.getAttribute('#setupWin [data-dscope] [aria-pressed="true"]', 'data-v') === 'global');
   await page.click('#setupWin [data-kfield="stdName"]');
-  check('標準器名の書式は自由で、見分ける項目は外せない', await page.getAttribute('.fpop .seg[data-p="format"] [aria-pressed="true"]', 'data-v') === 'free' && await page.locator('.fpop [data-premove]').isDisabled());
+  check('標準器名の書式は自由で、見分ける項目は削除・使わないにできない', await page.getAttribute('.fpop .seg[data-p="format"] [aria-pressed="true"]', 'data-v') === 'free' && await page.locator('.fpop [data-pdelete]').isDisabled() &&
+    await page.locator('.fpop [data-p="usage"] [data-v="kind"]').isDisabled() && await page.locator('.fpop [data-p="usage"] [data-v="cat"]').count() === 0);
   await page.keyboard.press('Escape'); await page.click('#setupWin [data-kfield="serial"]');
   check('製造番号の書式は英数字', await page.getAttribute('.fpop .seg[data-p="format"] [aria-pressed="true"]', 'data-v') === 'alnum');
   await page.keyboard.press('Escape'); await page.click('#setupWin [data-kfield="model"]');
-  check('型式などの組み込み項目は外せず理由が出る', await page.locator('.fpop [data-premove]').isDisabled() && (await page.locator('.fpop .why').last().textContent()).includes('外せません'));
+  check('最初からある項目は削除がなく、大分類すべてで使わないにできる', await page.locator('.fpop [data-pdelete]').count() === 0 && !(await page.locator('.fpop [data-p="usage"] [data-v="kind"]').isDisabled()) &&
+    await page.getAttribute('.fpop [data-p="usage"] [data-v="on"]', 'aria-pressed') === 'true');
   await shot('11-kind-view');
   await page.keyboard.press('Escape');
 
@@ -826,13 +829,45 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('「元に戻す」で見分け方と足した項目が戻る', await KK(() => window.KK.kindFields.identity('test').id === 'serial' && !window.KK.kindFields.list('test').some((f) => f.label === '装置番号')));
   await page.keyboard.press('Escape');
 
-  // ── 外した項目：値は残り、戻すと見える ──
-  await KK(async () => { const K = window.KK; const d = K.kindFields.def('measure'); d.fields = d.fields.filter((f) => f.id !== 'maker'); await K.kindFields.save('measure', d); });
+  // ── 古い定義で大分類から外した項目は「使わない」になり、「使う」で戻せる ──
+  await KK(async () => { const K = window.KK; const d = K.kindFields.def('measure'); d.fields = d.fields.filter((f) => f.id !== 'maker'); await K.repo.settings.set('kindDefs', { ...K.repo.settings.get('kindDefs', {}), measure: d }); K.kindFields.reset(); });
+  check('定義に無い組み込み項目は、本来の位置に「使わない」で入る', await KK(() => { const l = window.KK.kindFields.list('measure').map((f) => f.id); return window.KK.kindFields.get('measure', 'maker').off && l.indexOf('maker') === l.indexOf('model') + 1; }));
   await KK(() => window.KK.setupUi.open({ kind: 'measure' }));
-  check('外した組み込み項目は「戻す」で戻せる', await page.locator('#setupWin [data-kback="maker"]').count() === 1);
-  await page.click('#setupWin [data-kback="maker"]'); await page.waitForTimeout(250);
-  check('戻した項目が大分類に入る', await KK(() => !!window.KK.kindFields.get('measure', 'maker')));
-  await page.keyboard.press('Escape');
+  check('大分類の画面で「使っていない項目」に点線で出る', await page.locator('#setupWin .fchip.is-off[data-kfield="maker"]').count() === 1 && await page.locator('#setupWin [data-kback]').count() === 0);
+  await page.click('#setupWin [data-kfield="maker"]');
+  check('大分類の画面の小窓は「使う／測定機器すべてで使わない」の 2 つ', await page.locator('.fpop [data-p="usage"] .seg__btn').count() === 2 && await page.getAttribute('.fpop [data-p="usage"] [data-v="kind"]', 'aria-pressed') === 'true');
+  await page.click('.fpop [data-p="usage"] [data-v="on"]'); await page.waitForTimeout(250);
+  check('「使う」で大分類に戻る', await KK(() => !window.KK.kindFields.get('measure', 'maker').off && window.KK.useField(window.KK.repo.categories.get('cat-micro'), 'maker')));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+
+  // ── 校正会社を標準器すべてで使わない（組み込み項目も一律に。分類では戻せない、値は残る） ──
+  const gbStd = await KK(() => window.KK.repo.assets.list().find((a) => a.categoryId === 'cat-gbset' && a.calibratorId)?.id);
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' }));
+  await page.click('#setupWin .fchip[data-fkey="calibrator"]');
+  check('分類の画面の小窓は「使う／この分類で使わない／標準器すべてで使わない」', await page.locator('.fpop [data-p="usage"] .seg__btn').count() === 3 &&
+    (await page.locator('.fpop [data-p="usage"] [data-v="kind"]').textContent()).includes('標準器すべてで使わない'));
+  await page.click('.fpop [data-p="usage"] [data-v="kind"]'); await page.waitForTimeout(250);
+  const stdOff = await KK((id) => { const K = window.KK; const cats = K.repo.categories.list().filter((c) => c.kind === 'standard');
+    return { all: cats.every((c) => !K.useField(c, 'calibrator')), kept: !!K.repo.assets.get(id).calibratorId, measure: K.useField(K.repo.categories.get('cat-micro'), 'calibrator') }; }, gbStd);
+  check('標準器のすべての分類で使わなくなり、値は残り、ほかの大分類は変わらない', stdOff.all && stdOff.kept && stdOff.measure, JSON.stringify(stdOff));
+  check('分類の画面では「標準器すべて」の札付きで使っていない項目に出る', (await page.locator('#setupWin .fchip.is-off[data-fkey="calibrator"]').textContent()).includes('標準器すべて'));
+  check('setUse では分類だけ戻せない（例外を作らない）', await KK(() => window.KK.setup.setUse('cat-gbset', 'calibrator', true).then(() => 'ok', (e) => e.message)).then((m) => m.includes('すべてで使わない')));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await KK((id) => window.KK.state.set({ selectedId: id }), gbStd); await page.waitForTimeout(300);
+  check('詳細に校正会社が出ない', !(await page.locator('#detail').textContent()).includes('校正会社'));
+  await KK((id) => window.KK.assetForm.openEdit(id), gbStd); await page.waitForTimeout(300);
+  check('登録の窓に校正会社の欄が出ない', await page.locator('[data-combo="calibrator"]').count() === 0);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' }));
+  await page.click('#setupWin .fchip[data-fkey="calibrator"]');
+  await page.click('.fpop [data-p="usage"] [data-v="cat"]'); await page.waitForTimeout(250);
+  const partial = await KK(() => { const K = window.KK; return { kindOff: !!K.kindFields.get('standard', 'calibrator').off, gbset: K.useField(K.repo.categories.get('cat-gbset'), 'calibrator'), gb: K.useField(K.repo.categories.get('cat-gb'), 'calibrator') }; });
+  check('「この分類で使わない」は大分類で使うに戻してから、この分類だけ使わない', !partial.kindOff && !partial.gbset && partial.gb && (await page.locator('#setupWin .setup__status').textContent()).includes('だけ使わない'), JSON.stringify(partial));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと標準器すべてで使わないに戻る', await KK(() => !!window.KK.kindFields.get('standard', 'calibrator').off));
+  await KK(async () => { await window.KK.setup.setUsage('standard', 'cat-gbset', 'calibrator', 'on'); });
+  check('「使う」で標準器すべてに戻る', await KK(() => window.KK.repo.categories.list().filter((c) => c.kind === 'standard').every((c) => window.KK.useField(c, 'calibrator'))));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 
   // ── 移し替え：大分類の共通項目（標準器は標準器名、番号のある標準器は管理番号も残す） ──
   await KK(async () => {

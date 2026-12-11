@@ -22,7 +22,7 @@
     const custom = new Map(KK.catFields(cat).map((f) => [f.key, f]));
     const fromKind = KF().list(kind).map((f) => {
       const b = KK.builtin(cat, f.id);
-      return { key: f.id, label: f.label, builtin: f.builtin, home: 'kind', place: f.place, use: b.use, locked: b.locked,
+      return { key: f.id, label: f.label, builtin: f.builtin, home: 'kind', place: f.place, use: b.use, locked: b.locked, kindOff: b.kindOff,
         ident: f.id === idn.id, storage: idn.scope === 'location' && sk === f.id && sk !== idn.id, def: custom.get(f.id) || f };
     });
     const own = (cat.fields || []).map((f) => ({ key: f.key, label: f.label, builtin: false, home: 'cat', place: f.place || 'asset', use: true, required: !!f.required, def: f }));
@@ -43,9 +43,15 @@
    */
   function chip(kind, catId, it, extraAttrs = '') {
     const link = it.use === false ? null : KK.fieldGuide.link(kind, catId, it.key);
-    const pills = [it.required ? '<span class="pill">必須</span>' : '', it.placePill || ''].join('');
+    const kindLabel = KK.kinds.get(kind).label;
+    // 使っていない範囲を札で言う（大分類すべてか、この分類だけか）。言葉は「使わない」だけにそろえる
+    const offPill = it.use === false && it.kindOff && catId ? `<span class="pill">${esc(kindLabel)}すべて</span>` : '';
+    const pills = [it.required ? '<span class="pill">必須</span>' : '', it.placePill || '', offPill].join('');
+    const title = it.use === false
+      ? (it.kindOff ? `${kindLabel}すべてで使っていません。押すと「使う」に戻せます（${kindLabel}のすべての分類に出ます）` : 'この分類では使っていません。押すと「使う」に戻せます')
+      : '押すと名前・型・入れる場所・使うかを変えられます';
     return `<span class="fchip-g${link ? ' has-link' : ''}"><button type="button" class="fchip${it.use === false ? ' is-off' : ''}" data-fkey="${esc(it.key)}" ${extraAttrs}
-      title="${it.use === false ? 'この分類では使っていません。押すと「使う」に戻せます' : '押すと名前・型・入れる場所を変えられます'}">${esc(it.label)}${pills}</button>${linkHtml(link)}</span>`;
+      title="${esc(title)}">${esc(it.label)}${pills}</button>${linkHtml(link)}</span>`;
   }
 
   // ── 基本 ──
@@ -79,7 +85,7 @@
     return `<section class="sv-sec">
       <div class="sv-sec__head"><h4><span class="sv-num">1</span>1 台ずつ入れる項目</h4><span class="sub">機器の登録・編集で入れます。押すと名前・型・入れる場所を変えられます</span></div>
       <div class="fchips">${on.map((it) => chip(cat.kind, cat.id, it)).join('')}<button type="button" class="fchip fchip--add" data-fadd="asset" data-fkey="__new_asset"><i class="fa-solid fa-plus"></i>項目を追加</button></div>
-      ${off.length ? `<div class="fchips"><span class="fchips__label">この分類で使っていない項目：</span>${off.map((it) => chip(cat.kind, cat.id, it)).join('')}</div>` : ''}
+      ${off.length ? `<div class="fchips"><span class="fchips__label">使っていない項目：</span>${off.map((it) => chip(cat.kind, cat.id, it)).join('')}</div>` : ''}
     </section>`;
   }
 

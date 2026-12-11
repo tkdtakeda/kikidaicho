@@ -2,14 +2,16 @@
    測定機器・標準器・試験機器ごとに、機器が持つ共通の項目と「どの項目で見分けるか」を決める。
    例：測定機器は「管理番号」（英数字・設置先ごとに重複不可）、標準器は「標準器名」（自由な文字・全社で重複不可）。
    保存場所：設定 'kindDefs' = { [大分類]: { fields: [項目], identity: 項目id, scope: 'location'|'global' } }
-   項目：組み込み（型が決まっている）は { id, builtin: true, label?, format? }、
-        追加した項目は { id(=key), key, label, type, place, format, unit, digits, options }（値は機器・型式の props[key]） */
+   項目：組み込み（型が決まっている）は { id, builtin: true, label?, format?, off? }、
+        追加した項目は { id(=key), key, label, type, place, format, unit, digits, options, off? }（値は機器・型式の props[key]）
+   off: true は「大分類すべてで使わない」。分類ごとの「使わない」より強く、分類では戻せない（切り替えは大分類の 1 か所）。
+   組み込み項目は消さず、使わないものは off で持つ（入れた値は残る）。 */
 (function () {
   'use strict';
   const KK = window.KK;
 
   const SETTING = 'kindDefs';
-  /** 大分類から外せない組み込み項目（期限・引き継ぎ・トレーサビリティに使う） */
+  /** 期限・引き継ぎ・トレーサビリティに使う組み込み項目（古い定義に無ければ「使う」で足す） */
   const LOCKED = ['model', 'range', 'unit', 'resolution', 'calType', 'calibrator'];
   /** 書式を選べる組み込み項目（文字で入れる番号） */
   const TEXTUAL = ['mgmtNo', 'serial'];
@@ -33,7 +35,7 @@
   };
   const clone = (x) => JSON.parse(JSON.stringify(x));
 
-  /** 項目の定義をそろえる（足りない組み込み項目は足し、見分け方は使える項目に直す） */
+  /** 項目の定義をそろえる（足りない組み込み項目は本来の並びの位置に足し、見分け方は使える項目に直す） */
   function normalize(kind, d) {
     const base = DEFAULTS[kind] || DEFAULTS.measure;
     const src = d && Array.isArray(d.fields) ? d : base;
@@ -43,16 +45,29 @@
       if (!f || !f.id || seen.has(f.id)) return;
       if (f.builtin && !KK.builtinFields.get(f.id)) return;
       seen.add(f.id);
-      fields.push(f.builtin ? { ...f } : { type: 'text', place: 'asset', format: 'free', ...f, key: f.id });
+      const g = f.builtin ? { ...f } : { type: 'text', place: 'asset', format: 'free', ...f, key: f.id };
+      if (g.off) g.off = true; else delete g.off;
+      fields.push(g);
     });
-    LOCKED.forEach((id) => { if (!seen.has(id)) fields.push(B(id)); });
+    // 定義に無い組み込み項目：古い定義の「外した」項目は「使わない」、期限などに使う項目は「使う」で足す
+    const order = (id) => KK.builtinFields.get(id)?.order ?? 99;
+    KK.builtinFields.list().forEach((b) => {
+      if (seen.has(b.id)) return;
+      seen.add(b.id);
+      const g = LOCKED.includes(b.id) ? B(b.id) : B(b.id, { off: true });
+      if (TEXTUAL.includes(b.id)) g.format = 'alnum';
+      let at = -1;
+      fields.forEach((x, i) => { if (x.builtin && order(x.id) < order(b.id)) at = i; });
+      fields.splice(at + 1, 0, g);
+    });
     const out = { fields, identity: src.identity, scope: SCOPES[src.scope] ? src.scope : 'location' };
     const cands = fields.filter(isCandidate);
     if (!cands.some((f) => f.id === out.identity)) out.identity = cands[0]?.id || '';
     return out;
   }
-  /** 見分け方に使える項目：機器ごとに入れる文字の項目 */
+  /** 見分け方に使える項目：機器ごとに入れる文字の項目（使わない項目は除く） */
   function isCandidate(f) {
+    if (f.off) return false;
     if (f.builtin) return TEXTUAL.includes(f.id);
     return (f.type || 'text') === 'text' && (f.place || 'asset') === 'asset';
   }
@@ -80,19 +95,22 @@
     return resolved[kind];
   }
 
-  /** 項目を画面用にまとめる：label・type 表示・place・書式・外せるか */
+  /**
+   * 項目を画面用にまとめる：label・type 表示・place・書式・使うか（off）・削除できるか。
+   * 削除できるのは追加した項目だけ（組み込み項目は「使わない」にする）。見分け方に使う項目は使わない・削除にできない。
+   */
   function resolve(kind, f, idn) {
+    const identityWhy = idn === f.id ? '見分け方に使っているため、使わない・削除にはできません' : '';
     if (f.builtin) {
       const d = KK.builtinFields.get(f.id);
-      const lockReason = LOCKED.includes(f.id) ? '期限・引き継ぎ・校正の記録に使うため、大分類から外せません（分類ごとに「使わない」にはできます）'
-        : (idn === f.id ? '見分け方に使っているため外せません' : '');
       return { id: f.id, builtin: true, key: f.id, label: f.label || d.label, defaultLabel: d.label, typeLabel: d.type, place: d.place,
-        format: TEXTUAL.includes(f.id) ? (f.format || 'alnum') : null, textual: TEXTUAL.includes(f.id), removable: !lockReason, lockReason };
+        format: TEXTUAL.includes(f.id) ? (f.format || 'alnum') : null, textual: TEXTUAL.includes(f.id), off: !!f.off,
+        removable: false, lockReason: identityWhy };
     }
     const t = KK.fieldTypes.get(f.type) || KK.fieldTypes.get('text');
     return { ...f, id: f.id, key: f.id, builtin: false, typeLabel: t.label, place: f.place || 'asset',
-      format: (f.type || 'text') === 'text' ? (f.format || 'free') : null, textual: (f.type || 'text') === 'text',
-      removable: idn !== f.id, lockReason: idn === f.id ? '見分け方に使っているため外せません' : '' };
+      format: (f.type || 'text') === 'text' ? (f.format || 'free') : null, textual: (f.type || 'text') === 'text', off: !!f.off,
+      removable: !identityWhy, lockReason: identityWhy };
   }
 
   const kf = {
@@ -100,10 +118,12 @@
     isCandidate,
     /** 正規化済みの定義（写し） */
     def: (kind) => clone(all()[kind] || normalize(kind, null)),
-    /** 大分類の共通項目（並び順どおり） */
+    /** 大分類の共通項目（並び順どおり・使わない項目も含む） */
     list: (kind) => memo(kind).list.slice(),
+    /** 大分類すべてで使わない項目 */
+    offList: (kind) => memo(kind).list.filter((f) => f.off),
     get: (kind, id) => memo(kind).byId.get(id) || null,
-    /** 追加した項目（値を props に入れる）。分類の項目と同じ形 */
+    /** 追加した項目（値を props に入れる）。分類の項目と同じ形。使うかは KK.useField で分類ごとに見る */
     custom: (kind) => kf.list(kind).filter((f) => !f.builtin)
       .map((f) => ({ key: f.key, label: f.label, type: f.type || 'text', place: f.place, format: f.format, unit: f.unit, digits: f.digits, options: f.options })),
     candidates: (kind) => kf.list(kind).filter(isCandidate),

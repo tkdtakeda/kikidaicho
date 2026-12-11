@@ -79,7 +79,7 @@
     /**
      * 足したい名前で、すでにある項目を探す。返すのは候補の配列：
      * { act: 'open'|'use'|'restore'|'widen', key, label, where, catId? }
-     *  open：この分類（大分類の画面では大分類）にある／use：この分類で使っていない／restore：大分類から外した組み込み項目／
+     *  open：この分類（大分類の画面では大分類）にある／use：この分類で使っていない／restore：大分類すべてで使っていない／
      *  widen：ほかの分類だけにある（大分類すべての項目にして使う）
      * 名前が空なら「まだ使っていない項目」（use・restore・widen）だけを返す
      */
@@ -90,15 +90,12 @@
       const out = [];
       KF().list(kind).forEach((f) => {
         if (!hit(f.label)) return;
+        if (f.off) { out.push({ act: 'restore', key: f.id, label: f.label, place: f.place, where: `${KK.kinds.get(kind).label}すべてで使っていない項目です` }); return; }
         const use = cat ? KK.builtin(cat, f.id).use : true;
         if (use && n) out.push({ act: 'open', key: f.id, label: f.label, place: f.place, where: cat ? 'この分類にあります' : 'この大分類にあります' });
         else if (!use) out.push({ act: 'use', key: f.id, label: f.label, place: f.place, where: 'この分類で使っていない項目です' });
       });
       (cat?.fields || []).forEach((f) => { if (n && hit(f.label)) out.push({ act: 'open', key: f.key, label: f.label, place: f.place || 'asset', where: 'この分類にあります' }); });
-      KK.setup.removedBuiltins(kind).forEach((id) => {
-        const label = KK.builtinFields.get(id).label;
-        if (hit(label)) out.push({ act: 'restore', key: id, label, place: KK.builtinFields.get(id).place, where: `${KK.kinds.get(kind).label}から外した項目です` });
-      });
       const seen = new Set(out.map((c) => nrm(c.label)));
       KK.repo.categories.list().filter((c) => c.kind === kind && c.id !== catId).forEach((c) => (c.fields || []).forEach((f) => {
         if (!hit(f.label) || seen.has(nrm(f.label))) return;

@@ -166,3 +166,9 @@
 /* ── 単位をその場で足す ── */
 .unitadd { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
 .unitadd .input { width: 0; flex: 1; min-width: 80px; }
+/* 使うか：範囲の違う 3 つを縦に並べる（言葉は「使わない」だけ） */
+.fpop .seg--stack { flex-direction: column; }
+.fpop .seg--stack .seg__btn { text-align: left; }
+.fpop .seg--stack .seg__btn + .seg__btn { border-left: 0; border-top: 1px solid var(--color-border-strong); }
+.btn--danger { color: var(--color-danger); }
+.btn--danger:hover:not(:disabled) { background: var(--color-danger-soft); }

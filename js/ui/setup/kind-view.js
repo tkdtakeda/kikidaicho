@@ -11,7 +11,7 @@
 
   function chip(kind, f) {
     const placePill = `<span class="pill">${f.place === 'model' ? '型式で決める' : '機器ごと'}</span>`;
-    return KK.setupCatView.chip(kind, null, { key: f.id, label: f.label, placePill }, `data-kfield="${esc(f.id)}"`);
+    return KK.setupCatView.chip(kind, null, { key: f.id, label: f.label, placePill, use: !f.off, kindOff: f.off }, `data-kfield="${esc(f.id)}"`);
   }
 
   function html(kind) {
@@ -22,7 +22,8 @@
     const n = KK.repo.assets.list().filter((a) => ids.has(a.categoryId) && a.state !== 'retired').length;
     const cands = KF().candidates(kind);
     const scopes = KF().SCOPES;
-    const removed = S().removedBuiltins(kind);
+    const fields = KF().list(kind);
+    const off = fields.filter((f) => f.off);
     return `
       <div class="sv-head"><h3><i class="fa-solid ${k.icon}"></i>${esc(k.label)}：見分け方と共通の項目</h3>
         <span class="sub">${cats.length} 分類・${n} 台に効きます</span></div>
@@ -44,10 +45,10 @@
       </section>` : ''}
       <section class="sv-sec">
         <div class="sv-sec__head"><h4><span class="sv-num">${idn.scope === 'location' ? 3 : 2}</span>共通の項目（${esc(k.label)}のすべての分類に出る）</h4><span class="sub">押すと名前・型・入れる場所を変えられます。並びは登録の窓・詳細の並びです</span></div>
-        <div class="fchips">${KF().list(kind).map((f) => chip(kind, f)).join('')}
+        <div class="fchips">${fields.filter((f) => !f.off).map((f) => chip(kind, f)).join('')}
           <button type="button" class="fchip fchip--add" data-kadd data-fkey="__new_kind"><i class="fa-solid fa-plus"></i>共通の項目を追加</button></div>
-        ${removed.length ? `<div class="fchips"><span class="fchips__label">外した項目：</span>${removed.map((id) => `<button type="button" class="btn btn--ghost btn--small" data-kback="${id}" title="この大分類に戻す（機器に残っている値も見えるようになる）"><i class="fa-solid fa-rotate-left"></i>${esc(KK.builtinFields.get(id).label)}を戻す</button>`).join('')}</div>` : ''}
-        <div class="hint" style="margin-top:var(--space-2)">分類ごとに使わない項目は、その分類の画面で項目を押して「使う」を外します。</div>
+        ${off.length ? `<div class="fchips"><span class="fchips__label">使っていない項目（${esc(k.label)}すべて）：</span>${off.map((f) => chip(kind, f)).join('')}</div>` : ''}
+        <div class="hint" style="margin-top:var(--space-2)">使わない項目は、項目を押して「${esc(k.label)}すべてで使わない」にします（入れた値は残ります）。分類ごとに使わないときは、その分類の画面で選びます。</div>
       </section>`;
   }
 
@@ -77,12 +78,7 @@
     }
     const f = t.closest('[data-kfield]');
     if (f) { KK.fieldPop.open({ ctl, kind, catId: null, key: f.dataset.kfield, anchorSel: `[data-kfield="${CSS.escape(f.dataset.kfield)}"]` }); return; }
-    if (t.closest('[data-kadd]')) { KK.fieldPop.openNew({ ctl, kind, catId: null, anchorSel: '[data-kadd]' }); return; }
-    const back = t.closest('[data-kback]');
-    if (back) {
-      const label = KK.builtinFields.get(back.dataset.kback).label;
-      S().restoreBuiltin(kind, back.dataset.kback).then((undo) => { ctl.done(`「${label}」を戻しました`, undo); ctl.refresh({ flash: `[data-kfield="${back.dataset.kback}"]` }); }).catch((err) => ctl.warn(err.message));
-    }
+    if (t.closest('[data-kadd]')) KK.fieldPop.openNew({ ctl, kind, catId: null, anchorSel: '[data-kadd]' });
   }
 
   function change(e, ctl, kind) {

@@ -3,7 +3,9 @@
    保存できないときは Error（理由の文）を投げる。画面には触らない。
    ・項目の置き場所：大分類の共通項目（設定 kindDefs）／分類だけの項目（categories.fields）。key はどちらに移っても変えない
      （値は機器・型式の props[key] にあるため、移しても値はそのまま）
-   ・分類ごとの「使う／使わない」は categories.builtins[id].use。表示名は大分類で 1 つ（分類ごとには変えない） */
+   ・「使わない」は 1 つの言葉で、範囲が 2 つ：この分類（categories.builtins[id].use）／大分類すべて（kindDefs の off）。
+     大分類すべてで使わない項目は、分類では戻せない（切り替えは大分類の 1 か所）。入れた値はどちらでも残る。
+   ・削除できるのは追加した項目だけ。組み込み項目は「使わない」にする。表示名は大分類で 1 つ（分類ごとには変えない） */
 (function () {
   'use strict';
   const KK = window.KK;
@@ -219,10 +221,39 @@
       return undo;
     },
 
-    /** 分類で使う／使わない（大分類の項目） */
+    /**
+     * 使うか（大分類の項目）。mode：'on' 使う／'cat' この分類で使わない／'kind' 大分類すべてで使わない。
+     * 'on'・'cat' は大分類の「使わない」を解いてから分類の設定を決める（例外は作らず、大分類が 1 つのスイッチ）
+     */
+    async setUsage(kind, catId, id, mode) {
+      const at = locate(kind, catId, id);
+      if (at.home !== 'kind') fail('この分類だけの項目です。要らなければ削除してください');
+      const kindLabel = KK.kinds.get(kind).label;
+      if (mode === 'kind') {
+        const busy = identityUse(kind, id);
+        if (busy) fail(`${busy}、${kindLabel}すべてで使わないにはできません（先にほかの項目で見分けてください）`);
+        if (at.f.off) return async () => {};
+        const undo = snapshot(kind);
+        at.def.fields[at.index] = { ...at.f, off: true };
+        await saveKind(kind, at.def);
+        return undo;
+      }
+      if (mode === 'cat' && !catId) fail('分類を選んでください');
+      const cat = catId ? clone(repo().categories.get(catId) || fail('分類が見つかりません')) : null;
+      if (mode === 'cat') { const st = KK.builtin(cat, id); if (st.locked) fail(st.locked); }
+      const undo = snapshot(at.f.off ? kind : null, cat ? [catId] : []);
+      if (at.f.off) { const { off, ...rest } = at.f; at.def.fields[at.index] = rest; await saveKind(kind, at.def); }
+      if (cat && (mode === 'cat') !== (cat.builtins?.[id]?.use === false)) {
+        cat.builtins = { ...(cat.builtins || {}), [id]: { ...(cat.builtins?.[id] || {}), use: mode !== 'cat' } };
+        await saveCat(cat);
+      }
+      return undo;
+    },
+    /** 分類で使う／使わない（大分類の項目）。大分類すべてで使わない項目は分類では戻せない */
     async setUse(catId, id, use) {
       const cat = clone(repo().categories.get(catId) || fail('分類が見つかりません'));
       const st = KK.builtin(cat, id);
+      if (st.kindOff) fail(`${KK.kinds.get(cat.kind).label}すべてで使わない項目です（${KK.kinds.get(cat.kind).label}の共通の項目で「使う」にしてください）`);
       if (!use && st.locked) fail(st.locked);
       const undo = snapshot(null, [catId]);
       cat.builtins = { ...(cat.builtins || {}), [id]: { ...(cat.builtins?.[id] || {}), use: !!use } };
@@ -230,15 +261,15 @@
       return undo;
     },
 
-    /** 外せない理由（外せるなら ''）。分類だけの項目はいつでも外せる */
+    /** 削除できない理由（できるなら ''）。削除できるのは追加した項目だけ */
     removeBlock(kind, catId, key) {
       const at = locate(kind, catId, key);
       if (at.home === 'cat') return '';
-      if (at.f.builtin && KF().LOCKED.includes(at.f.id)) return '期限・引き継ぎ・校正の記録に使うため外せません（この分類で「使わない」にはできます）';
+      if (at.f.builtin) return '最初からある項目は削除できません（「使わない」にできます）';
       const busy = identityUse(kind, key);
-      return busy ? `${busy}外せません` : '';
+      return busy ? `${busy}削除できません` : '';
     },
-    /** 項目を外す（入れた値は機器・型式に残る） */
+    /** 追加した項目を削除する（入れた値は機器・型式に残る） */
     async removeField(kind, catId, key) {
       const why = setup.removeBlock(kind, catId, key);
       if (why) fail(why);
@@ -246,17 +277,6 @@
       const undo = snapshot(at.home === 'kind' ? kind : null, at.home === 'cat' ? [catId] : []);
       if (at.home === 'kind') { at.def.fields.splice(at.index, 1); await saveKind(kind, at.def); }
       else { at.cat.fields.splice(at.index, 1); await saveCat(at.cat); }
-      return undo;
-    },
-    /** 外した組み込み項目（管理番号・製造番号・メーカー） */
-    removedBuiltins: (kind) => ['mgmtNo', 'serial', 'maker'].filter((id) => !KF().def(kind).fields.some((f) => f.id === id)),
-    async restoreBuiltin(kind, id) {
-      const def = KF().def(kind);
-      if (def.fields.some((f) => f.id === id)) return async () => {};
-      const undo = snapshot(kind);
-      const at = id === 'maker' ? def.fields.findIndex((f) => f.id === 'model') + 1 : 0;
-      def.fields.splice(at, 0, { id, builtin: true, ...(KF().TEXTUAL.includes(id) ? { format: 'alnum' } : {}) });
-      await saveKind(kind, def);
       return undo;
     },
     /** 並べ替え（同じ置き場所の中で前後に） */
