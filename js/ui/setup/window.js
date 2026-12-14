@@ -427,7 +427,36 @@
     KK.combo.wire(win, { mdMaker: KK.directoryUi.companySource('maker') });
     KK.resInput.wire(win);
     KK.masters.wireUnitAdd(win);
+    wireOptionAdd();
     KK.wireFormAssist(win);
+  }
+
+  /**
+   * 型式の表の選択肢の欄で「＋ 選択肢を追加…」を選んだら、欄の下で名前を入れて足す。
+   * 足した選択肢はその型式に入る（選択肢の追加と型式の保存は、それぞれ元に戻せる）
+   */
+  function wireOptionAdd() {
+    win.addEventListener('change', (e) => {
+      const sel = e.target;
+      if (!sel.matches('select[data-prop]') || sel.value !== V().OPT_ADD || !sel.closest('[data-mid]')) return;
+      e.stopPropagation();
+      sel.value = sel.dataset.prev ?? [...sel.options].find((o) => o.defaultSelected)?.value ?? '';
+      const cat = KK.repo.categories.get(KK.repo.models.get(sel.closest('[data-mid]').dataset.mid)?.categoryId); if (!cat) return;
+      const key = sel.dataset.prop;
+      const name = KK.catFields(cat).find((f) => f.key === key)?.label || '';
+      KK.masters.openAdder(sel, {
+        placeholder: `${name}の新しい選択肢`, aria: `${name}に足す選択肢`,
+        async add(text) {
+          quiet++;
+          try {
+            const undo = await S().addOption(cat.kind, cat.id, key, text);
+            const v = String(text).trim();
+            ctl.done(`「${name}」に選択肢「${v}」を足しました`, undo);
+            return { value: v, label: v, msg: `選択肢「${v}」を足して選びました` };
+          } finally { quiet--; }
+        }
+      });
+    }, true);
   }
 
   function onData({ what }) {

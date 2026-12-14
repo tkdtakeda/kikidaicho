@@ -230,3 +230,13 @@ body.is-sorting { user-select: none; -webkit-user-select: none; }
 .ccard__head .spacer { flex: 1; }
 .ccard__add { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 .input--small { height: calc(var(--control-height) - 6px); font-size: var(--font-size-small); width: auto; }
+
+/* ── 選択肢の一覧（項目の小窓） ── */
+.optl__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow: auto; counter-reset: optl; }
+.optl__row { display: grid; grid-template-columns: 22px 1fr auto auto auto auto; align-items: center; gap: 2px; counter-increment: optl; }
+.optl__row::before { content: counter(optl); color: var(--color-text-sub); font-size: var(--font-size-small); text-align: right; padding-right: 4px; }
+.optl__name { height: 28px; }
+.optl__use { min-width: 3em; text-align: right; padding: 0 4px; }
+.optl__del.is-blocked { opacity: .4; }
+.optl__add { display: flex; gap: 4px; margin-top: 6px; padding-left: 24px; }
+.optl__add .input { flex: 1; height: 28px; }

@@ -409,3 +409,8 @@ tr[data-auto="1"] .ctab__id .ctab__in { color: var(--color-text-mid); font-style
 tr.is-err { background: var(--color-danger-soft); }
 .ctab__errs { margin: 4px 0 0; padding: 0; list-style: none; color: var(--color-danger); font-size: var(--font-size-small); }
 .ctab__errs i { margin-right: 4px; }
+.resin .combo__item { position: relative; padding-right: 28px; }
+.resin__x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--color-text-sub); padding: 2px 5px; border-radius: var(--radius-s); cursor: pointer; opacity: 0; }
+.resin .combo__item:hover .resin__x, .resin .combo__item.is-active .resin__x { opacity: 1; }
+.resin__x:hover { background: var(--color-danger-soft); color: var(--color-danger); }
+.resin__add { color: var(--color-primary); font-weight: 600; }

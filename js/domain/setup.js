@@ -435,6 +435,59 @@
       const before = repo().models.get(id); if (!before) fail('型式が見つかりません');
       await repo().commit([repo().del('models', id)], 'models');
       return () => repo().models.save(before);
+    },
+
+    // ── 選択肢（選択肢の型の項目）：足す・名前を変える・並べ替える・削除する ──
+    /** その選択肢を値に持つ型式・機器（項目が出る分類の中だけ） */
+    optionHolders(kind, catId, key, value) {
+      const at = locate(kind, catId, key);
+      const cats = new Set(at.home === 'kind' ? catsOfKind(kind).map((c) => c.id) : [catId]);
+      const hit = (x) => cats.has(x.categoryId) && x.props?.[key] === value;
+      return { models: repo().models.list().filter(hit), assets: repo().assets.list().filter(hit) };
+    },
+    optionUse(kind, catId, key, value) {
+      const h = setup.optionHolders(kind, catId, key, value);
+      return { models: h.models.length, assets: h.assets.length, total: h.models.length + h.assets.length };
+    },
+    async addOption(kind, catId, key, value) {
+      const v = String(value || '').trim();
+      if (!v) fail('選択肢を入れてください');
+      const opts = locate(kind, catId, key).f.options || [];
+      if (opts.some((o) => nrm(o) === nrm(v))) fail(`「${v}」は既にあります`);
+      return setup.updateField(kind, catId, key, { options: [...opts, v] });
+    },
+    /** 名前を変える。使っている型式・機器の値も一緒に変える（元に戻すと両方戻る） */
+    async renameOption(kind, catId, key, from, to) {
+      const v = String(to || '').trim();
+      if (!v) fail('選択肢の名前を入れてください（消すときは削除のボタン）');
+      if (v === from) return async () => {};
+      const opts = locate(kind, catId, key).f.options || [];
+      if (opts.some((o) => o !== from && nrm(o) === nrm(v))) fail(`「${v}」は既にあります`);
+      const h = setup.optionHolders(kind, catId, key, from);
+      const undoField = await setup.updateField(kind, catId, key, { options: opts.map((o) => (o === from ? v : o)) });
+      const now = U.nowIso();
+      const put = (store, x) => repo().put(store, { ...x, props: { ...x.props, [key]: v }, updatedAt: now });
+      if (h.models.length) await repo().commit(h.models.map((m) => put('models', m)), 'models');
+      if (h.assets.length) await repo().commit(h.assets.map((a) => put('assets', a)), 'assets');
+      return async () => {
+        await undoField();
+        if (h.models.length) await repo().commit(h.models.map((m) => repo().put('models', m)), 'models');
+        if (h.assets.length) await repo().commit(h.assets.map((a) => repo().put('assets', a)), 'assets');
+      };
+    },
+    /** 並べ替え：value を toIndex の位置へ */
+    async moveOption(kind, catId, key, value, toIndex) {
+      const opts = (locate(kind, catId, key).f.options || []).filter((o) => o !== value);
+      opts.splice(Math.max(0, Math.min(toIndex, opts.length)), 0, value);
+      return setup.updateField(kind, catId, key, { options: opts });
+    },
+    optionRemoveBlock(kind, catId, key, value) {
+      const u = setup.optionUse(kind, catId, key, value);
+      return u.total ? `「${value}」は${[u.models ? `型式 ${u.models} 件` : '', u.assets ? `機器 ${u.assets} 台` : ''].filter(Boolean).join('・')}で使っているため削除できません（名前を変えると、使っている値も一緒に変わります）` : '';
+    },
+    async removeOption(kind, catId, key, value) {
+      const why = setup.optionRemoveBlock(kind, catId, key, value); if (why) fail(why);
+      return setup.updateField(kind, catId, key, { options: (locate(kind, catId, key).f.options || []).filter((o) => o !== value) });
     }
   };
 

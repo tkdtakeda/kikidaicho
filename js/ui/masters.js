@@ -168,18 +168,22 @@
     root.addEventListener('change', (e) => {
       const sel = e.target;
       if (!sel.matches('select')) return;
-      if (sel.value !== KK.units.ADD) { sel.dataset.prev = sel.value; return; }
+      if (sel.value !== KK.units.ADD) { if (!sel.value.startsWith('__add')) sel.dataset.prev = sel.value; return; }
       e.stopPropagation();
       sel.value = sel.dataset.prev ?? [...sel.options].find((o) => o.defaultSelected)?.value ?? '';
       openAdder(sel);
     }, true);
   }
-  function openAdder(sel) {
+  /**
+   * 選ぶ欄のすぐ下に「足す」欄を出す（単位・選択肢で共通）。Enter で足してその値を選び、change で知らせる。
+   * opts：{ placeholder, aria, add(text) → Promise<{ value, label, msg }> }（足せないときは例外の文を欄に出す）
+   */
+  function openAdder(sel, opts = unitAdder) {
     const host = sel.closest('td, .field') || sel.parentElement;
     host.querySelector('.unitadd')?.remove();
     const box = document.createElement('div');
     box.className = 'unitadd';
-    box.innerHTML = `<input class="input" data-unitadd placeholder="例：mN" aria-label="足す単位">
+    box.innerHTML = `<input class="input" data-unitadd placeholder="${KK.util.esc(opts.placeholder)}" aria-label="${KK.util.esc(opts.aria)}">
       <button type="button" class="btn btn--primary btn--small" data-unitadd-ok><i class="fa-solid fa-plus"></i>追加</button>
       <button type="button" class="btn btn--ghost btn--icon" data-unitadd-no title="やめる (Esc)"><i class="fa-solid fa-xmark"></i></button>`;
     host.appendChild(box);
@@ -187,16 +191,15 @@
     const close = () => { box.remove(); sel.focus(); };
     const ok = async () => {
       try {
-        const u = await KK.units.add(input.value);
-        const opt = document.createElement('option'); opt.value = u; opt.textContent = KK.units.label(u);
-        const before = sel.querySelector('option[value=""]') || sel.querySelector(`option[value="${KK.units.ADD}"]`);
+        const r = await opts.add(input.value);
+        const opt = document.createElement('option'); opt.value = r.value; opt.textContent = r.label;
+        const before = sel.querySelector('option[value="__addopt"]') || sel.querySelector('option[value=""]') || sel.querySelector(`option[value="${KK.units.ADD}"]`);
         sel.insertBefore(opt, before);
         box.remove();
-        sel.value = u; sel.dataset.prev = u;
+        sel.value = r.value; sel.dataset.prev = r.value;
         KK.flash(sel); sel.focus();
         sel.dispatchEvent(new Event('change', { bubbles: true }));
-        KK.toast(`単位「${u}」を追加して選びました`);
-        unitsChanged();
+        KK.toast(r.msg);
       } catch (err) { input.classList.add('is-invalid'); KK.toast(err.message, { kind: 'warn' }); input.focus(); input.select(); }
     };
     box.addEventListener('click', (e) => { if (e.target.closest('[data-unitadd-ok]')) ok(); else if (e.target.closest('[data-unitadd-no]')) close(); });
@@ -207,6 +210,10 @@
     box.addEventListener('input', () => input.classList.remove('is-invalid'));
     input.focus();
   }
+  const unitAdder = {
+    placeholder: '例：mN', aria: '足す単位',
+    async add(text) { const u = await KK.units.add(text); unitsChanged(); return { value: u, label: KK.units.label(u), msg: `単位「${u}」を追加して選びました` }; }
+  };
 
-  KK.masters = { openLocations, openUnits, wireUnitAdd };
+  KK.masters = { openLocations, openUnits, wireUnitAdd, openAdder };
 })();

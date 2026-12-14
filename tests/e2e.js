@@ -789,7 +789,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('#setupWin [data-fadd="model"]');
   check('列を足す小窓は「型式で決める」が選ばれている', await page.getAttribute('.fpop .seg[data-p="place"] [aria-pressed="true"]', 'data-v') === 'model');
   await page.fill('.fpop [data-d="label"]', '検査区分'); await page.selectOption('.fpop [data-p="type"]', 'select');
-  await page.fill('.fpop [data-p="options"]', 'A、B'); await page.click('.fpop [data-padd]'); await page.waitForTimeout(250);
+  await page.fill('.fpop [data-opt-new]', 'A'); await page.keyboard.press('Enter'); await page.keyboard.type('B'); await page.keyboard.press('Enter');
+  check('新しい項目でも選択肢を 1 行ずつ足せる（Enter で続けて）', await page.locator('.fpop .optl__row').count() === 2);
+  await page.click('.fpop [data-padd]'); await page.waitForTimeout(250);
   const kenKey = await KK(() => window.KK.repo.categories.get('cat-micro').fields.find((f) => f.label === '検査区分')?.key);
   check('型式の表から「型式で決める」項目（列）を足せる', !!kenKey && await page.locator('#setupWin .colhead:has-text("検査区分")').count() === 1);
   const sm25d = await KK(() => window.KK.repo.models.list().find((m) => m.modelNo === 'SM-25D').id);
@@ -953,6 +955,51 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
   check('元に戻すと型式を使わない設定も戻る', await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gb'), 'model')));
   await page.keyboard.press('Escape');
+
+  // ── 選択肢：型式の表の欄から足す・項目の小窓で 1 行ずつ直す ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-caliper' })); await page.waitForSelector('#setupWin');
+  const capRow = page.locator('#setupWin tr[data-mid]:has([data-prop="display"])').first();
+  const capMid = await capRow.getAttribute('data-mid');
+  const capSel = capRow.locator('[data-prop="display"]');
+  check('型式の表の選択肢の欄に「＋ 選択肢を追加…」がある', await capSel.locator('option[value="__addopt"]').count() === 1);
+  await capSel.focus(); await capSel.selectOption('__addopt'); await page.waitForTimeout(150);
+  await page.fill('#setupWin [data-unitadd]', 'レーザー'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('欄の下で名前を入れて Enter を押すと選択肢が足され、その型式に入る', await KK((id) => { const K = window.KK; return K.repo.categories.get('cat-caliper').fields.find((f) => f.key === 'display').options.includes('レーザー') && K.repo.models.get(id).props.display === 'レーザー'; }, capMid));
+  await page.click('#setupWin .colhead[data-fkey="display"]'); await page.waitForSelector('.fpop .optl');
+  const nDig = await KK(() => window.KK.setup.optionUse('measure', 'cat-caliper', 'display', 'デジタル').total);
+  check('小窓に選択肢が 1 行ずつ並び、使っている数が出る', await page.locator('.fpop .optl__row').count() === 4 && nDig > 0 && (await page.locator('.fpop .optl__row[data-opt="デジタル"] .optl__use').textContent()).includes(`${nDig} 件`));
+  await page.fill('.fpop .optl__row[data-opt="デジタル"] [data-opt-name]', 'デジタル式'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('選択肢の名前を直すと、使っている型式・機器の値も一緒に変わる', await KK((n) => { const K = window.KK; return K.setup.optionUse('measure', 'cat-caliper', 'display', 'デジタル').total === 0 && K.setup.optionUse('measure', 'cat-caliper', 'display', 'デジタル式').total === n; }, nDig) &&
+    await page.locator('.fpop .optl__row[data-opt="デジタル式"]').count() === 1);
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(400);
+  check('元に戻すと選択肢も値も戻る', await KK((n) => window.KK.setup.optionUse('measure', 'cat-caliper', 'display', 'デジタル').total === n, nDig));
+  await page.click('#setupWin .colhead[data-fkey="display"]'); await page.waitForSelector('.fpop .optl');
+  await page.click('.fpop .optl__row[data-opt="デジタル"] [data-opt-del]', { force: true }); await page.waitForTimeout(250);
+  check('使っている選択肢は削除せず、件数と理由を帯に出す', (await page.locator('#setupWin .setup__status').textContent()).includes('使っているため削除できません') &&
+    await KK(() => window.KK.repo.categories.get('cat-caliper').fields.find((f) => f.key === 'display').options.includes('デジタル')));
+  await page.fill('.fpop [data-opt-new]', '投影式'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  check('小窓の下の欄で Enter を押すと選択肢が足され、続けて打てる', await page.locator('.fpop .optl__row[data-opt="投影式"]').count() === 1 && await page.evaluate(() => document.activeElement?.matches('[data-opt-new]')));
+  await page.locator('.fpop .optl__row[data-opt="投影式"] [data-opt-name]').focus(); await page.keyboard.press('Alt+ArrowUp'); await page.waitForTimeout(300);
+  const opts1 = await KK(() => window.KK.repo.categories.get('cat-caliper').fields.find((f) => f.key === 'display').options);
+  check('Alt+↑ で選択肢を並べ替えられる', opts1.indexOf('投影式') === opts1.length - 2, JSON.stringify(opts1));
+  await page.click('.fpop .optl__row[data-opt="投影式"] [data-opt-del]'); await page.waitForTimeout(300);
+  check('使っていない選択肢は削除できる', await KK(() => !window.KK.repo.categories.get('cat-caliper').fields.find((f) => f.key === 'display').options.includes('投影式')));
+  await page.keyboard.press('Escape');
+
+  // ── 最小表示量の候補：一覧に無い数を足す・✕で外す ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-micro' })); await page.waitForTimeout(200);
+  const resM = page.locator('#setupWin tr[data-mid] [data-cell="resolution"]').first();
+  await resM.click(); await resM.fill('0.005'); await page.waitForTimeout(150);
+  check('一覧に無い数を打つと「候補に足す」が出る', (await page.locator('#setupWin .resin .combo__list:not([hidden])').textContent()).includes('「0.005」を候補に足す'));
+  await page.locator('#setupWin .resin .combo__item.resin__add').dispatchEvent('mousedown'); await page.waitForTimeout(300);
+  check('足すと候補に入り（大きい順）、欄にも入る', await KK(() => JSON.stringify(window.KK.num.steps())) === JSON.stringify(['1', '0.1', '0.01', '0.005', '0.001', '0.0001', '0.00001']) && await resM.inputValue() === '0.005');
+  await resM.press('ArrowDown'); await page.waitForTimeout(150);
+  await page.locator('#setupWin .resin .combo__list:not([hidden]) [data-res-del="0.00001"]').dispatchEvent('mousedown'); await page.waitForTimeout(250);
+  check('候補の ✕ で一覧から外せる（入れた値はそのまま）', await KK(() => !window.KK.num.steps().includes('0.00001')) && !(await page.locator('#setupWin .resin .combo__list:not([hidden])').textContent()).includes('0.00001'));
+  await page.locator('.toast__undo').last().click(); await page.waitForTimeout(200);
+  check('外した候補は元に戻せる', await KK(() => window.KK.num.steps().includes('0.00001')));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 
   // ── 分類と型式：中身の分類はセットの画面で決め、左の一覧でセットの下に字下げして出す ──
   await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' })); await page.waitForSelector('#setupWin');

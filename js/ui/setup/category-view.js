@@ -110,6 +110,7 @@
   const followBtnHtml = (cat, diffs) => `<button type="button" class="btn btn--small" data-follow-kind="${esc(cat.id)}" title="${esc(diffs.map((d) => d.label).join('・'))}を「使う」に戻します（入れた値はそのまま。元に戻せます）"><i class="fa-solid fa-equals"></i>共通の項目どおりにする</button>`;
 
   // ── ② 型式の表 ──
+  const OPT_ADD = '__addopt';
   function colHead(cat, it, sortable = false) {
     const sort = sortable ? ` data-sort-key="${esc(it.key)}" data-sort-home="${it.home}"` : '';
     return `<th${sort}><div class="colhead-g"><button type="button" class="colhead" data-fkey="${esc(it.key)}" title="押すと名前・型・使う／使わないを変えられます${sort ? '。つかんで動かすと列を並べ替えられます（Alt+← →）' : ''}">${sort ? '<i class="fa-solid fa-grip-vertical colhead__grip" aria-hidden="true"></i>' : ''}${esc(it.label)}${it.def?.unit && !it.builtin ? ` <span class="sub">${esc(it.def.unit)}</span>` : ''}<i class="fa-solid fa-gear"></i></button>
@@ -123,7 +124,9 @@
     if (it.key === 'unit') return `<select class="input" data-cell="unit" aria-label="${esc(it.label)}">${KK.units.options(m.unit ?? null, { inherit: I().inheritLabel('category', KK.units.label(cat.unit ?? '')), add: true })}</select>`;
     if (it.key === 'resolution') return KK.resInput.html({ attrs: 'data-cell="resolution"', value: m.resolution, inherit: { source: 'category', value: cat.resolution }, label: it.label });
     const ctx = { categoryId: cat.id, resolution: m.resolution, unit: m.unit, modelId: null, props: {} };
-    return KK.fieldTypes.get(it.def.type)?.input(it.def, m.props?.[it.key] ?? '', ctx) || '';
+    const input = KK.fieldTypes.get(it.def.type)?.input(it.def, m.props?.[it.key] ?? '', ctx) || '';
+    // 選択肢：一覧にないときは、その場で足せる（「＋ 選択肢を追加…」）
+    return it.def.type === 'select' ? input.replace(/<\/select>$/, `<option value="${OPT_ADD}">＋ 選択肢を追加…</option></select>`) : input;
   }
   function rowHtml(m, cols, cat) {
     const n = D().modelUsage(m.id);
@@ -293,5 +296,5 @@
     return null;
   }
 
-  KK.setupCatView = { html, items, withContents, contentsOf, readCell, filterRows, draftHint, chip, linkHtml, followBtnHtml, noteHtml, MODEL_BUILTINS };
+  KK.setupCatView = { OPT_ADD, html, items, withContents, contentsOf, readCell, filterRows, draftHint, chip, linkHtml, followBtnHtml, noteHtml, MODEL_BUILTINS };
 })();

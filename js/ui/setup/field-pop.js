@@ -82,7 +82,10 @@
       if (f.type === 'number') parts.push(`<div class="fpop__row"><div class="field"><label>単位</label><select class="input" data-p="unit">${KK.units.options(f.unit || '', { add: true })}</select></div>
         <div class="field"><label>表示の桁</label><select class="input" data-p="digits" title="入力どおり：打った桁で表示／機器の表示桁：機器の最小表示量にそろえる">${KK.num.fieldDigitOptions(f.digits)}</select></div></div>`);
       if (f.type === 'date') parts.push(dateFmtHtml(f));
-      if (f.type === 'select') parts.push(`<div class="field"><label>選択肢 <span class="sub">「、」で区切る</span></label><input class="input" data-p="options" value="${esc((f.options || []).join('、'))}" placeholder="例：デジタル、ダイヤル"></div>`);
+      if (f.type === 'select') {
+        parts.push(st.key ? KK.optionList.html(f.options || [], { useOf: (o) => S().optionUse(st.kind, st.catId, st.key, o).total, blockOf: (o) => S().optionRemoveBlock(st.kind, st.catId, st.key, o) })
+          : KK.optionList.html(f.options || []));
+      }
     }
     if (f.textual) parts.push(`<div class="field"><label>書式</label>${seg('format', f.format || 'free', Object.entries(KF().FORMATS).map(([k, x]) => [k, x.label]))}
       <span class="hint">${esc(KF().FORMATS[f.format || 'free'].hint)}</span></div>`);
@@ -220,7 +223,8 @@
   function draw() {
     const h = host(); if (!h || !st) return;
     const active = document.activeElement;
-    const focusSel = active && el()?.contains(active) ? (active.dataset.p ? `[data-p="${active.dataset.p}"]` : active.dataset.d ? `[data-d="${active.dataset.d}"]` : null) : null;
+    const focusSel = st.focus || (active && el()?.contains(active) ? (active.dataset.p ? `[data-p="${active.dataset.p}"]` : active.dataset.d ? `[data-d="${active.dataset.d}"]` : null) : null);
+    st.focus = null;
     const body = html();
     if (!body) { close(); return; }
     let box = el();
@@ -242,10 +246,7 @@
 
   function readDraft(box) {
     const d = st.draft;
-    box.querySelectorAll('[data-d], select[data-p], input[data-p="options"], input[data-p="dateFmt"]').forEach((x) => {
-      const k = x.dataset.d || x.dataset.p;
-      d[k] = k === 'options' ? x.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) : x.value;
-    });
+    box.querySelectorAll('[data-d], select[data-p], input[data-p="dateFmt"]').forEach((x) => { d[x.dataset.d || x.dataset.p] = x.value; });
   }
 
   async function add(box) {
@@ -260,7 +261,38 @@
   }
   let st0 = null; // 閉じたあとも refresh に使う
 
+  /**
+   * 選択肢の操作。保存済みの項目は手続きで保存し（元に戻せる）、新しい項目の下書きでは手元の並びを変える
+   */
+  function optAct(op, args, focusSel) {
+    const box = el();
+    if (!st.key) {
+      readDraft(box);
+      const o = st.draft.options; const [a, b] = args; const n = KK.util.norm;
+      const v = String(op === 'rename' ? b : a).trim();
+      if ((op === 'add' || op === 'rename') && (!v || o.some((x) => x !== a && n(x) === n(v)))) { st.ctl.warn(v ? `「${v}」は既にあります` : '選択肢を入れてください'); return; }
+      if (op === 'add') o.push(v);
+      else if (op === 'rename') o[o.indexOf(a)] = v;
+      else if (op === 'remove') o.splice(o.indexOf(a), 1);
+      else if (op === 'move') { o.splice(o.indexOf(a), 1); o.splice(b, 0, a); }
+      st.focus = focusSel; draw();
+      return;
+    }
+    const { kind, catId, key } = st;
+    const name = info(kind, catId, key).shown;
+    const [a, b] = args;
+    st.focus = focusSel;
+    if (op === 'add') run(() => S().addOption(kind, catId, key, a), `「${name}」に選択肢「${String(a).trim()}」を足しました`);
+    else if (op === 'rename') {
+      const n = S().optionUse(kind, catId, key, a).total;
+      run(() => S().renameOption(kind, catId, key, a, b), `選択肢「${a}」を「${String(b).trim()}」にしました${n ? `（使っている ${n} 件の値も変えました）` : ''}`);
+    }
+    else if (op === 'move') run(() => S().moveOption(kind, catId, key, a, b), `選択肢「${a}」を ${b + 1} 番目にしました`);
+    else if (op === 'remove') run(() => S().removeOption(kind, catId, key, a), `選択肢「${a}」を削除しました`);
+  }
+
   function wire(box) {
+    KK.optionList.wire(box, optAct);
     box.addEventListener('click', (e) => {
       const t = e.target;
       if (t.closest('[data-pclose]')) { close(); return; }
@@ -297,7 +329,6 @@
       const name = info(st.kind, st.catId, st.key)?.shown || '';
       if (p === 'required') run(() => S().updateField(st.kind, st.catId, st.key, { required: e.target.checked }), `「${name}」を${e.target.checked ? '必須に' : '必須でなく'}しました`);
       else if (p === 'label') saveLabel(e.target);
-      else if (p === 'options') run(() => S().updateField(st.kind, st.catId, st.key, { options: e.target.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) }), `「${name}」の選択肢を変えました`);
       else if (p === 'dateFmt') run(() => S().updateField(st.kind, st.catId, st.key, { dateFmt: e.target.value }), `「${name}」の表示の書式を変えました`);
       else if (p === 'fyStart') run(() => S().updateField(st.kind, st.catId, st.key, { fyStart: e.target.value }), `「${name}」の年度の始まりを ${e.target.value} 月にしました`);
       else if (p) run(() => S().updateField(st.kind, st.catId, st.key, { [p]: e.target.value }), `「${name}」を変えました`);
