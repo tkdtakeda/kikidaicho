@@ -118,6 +118,7 @@
      */
     async createContents(parentId) {
       const p = repo().categories.get(parentId) || fail('分類が見つかりません');
+      if (p.parentCategoryId) fail(`${p.name}はほかの分類の中身です。中身の中には作れません（入れ子は 1 段）`);
       const names = new Set(repo().categories.list().map((c) => nrm(c.name)));
       let name = `${p.name}の中身`; for (let i = 2; names.has(nrm(name)); i++) name = `${p.name}の中身 ${i}`;
       const order = (p.order ?? 0) + 0.5;

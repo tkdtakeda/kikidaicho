@@ -96,7 +96,7 @@
           <tbody>${rows.map((r, i) => rowHtml(ccat, spec, r, i + 1, ctxOf(ccat, set))).join('')}</tbody></table></div>
         <span class="hint">1 行が 1 個です。Enter で次の欄、↑↓で上下の行、Excel の表を貼り付けると行と列をまとめて埋めます。
           ${spec.key && fidLabel ? `${esc(fidLabel)}は「セットの${esc(fidLabel)}-${esc(keyLabel)}」を自動で入れます（打てば直せます）。` : ''}
-          設置先・状態はセットに合わせます</span>
+          設置先・状態はセットに合わせ、メーカー・校正区分・校正会社はセットから引き継ぎます</span>
         <ul class="ctab__errs" data-ct-errs></ul></div>`;
     }).join('');
   }

@@ -190,7 +190,7 @@
 
   function html(cat, q = '', opt = {}) {
     const list = items(cat);
-    return basicHtml(cat) + inNoticeHtml(cat) + conformHtml(cat, opt.conformOpen) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q) + contentsSecHtml(cat);
+    return basicHtml(cat) + inNoticeHtml(cat) + conformHtml(cat, opt.conformOpen) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q) + (cat.parentCategoryId ? '' : contentsSecHtml(cat)); // 中身の中身は作らない（入れ子は 1 段）
   }
 
   // ── セットの中身（入れ子の分類）──
@@ -223,11 +223,12 @@
     const list = contentsOf(cat);
     const adoptable = KK.repo.categories.list().filter((c) => c.id !== cat.id && c.kind === cat.kind && !c.parentCategoryId && !contentsOf(c).length && c.id !== cat.parentCategoryId);
     const cardHtml = (c) => {
-      const fields = items(c).filter((it) => it.use && (it.place === 'asset' || !KK.useField(c, 'model'))).map((it) => esc(it.label));
+      // 中身の表の列（セットの窓で 1 行ずつ入れるもの）。メーカー・校正区分などはセット・分類の値に従う
+      const fields = KK.contentsTable.columns(c, null).cols.map((x) => esc(x.label));
       return `<div class="ccard"><div class="ccard__head"><i class="fa-solid fa-box-open"></i><button type="button" class="tree-link" data-node="cat:${esc(c.id)}">${esc(c.name)}</button>
           <span class="sub">${KK.repo.categories.usage(c.id)} 個</span><span class="spacer"></span>
           <button type="button" class="btn btn--ghost btn--small" data-contents-detach="${esc(c.id)}" title="${esc(c.name)}を中身でなくします（機器の親子はそのまま）">中身をやめる</button></div>
-        <div class="sub">1 個ずつ入れる項目：${fields.join('・') || '（なし）'}　<button type="button" class="tree-link" data-node="cat:${esc(c.id)}">項目を変える<i class="fa-solid fa-arrow-right"></i></button></div></div>`;
+        <div class="sub">中身の表の列：${fields.join('・') || '（なし）'}　<button type="button" class="tree-link" data-node="cat:${esc(c.id)}">項目を変える<i class="fa-solid fa-arrow-right"></i></button></div></div>`;
     };
     return `<section class="sv-sec">
       <div class="sv-sec__head"><h4><span class="sv-num">3</span>中身（${esc(cat.name)}の中に入る物）</h4>
