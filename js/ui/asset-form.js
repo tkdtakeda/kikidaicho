@@ -25,11 +25,25 @@
     walk(null, 0);
     return '<option value="">選んでください</option>' + out.join('');
   }
-  function parentOptions(locationId, sel, selfId) {
+  /**
+   * 親（構成）の欄。分類に「親にする分類」があれば、その分類の機器だけを全設置先から出し、必須にする（設置先は親に合わせる）。
+   * なければ、同じ設置先の機器から選ぶ（設置先が決まるまで候補はない、と言葉で出す）
+   */
+  function parentFieldHtml(v, cat, parent, selfId) {
     const banned = new Set(selfId ? [selfId, ...KK.repo.assets.descendants(selfId).map((d) => d.id)] : []);
-    const cands = KK.repo.assets.list().filter((a) => a.state !== 'retired' && !banned.has(a.id) && (a.locationId === locationId || a.id === sel))
-      .sort(R.compareIdentity);
-    return '<option value="">なし（単独）</option>' + cands.map((a) => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(R.category(a).name)} ${esc(R.identity(a))}</option>`).join('');
+    const live = (a) => a.state !== 'retired' && !banned.has(a.id);
+    const opt = (a) => `<option value="${a.id}"${a.id === v.parentId ? ' selected' : ''}>${esc(R.category(a).name)} ${esc(R.identity(a))}${a.locationId !== parent?.locationId || !parent ? `（${esc(KK.repo.locations.path(a.locationId))}）` : ''}</option>`;
+    const pc = cat?.parentCategoryId && KK.repo.categories.get(cat.parentCategoryId);
+    if (pc) {
+      const cands = KK.repo.assets.list().filter((a) => a.categoryId === pc.id && (live(a) || a.id === v.parentId)).sort(R.compareIdentity);
+      return `<div class="field span-3"><label>親（${esc(pc.name)}）<span class="req">*</span></label>
+        <select class="input" data-field="parentId" data-next><option value="">${cands.length ? `${esc(pc.name)}を選ぶ` : `${esc(pc.name)}がまだありません`}</option>${cands.map(opt).join('')}</select>
+        <span class="hint">${cands.length ? `${esc(cat.name)}は${esc(pc.name)}の中に入れます。設置先は親に合わせます` : `先に${esc(pc.name)}を登録してください`}</span></div>`;
+    }
+    const loc = parent ? parent.locationId : v.locationId;
+    const cands = loc ? KK.repo.assets.list().filter((a) => (live(a) && a.locationId === loc) || a.id === v.parentId).sort(R.compareIdentity) : (parent ? [parent] : []);
+    return `<div class="field span-2"><label>親（構成）</label><select class="input" data-field="parentId" data-next><option value="">なし（単独）</option>${cands.map(opt).join('')}</select>
+      ${loc ? '' : '<span class="hint">設置先を選ぶと、同じ設置先の機器から選べます</span>'}</div>`;
   }
   const I = KK.inherit;
 
@@ -177,18 +191,22 @@
     const inStore = !!sp && KK.storage.isLoc((v.parentId && KK.repo.assets.get(v.parentId)?.locationId) || v.locationId);
     const lineLabel = cat ? KK.fieldLabel(cat, KK.kindFields.identity(cat.kind).id) : '';
     const parent = v.parentId && KK.repo.assets.get(v.parentId);
+    // 親が必須の分類は、親を設置先より前に置く（親を選ぶと設置先が決まるため）
+    const needParent = !!cat?.parentCategoryId;
     const defInterval = cat?.intervalMonths || 12;
     return `
       <form class="form-grid" novalidate autocomplete="off">
         <div class="field span-3"><label>分類<span class="req">*</span></label><select class="input" data-field="categoryId" data-next>${categoryOptions(v.categoryId)}</select>
           <span class="hint">${sp ? `見分け方：${esc(sp.label)}（${SCOPE_TEXT[sp.scope]}）` : ''}</span></div>
+        ${needParent ? parentFieldHtml(v, cat, parent, ctx.id) : ''}
         <div class="field span-3"><label>設置先<span class="req">*</span></label>
-          <select class="input" data-field="locationId" data-next ${parent ? 'disabled' : ''}>${locationOptions(parent ? parent.locationId : v.locationId)}</select>
+          <select class="input" data-field="locationId" data-next ${parent || needParent ? 'disabled' : ''}>${locationOptions(parent ? parent.locationId : v.locationId)}</select>
           ${parent ? '<span class="hint">親と一緒に置く（親の設置先に合わせます）</span>'
+            : needParent ? '<span class="hint">親を選ぶと決まります</span>'
             : inStore ? `<span class="hint"><i class="fa-solid fa-box-archive"></i> 保管庫では${sp.storage ? `${esc(sp.label)}で見分けます。${esc(lineLabel)}は空欄にできます（割り当てるときに入れる）` : `この分類も${esc(sp.label)}で見分けます`}</span>`
               : '<span class="hint">ライン・課のどの階層にも置けます</span>'}</div>
         ${commonHtml(v, cat, sp)}
-        <div class="field span-2"><label>親（構成）</label><select class="input" data-field="parentId" data-next>${parentOptions(parent ? parent.locationId : v.locationId, v.parentId, ctx.id)}</select></div>
+        ${needParent ? '' : parentFieldHtml(v, cat, parent, ctx.id)}
         ${modelSectionHtml(v, cat)}
         <div class="field span-3"><label>前回校正日</label>${KK.dateInputHtml('lastCalDate', v.lastCalDate)}
           <span class="hint">${parent ? '空欄なら親の校正日を引き継ぎます' : '空欄なら「校正日なし」として表示します'}</span></div>
@@ -385,6 +403,9 @@
       if (['categoryId', 'parentId', 'locationId', 'resolution', 'unit', 'modelId', 'calType'].includes(k)) {
         const v = read();
         if (k === 'categoryId' && v.modelId && KK.repo.models.get(v.modelId)?.categoryId !== v.categoryId) v.modelId = '';
+        // 親にする分類が決まっている分類に変えたら、その分類でない親は外す
+        const pcat = KK.repo.categories.get(v.categoryId)?.parentCategoryId;
+        if (k === 'categoryId' && pcat && v.parentId && KK.repo.assets.get(v.parentId)?.categoryId !== pcat) v.parentId = '';
         if (k === 'parentId' && v.parentId) v.locationId = KK.repo.assets.get(v.parentId).locationId;
         // 保管庫に置くなら保管中、保管庫から出すなら使用中（選び直せる）
         if (['locationId', 'parentId'].includes(k)) {
@@ -394,7 +415,7 @@
         }
         rerender(v);
         // 新しく登録するときは、分類を選んだら見分ける項目へ進む（次にすることを 1 つ指す）
-        if (k === 'categoryId' && ctx.mode === 'new' && KK.repo.categories.get(v.categoryId)) win.querySelector(KK.fieldSelector(specOf(v).fid))?.focus();
+        if (k === 'categoryId' && ctx.mode === 'new' && KK.repo.categories.get(v.categoryId)) win.querySelector(pcat && !v.parentId ? '[data-field="parentId"]' : KK.fieldSelector(specOf(v).fid))?.focus();
       }
       if (e.target.matches('[data-continue]')) ctx.cont = e.target.checked;
       if (e.target.closest('[data-field="lastCalDate"]')) stdCtl && stdCtl.redraw();
@@ -499,7 +520,10 @@
       const parent = preset.parentId && KK.repo.assets.get(preset.parentId);
       const siblings = parent ? KK.repo.assets.children(parent.id) : [];
       const lastCat = KK.repo.settings.get('lastCategoryId', '');
-      const categoryId = preset.categoryId || siblings[siblings.length - 1]?.categoryId || (KK.repo.categories.get(lastCat) ? lastCat : KK.repo.categories.list()[0]?.id);
+      // 子の分類：前の子と同じ → 親の分類の中に入れる分類（例：セットならゲージ） → 前回の分類
+      const childCat = parent && KK.repo.categories.list().find((c) => c.parentCategoryId === parent.categoryId)?.id;
+      const fallback = KK.repo.categories.get(lastCat) && !(KK.repo.categories.get(lastCat).parentCategoryId && !parent) ? lastCat : KK.repo.categories.list().find((c) => !c.parentCategoryId)?.id;
+      const categoryId = preset.categoryId || siblings[siblings.length - 1]?.categoryId || childCat || fallback;
       const locationId = parent ? parent.locationId : (st.locationId !== 'ALL' ? st.locationId : '');
       if (!KK.repo.categories.list().length) { KK.toast('先に「分類と型式」で分類を作ってください', { kind: 'warn' }); KK.setupUi.open(); return; }
       if (!KK.repo.locations.list().length) { KK.toast('先に設置先を作ってください', { kind: 'warn' }); KK.masters.openLocations(); return; }

@@ -78,7 +78,22 @@
           <button type="button" class="btn btn--ghost btn--icon" data-open-units title="使っていない単位を整理する（足すときは欄の「＋ 単位を追加…」）"><i class="fa-solid fa-broom"></i></button></div></div>
         <div class="field"><label>最小表示量（既定）</label>${KK.resInput.html({ attrs: 'data-c="resolution"', value: cat.resolution })}</div>
         <div class="field"><label>&nbsp;</label><span class="hint">${KK.num.digitsOf(cat.resolution) != null ? `表示桁：小数 ${KK.num.digitsOf(cat.resolution)} 桁（1 → ${esc(KK.num.format('1', KK.num.digitsOf(cat.resolution)).text)}）。型式で変えられます（機器では変えません）` : '入力値のまま：打ったとおりの桁で表示します。型式で桁を決めることもできます'}</span></div>
+        ${parentCatHtml(cat)}
       </div>`;
+  }
+
+  /**
+   * 親にする分類：この分類の機器を、決めた分類の機器の中（構成の子）にだけ登録できるようにする。
+   * 例：ブロックゲージはブロックゲージセットの中。決めると登録の窓で親が必須になり、候補はその分類の機器だけになる
+   */
+  function parentCatHtml(cat) {
+    const cands = KK.repo.categories.list().filter((c) => c.id !== cat.id && c.parentCategoryId !== cat.id);
+    const pc = KK.repo.categories.get(cat.parentCategoryId);
+    const orphans = S().orphanCount(cat.id);
+    return `<div class="field sv-basic__parent"><label>親にする分類（構成）</label>
+      <select class="input" data-c="parentCategoryId">${['<option value="">なし（単独で登録する）</option>', ...cands.map((c) => `<option value="${esc(c.id)}"${c.id === cat.parentCategoryId ? ' selected' : ''}>${esc(c.name)}の中に入れる</option>`)].join('')}</select>
+      <span class="hint">${pc ? `登録では親（${esc(pc.name)}）が必須です。設置先は親に合わせます` : '決めると、登録で親が必須になります（例：ブロックゲージ → ブロックゲージセット）'}</span>
+      ${orphans ? `<span class="hint hint--warn"><i class="fa-solid fa-triangle-exclamation"></i>親のない機器が ${orphans} 台あります。編集で親を選んでください</span>` : ''}</div>`;
   }
 
   // ── ① 1 台ずつ入れる項目 ──

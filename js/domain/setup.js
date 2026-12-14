@@ -89,8 +89,16 @@
     if (!(iv > 0) || !Number.isInteger(iv)) fail('校正周期は 1 以上の月数で入れてください');
     const res = KK.num.parseRes(c.resolution);
     if (res === null) fail(KK.num.RES_ERROR);
+    // 親にする分類：自分自身・自分を親にする分類（輪になる）は選べない
+    const pc = c.parentCategoryId || null;
+    if (pc) {
+      if (pc === c.id) fail('自分自身は親にできません');
+      const p = repo().categories.get(pc);
+      if (!p) fail('親にする分類が見つかりません');
+      for (let x = p, g = 0; x && g < 50; x = repo().categories.get(x.parentCategoryId), g++) if (x.parentCategoryId === c.id) fail(`「${p.name}」は${name}の中に入る分類のため、親にできません`);
+    }
     // 分類には引き継ぐ先がないので、空欄は「入力値のまま」として持つ（決めたことが画面に見えるように）
-    return { ...c, name, intervalMonths: iv, resolution: res || KK.num.RAW };
+    return { ...c, name, intervalMonths: iv, resolution: res || KK.num.RAW, parentCategoryId: pc };
   }
 
   const setup = {
@@ -124,6 +132,11 @@
       const models = repo().models.forCategory(id);
       await repo().commit([repo().del('categories', id), ...models.map((m) => repo().del('models', m.id))], 'categories');
       return () => repo().commit([repo().put('categories', c), ...models.map((m) => repo().put('models', m))], 'categories');
+    },
+    /** 親にする分類が決まっているのに、親（その分類の機器）が無い機器の数（廃棄済みは除く） */
+    orphanCount(id) {
+      const c = repo().categories.get(id); if (!c?.parentCategoryId) return 0;
+      return repo().assets.list().filter((a) => a.categoryId === id && a.state !== 'retired' && repo().assets.get(a.parentId)?.categoryId !== c.parentCategoryId).length;
     },
     deleteBlock(id) {
       const n = repo().categories.usage(id);

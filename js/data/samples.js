@@ -282,14 +282,17 @@
     async clear() {
       const repo = KK.repo;
       const sampleIds = new Set(repo.assets.list().filter((a) => a.sample).map((a) => a.id));
+      // 利用者がサンプルのセットに子を入れていたら、そのセット（と上の親）は利用者のデータとして残す
+      // （親を外すと、親が必須の分類では親のない子になるため）
+      const adopted = new Map();
+      repo.assets.list().filter((a) => !a.sample).forEach((a) => repo.assets.ancestors(a.id).forEach((p) => { if (p.sample) adopted.set(p.id, p); }));
+      adopted.forEach((p, id) => sampleIds.delete(id));
       const snap = await repo.snapshotAssets([...sampleIds]);
       const ops = [...sampleIds].map((id) => repo.del('assets', id));
       snap.events.forEach((e) => ops.push(repo.del('events', e.id)));
       snap.attachments.forEach((x) => ops.push(repo.del('attachments', x.id)));
-      // 利用者がサンプルのセットに入れた子は残し、親を外す
-      const detached = repo.assets.list().filter((a) => !a.sample && sampleIds.has(a.parentId));
-      detached.forEach((a) => ops.push(repo.put('assets', { ...a, parentId: null })));
-      snap.detached = detached;
+      adopted.forEach((p) => ops.push(repo.put('assets', { ...p, sample: false })));
+      snap.detached = [...adopted.values()]; // 取り消しでサンプルに戻す
       // 利用者の個体・設置先が残る設置先は消さない
       const keepLoc = new Set();
       repo.assets.list().filter((a) => !sampleIds.has(a.id)).forEach((a) => {

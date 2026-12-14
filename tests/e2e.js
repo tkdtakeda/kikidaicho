@@ -118,6 +118,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForSelector('#assetForm', { state: 'detached' });
   check('設置先を変えると「移動」が記録される', (await page.locator('.timeline').textContent()).includes('第1加工ライン → '));
 
+  // ── 親にする分類：ブロックゲージはブロックゲージセットの中（親が必須、候補はセットだけ、設置先は親に合わせる） ──
+  await page.click('.locnav__item--all');
+  await page.click('#cta'); await page.waitForSelector('#assetForm');
+  await page.selectOption('[data-field="categoryId"]', 'cat-calmicro'); await page.waitForTimeout(150);
+  check('設置先が決まる前は、親の欄に「設置先を選ぶと選べる」と出る（何も出ない「なし」だけにしない）', (await page.locator('#assetForm .field:has([data-field="parentId"])').textContent()).includes('設置先を選ぶと'));
+  await page.selectOption('[data-field="categoryId"]', 'cat-gb'); await page.waitForTimeout(150);
+  const pf = await page.evaluate(() => { const sel = document.querySelector('#assetForm [data-field="parentId"]'); const loc = document.querySelector('#assetForm [data-field="locationId"]');
+    return { label: sel.closest('.field').querySelector('label').textContent, opts: [...sel.options].map((o) => o.textContent), before: !!(sel.compareDocumentPosition(loc) & Node.DOCUMENT_POSITION_FOLLOWING), focus: document.activeElement === sel }; });
+  check('親が必須の分類では、親（ブロックゲージセット）を設置先より前に出し、候補はセットだけ（全設置先から）', pf.label.includes('ブロックゲージセット') && pf.label.includes('*') && pf.before && pf.focus &&
+    pf.opts.length === 3 && pf.opts.slice(1).every((t) => t.startsWith('ブロックゲージセット')) && !pf.opts.some((t) => t.includes('なし')), JSON.stringify(pf));
+  await page.fill('[data-prop="stdName"]', 'テストゲージ'); await page.click('[data-submit]'); await page.waitForTimeout(250);
+  check('親を選ばないと登録できず、理由が出る', await page.locator('#assetForm').count() === 1 && (await page.locator('#assetForm .field:has([data-field="parentId"]) .field-error').textContent()).includes('ブロックゲージセットの中に入れます'));
+  const setId = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455').id);
+  await page.selectOption('[data-field="parentId"]', setId); await page.waitForTimeout(150);
+  check('親を選ぶと設置先は親に合わせる', await page.inputValue('[data-field="locationId"]') === await KK((id) => window.KK.repo.assets.get(id).locationId, setId) && await page.locator('[data-field="locationId"]').isDisabled());
+  await page.click('[data-close-form]'); await page.waitForTimeout(150);
+  check('親が必須の分類で親のない機器は、保存の検査で止める', await KK(() => { const K = window.KK; return Object.values(K.rules.validate({ categoryId: 'cat-gb', locationId: K.repo.locations.list()[0].id, props: { stdName: 'x' } }, null)).some((m) => m.includes('親')); }));
+
   // ── セットに子をまとめて追加（続けて登録） ──
   await page.click('.locnav__item:has-text("標準室")');
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))').click();
@@ -930,6 +948,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('元に戻すと型式を使わない設定も戻る', await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gb'), 'model')));
   await page.keyboard.press('Escape');
 
+  // ── 分類の基本：親にする分類 ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gb' }));
+  check('分類の基本に「親にする分類」があり、ブロックゲージはブロックゲージセットの中', await page.inputValue('#setupWin [data-c="parentCategoryId"]') === 'cat-gbset' &&
+    (await page.locator('#setupWin .sv-basic__parent').textContent()).includes('親（ブロックゲージセット）が必須'));
+  await page.selectOption('#setupWin [data-c="parentCategoryId"]', ''); await page.waitForTimeout(250);
+  check('「なし」にすると親は必須でなくなる', await KK(() => !window.KK.repo.categories.get('cat-gb').parentCategoryId));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと親にする分類も戻る', await KK(() => window.KK.repo.categories.get('cat-gb').parentCategoryId === 'cat-gbset'));
+  check('自分を親にする分類は親にできない（輪にしない）', await KK(() => window.KK.setup.updateCategory('cat-gbset', { parentCategoryId: 'cat-gb' }).then(() => 'ok', (e) => e.message)).then((m) => m.includes('親にできません')));
+  await page.keyboard.press('Escape');
+
   // ── 移し替え：大分類の共通項目（標準器は標準器名、番号のある標準器は管理番号も残す） ──
   await KK(async () => {
     const K = window.KK;
@@ -994,10 +1023,11 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('[data-clear-sample]');
   await page.waitForTimeout(300);
   const left = await KK(() => window.KK.repo.assets.list().map((a) => a.serial || a.mgmtNo || a.props?.stdName));
-  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 8 && left.includes('M-901') && left.includes('M-078') && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
+  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 9 && left.includes('BS-198812') && left.includes('M-901') && left.includes('M-078') && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
   check('自分の機器が使う型式・会社はサンプルを消しても残る', await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.mgmtNo === 'M-009'); return !!K.repo.models.get(a.modelId) && K.inherit.makerName(a) === 'サンプル精機'; }));
   check('使われていないサンプルの会社は消える', await KK(() => !window.KK.repo.companies.list().some((c) => c.name === 'サンプルゲージ')));
-  check('サンプルのセットに入れた子は親が外れて残る', await KK(() => window.KK.repo.assets.list().every((a) => !a.parentId)));
+  check('自分の子が入っているサンプルのセットは自分のデータとして残り、子は親のまま（親のない子を作らない）', await KK(() => { const K = window.KK; const set = K.repo.assets.list().find((a) => a.serial === 'BS-198812');
+    return set && !set.sample && K.repo.assets.list().filter((a) => a.categoryId === 'cat-gb').every((a) => a.parentId === set.id); }) && (await toastText()).includes('自分のデータとして残しました'));
   check('利用者の個体がある設置先は残る', await KK(() => window.KK.repo.locations.list().some((l) => l.name === '第2加工ライン')));
   await shot('05-after-clear');
 
@@ -1033,6 +1063,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.reload(); await page.waitForSelector('body.is-ready'); await page.waitForTimeout(300);
   const v9 = await KK(() => { const K = window.KK; const a = K.repo.assets.get('v9a'); const b = K.repo.assets.get('v9b'); return { a: [a.makerId, a.resolution, a.props.tolerance], b: b.resolution, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' ') }; });
   check('移し替え v9：型式と同じ値は消し、違う値は残して知らせる', v9.a.every((x) => x == null) && v9.b === '0.001' && v9.toasts.includes('型式と違う値'), JSON.stringify(v9));
+  // 移し替え v10：既定の「ブロックゲージ」はセットの中に入れる。親のないゲージは数えて知らせる
+  await KK(async () => {
+    const K = window.KK; const gb = K.repo.categories.get('cat-gb'); const { parentCategoryId, ...rest } = gb;
+    await K.repo.commit([K.repo.put('categories', rest), K.repo.put('assets', { id: 'orph1', categoryId: 'cat-gb', locationId: K.repo.locations.list()[0].id, parentId: null, state: 'active', props: { stdName: '親なしゲージ' }, sample: false })], 'test');
+    await K.repo.settings.set('schemaVersion', 9);
+  });
+  await page.reload(); await page.waitForSelector('body.is-ready'); await page.waitForTimeout(300);
+  const v10 = await KK(() => ({ pc: window.KK.repo.categories.get('cat-gb').parentCategoryId, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' ') }));
+  check('移し替え v10：ブロックゲージはセットの中に入れ、親のないゲージの台数を知らせる', v10.pc === 'cat-gbset' && v10.toasts.includes('親（ブロックゲージセット）が選ばれていないゲージが 1 台'), JSON.stringify(v10));
 
   check('コンソールにエラーが出ていない', errors.length === 0, errors.join(' / '));
   await browser.close();

@@ -151,6 +151,14 @@
             : `${sp.label}「${v}」は既に登録されています（${R().locations.path(dup.locationId)}）`;
         }
       }
+      // 親にする分類が決まっている分類（例：ブロックゲージはブロックゲージセットの中）は、その分類の親が必須
+      if (cat?.parentCategoryId) {
+        const pc = R().categories.get(cat.parentCategoryId);
+        const p = input.parentId && R().assets.get(input.parentId);
+        if (pc && !p) err.parentId = `${cat.name}は${pc.name}の中に入れます。親（${pc.name}）を選んでください`;
+        else if (pc && p.categoryId !== pc.id) err.parentId = `親は${pc.name}から選んでください`;
+        if (err.parentId) delete err.locationId; // 設置先は親で決まるので、親の欄だけを指す
+      }
       // 親：自分自身や自分の子孫は親にできない
       if (input.parentId && selfId) {
         if (input.parentId === selfId || R().assets.descendants(selfId).some((d) => d.id === input.parentId)) err.parentId = '自分自身や自分の構成の中は親にできません';

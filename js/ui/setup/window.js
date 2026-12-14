@@ -118,8 +118,9 @@
     try {
       quiet++;
       const undo = await S().updateCategory(cat.id, { [k]: k === 'intervalMonths' ? v.normalize('NFKC') : v });
-      const label = { name: '分類名', kind: '大分類', intervalMonths: '校正周期', calType: '校正区分', unit: '測定値の単位', resolution: '最小表示量' }[k];
-      ctl.done(`${cat.name}の${label}を保存しました`, undo);
+      const label = { name: '分類名', kind: '大分類', intervalMonths: '校正周期', calType: '校正区分', unit: '測定値の単位', resolution: '最小表示量', parentCategoryId: '親にする分類' }[k];
+      const orphans = k === 'parentCategoryId' ? S().orphanCount(cat.id) : 0;
+      ctl.done(`${cat.name}の${label}を保存しました${orphans ? `。親のない機器が ${orphans} 台あります（編集で親を選んでください）` : ''}`, undo, orphans ? { warn: true } : {});
       render();
       KK.flash(win.querySelector(`[data-c="${k}"]`));
     } catch (e) { el.classList.add('is-invalid'); ctl.warn(e.message); }

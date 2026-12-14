@@ -237,6 +237,20 @@
         }
         return ops.length + cats.length;
       }
+    },
+    {
+      version: 10,
+      label: '既定の「ブロックゲージ」は「ブロックゲージセット」の中に入れる（親のないゲージは登録できないようにする）',
+      async run() {
+        const repo = KK.repo;
+        const gb = repo.categories.get('cat-gb'); const set = repo.categories.get('cat-gbset');
+        if (!gb || !set || gb.parentCategoryId !== undefined) return 0;
+        await repo.commit([repo.put('categories', { ...gb, parentCategoryId: set.id })], 'migrate');
+        const n = KK.setup.orphanCount(gb.id);
+        KK.migrate.notes.push(`「${gb.name}」は「${set.name}」の中に入れるようにしました（親のないゲージは登録できません）。` +
+          (n ? `親（${set.name}）が選ばれていないゲージが ${n} 台あります。編集で親を選んでください` : ''));
+        return 1;
+      }
     }
   ];
 

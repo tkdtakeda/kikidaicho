@@ -129,7 +129,7 @@
           try {
             const snap = await KK.sampleService.clear();
             KK.state.set({ selectedId: null });
-            KK.toast(`サンプル ${snap.assets.length.toLocaleString()} 個体を消しました。自分のデータは残っています`, { kind: 'warn', undo: async () => { await KK.sampleService.undoClear(snap); rerender(); } });
+            KK.toast(`サンプル ${snap.assets.length.toLocaleString()} 個体を消しました。自分のデータは残っています${snap.detached.length ? `（自分の機器が入っているセット ${snap.detached.map((x) => KK.rules.identity(x)).join('・')} は、自分のデータとして残しました）` : ''}`, { kind: 'warn', undo: async () => { await KK.sampleService.undoClear(snap); rerender(); } });
           } catch (err) { KK.toast(`消せませんでした：${err.message}`, { kind: 'danger' }); }
           rerender();
         }

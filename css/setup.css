@@ -213,3 +213,5 @@ body.is-sorting { user-select: none; -webkit-user-select: none; }
 .kdiff-table td { padding: 2px var(--space-2) 2px 0; border-bottom: 1px solid var(--color-border); }
 .kdiff__note { flex-basis: 100%; display: flex; gap: 4px; align-items: baseline; color: var(--color-warn); }
 .kdiff-table .kdiff__note { margin-top: 2px; font-size: var(--font-size-small); }
+.sv-basic__parent { grid-column: span 2; }
+.hint--warn { color: var(--color-warn); display: flex; gap: 4px; align-items: baseline; }
