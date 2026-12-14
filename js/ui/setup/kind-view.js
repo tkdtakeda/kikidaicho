@@ -48,8 +48,19 @@
         <div class="fchips">${fields.filter((f) => !f.off).map((f) => chip(kind, f)).join('')}
           <button type="button" class="fchip fchip--add" data-kadd data-fkey="__new_kind"><i class="fa-solid fa-plus"></i>共通の項目を追加</button></div>
         ${off.length ? `<div class="fchips"><span class="fchips__label">使っていない項目（${esc(k.label)}すべて）：</span>${off.map((f) => chip(kind, f)).join('')}</div>` : ''}
+        ${diffTableHtml(k, cats)}
         <div class="hint" style="margin-top:var(--space-2)">使わない項目は、項目を押して「${esc(k.label)}すべてで使わない」にします（入れた値は残ります）。分類ごとに使わないときは、その分類の画面で選びます。</div>
       </section>`;
+  }
+
+  /** 分類ごとの違い：共通の項目のうち、その分類で使わないにしているもの。分類ごとに共通の項目どおりにできる */
+  function diffTableHtml(k, cats) {
+    const rows = cats.map((c) => ({ c, diffs: S().kindDiffs(c.id) })).filter((r) => r.diffs.length);
+    if (!cats.length) return '';
+    if (!rows.length) return `<div class="kdiff is-same"><i class="fa-solid fa-circle-check"></i>すべての分類が共通の項目どおりです</div>`;
+    return `<div class="kdiff-list"><div class="kdiff-list__h"><i class="fa-solid fa-code-compare"></i>共通の項目と違う分類（その分類で使わない項目）</div>
+      <table class="kdiff-table"><tbody>${rows.map(({ c, diffs }) => `<tr><td><button type="button" class="tree-link" data-node="cat:${esc(c.id)}">${esc(c.name)}</button></td>
+        <td>${diffs.map((d) => esc(d.label)).join('・')}</td><td>${KK.setupCatView.followBtnHtml(c, diffs)}${KK.setupCatView.noteHtml(c)}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   /** 見分け方を変えたら、未入力・重なりも一緒に知らせる */

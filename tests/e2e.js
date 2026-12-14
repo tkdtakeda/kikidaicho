@@ -912,6 +912,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('「使う」で標準器すべてに戻る', await KK(() => window.KK.repo.categories.list().filter((c) => c.kind === 'standard').every((c) => window.KK.useField(c, 'calibrator'))));
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 
+  // ── 分類を共通の項目どおりにする（違いを言葉で出し、1 回でそろえる） ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' }));
+  check('分類の画面に共通の項目と違うところを言葉で出す', (await page.locator('#setupWin .kdiff').textContent()).includes('測定範囲') && await page.locator('#setupWin [data-follow-kind="cat-gbset"]').count() === 1);
+  await page.click('#setupWin [data-follow-kind="cat-gbset"]'); await page.waitForTimeout(250);
+  check('「共通の項目どおりにする」で使わない項目が使うに戻り、どおりですと出る', await KK(() => window.KK.useField(window.KK.repo.categories.get('cat-gbset'), 'range')) &&
+    await page.locator('#setupWin .kdiff.is-same').count() === 1 && (await page.locator('#setupWin .setup__status').textContent()).includes('共通の項目どおり'));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと分類の違いも戻る', await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gbset'), 'range')));
+  await page.click('#setupWin [data-node="kind:standard"]');
+  check('大分類の画面に違う分類の一覧が出て、型式を使うようになる分類には起きることを添える', (await page.locator('#setupWin .kdiff-table').textContent()).includes('ブロックゲージ') &&
+    (await page.locator('#setupWin .kdiff-table tr:has([data-follow-kind="cat-gb"]) .kdiff__note').textContent()).includes('直してほしい機器') && await page.locator('#setupWin .kdiff-table [data-follow-kind="cat-gb"]').count() === 1);
+  await page.click('#setupWin .kdiff-table [data-follow-kind="cat-gb"]'); await page.waitForTimeout(250);
+  check('大分類の画面からも分類ごとにそろえられる', await KK(() => { const c = window.KK.repo.categories.get('cat-gb'); return window.KK.useField(c, 'range') && window.KK.useField(c, 'model') && !window.KK.setup.kindDiffs('cat-gb').length; }) &&
+    await page.locator('#setupWin .kdiff-table [data-follow-kind="cat-gb"]').count() === 0);
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと型式を使わない設定も戻る', await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gb'), 'model')));
+  await page.keyboard.press('Escape');
+
   // ── 移し替え：大分類の共通項目（標準器は標準器名、番号のある標準器は管理番号も残す） ──
   await KK(async () => {
     const K = window.KK;

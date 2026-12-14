@@ -92,8 +92,22 @@
       <div class="sv-sec__head"><h4><span class="sv-num">1</span>1 台ずつ入れる項目</h4><span class="sub">機器の登録・編集で入れます。押すと名前・型・入れる場所を変えられ、つかんで動かすと並べ替えられます</span></div>
       <div class="fchips">${on.map((it, i) => `${i && on[i - 1].home !== it.home ? '<span class="fchips__sep" title="ここから「この分類だけ」の項目（並べ替えは、仕切りの左右それぞれの中でできます）" aria-hidden="true"></span>' : ''}${chip(cat.kind, cat.id, it, '', can(it))}`).join('')}<button type="button" class="fchip fchip--add" data-fadd="asset" data-fkey="__new_asset"><i class="fa-solid fa-plus"></i>項目を追加</button></div>
       ${off.length ? `<div class="fchips"><span class="fchips__label">使っていない項目：</span>${off.map((it) => chip(cat.kind, cat.id, it)).join('')}</div>` : ''}
+      ${kindDiffHtml(cat)}
     </section>`;
   }
+  /**
+   * 大分類の共通の項目との違い。違いを言葉で並べ、1 回で共通の項目どおりにできるようにする（見比べなくて済むように）。
+   * 違いがなければ「どおりです」と出す（そろっていることも見て分かるように）
+   */
+  function kindDiffHtml(cat) {
+    const kindLabel = KK.kinds.get(cat.kind).label;
+    const diffs = S().kindDiffs(cat.id);
+    if (!diffs.length) return `<div class="kdiff is-same"><i class="fa-solid fa-circle-check"></i>${esc(kindLabel)}の共通の項目どおりです</div>`;
+    return `<div class="kdiff"><i class="fa-solid fa-code-compare"></i><span>${esc(kindLabel)}の共通の項目と違うところ：${diffs.map((d) => `<b>${esc(d.label)}</b>`).join('・')}（この分類で使わない）</span>
+      ${followBtnHtml(cat, diffs)}${noteHtml(cat)}</div>`;
+  }
+  const noteHtml = (cat) => { const n = S().followNote(cat.id); return n ? `<span class="kdiff__note"><i class="fa-solid fa-triangle-exclamation"></i>そろえると、${esc(n)}</span>` : ''; };
+  const followBtnHtml = (cat, diffs) => `<button type="button" class="btn btn--small" data-follow-kind="${esc(cat.id)}" title="${esc(diffs.map((d) => d.label).join('・'))}を「使う」に戻します（入れた値はそのまま。元に戻せます）"><i class="fa-solid fa-equals"></i>共通の項目どおりにする</button>`;
 
   // ── ② 型式の表 ──
   function colHead(cat, it, sortable = false) {
@@ -232,5 +246,5 @@
     return null;
   }
 
-  KK.setupCatView = { html, items, readCell, filterRows, draftHint, chip, linkHtml, MODEL_BUILTINS };
+  KK.setupCatView = { html, items, readCell, filterRows, draftHint, chip, linkHtml, followBtnHtml, noteHtml, MODEL_BUILTINS };
 })();

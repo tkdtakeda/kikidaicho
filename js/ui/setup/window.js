@@ -231,6 +231,17 @@
   }
 
   // ── 直してほしい機器（型式とずれている値）──
+  /** 分類を大分類の共通の項目どおりにする（分類の画面・大分類の画面のどちらからでも） */
+  async function followKind(catId) {
+    const c = KK.repo.categories.get(catId); if (!c) return;
+    try {
+      const r = await KK.setup.followKind(catId);
+      if (!r.labels.length) return;
+      ctl.done(`${c.name}を${KK.kinds.get(c.kind).label}の共通の項目どおりにしました（${r.labels.join('・')}を使う）`, r.undo);
+      ctl.refresh({ flash: node?.type === 'kind' ? '.kdiff-list, .kdiff' : '.kdiff' });
+    } catch (e) { ctl.warn(e.message); }
+  }
+
   async function conformAct(btn) {
     const id = btn.closest('[data-aid]').dataset.aid;
     const a = KK.repo.assets.get(id); if (!a) return;
@@ -303,6 +314,7 @@
       const nc = t.closest('[data-new-cat]'); if (nc) { newCategory(nc.dataset.newCat); return; }
       const go = t.closest('[data-goto]'); if (go) { goTo(go.dataset.goto); return; }
       const cf = t.closest('[data-conform]'); if (cf) { conformAct(cf); return; }
+      const fk0 = t.closest('[data-follow-kind]'); if (fk0) { followKind(fk0.dataset.followKind); return; }
       if (t.closest('.fpop')) return;
       if (node?.type === 'kind') { KK.setupKindView.click(e, ctl, node.kind); return; }
       const cat = KK.repo.categories.get(node?.id); if (!cat) return;

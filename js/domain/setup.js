@@ -260,6 +260,32 @@
       }
       return undo;
     },
+    /**
+     * 大分類の共通の項目と違うところ：この分類で「使わない」にしている共通の項目 [{ id, label }]。
+     * 大分類すべてで使わない項目は大分類と同じなので違いに入れない（分類だけの項目も違いではない）
+     */
+    kindDiffs(catId) {
+      const cat = repo().categories.get(catId); if (!cat) return [];
+      return KF().list(cat.kind).filter((f) => !f.off && cat.builtins?.[f.id]?.use === false).map((f) => ({ id: f.id, label: f.label }));
+    },
+    /** そろえると起きること（型式を使うようになると、型式のない機器は型式を選ぶまで「直してほしい機器」に出る） */
+    followNote(catId) {
+      if (!setup.kindDiffs(catId).some((d) => d.id === 'model')) return '';
+      const n = repo().assets.list().filter((a) => a.categoryId === catId && !a.modelId && a.state !== 'retired').length;
+      return n ? `型式を使うようになり、型式のない ${n} 台は型式を選ぶまで「直してほしい機器」に出ます` : '';
+    },
+    /** 分類を大分類の共通の項目どおりにする（この分類で「使わない」にした共通の項目を「使う」に戻す）。入れた値はそのまま */
+    async followKind(catId) {
+      const diffs = setup.kindDiffs(catId);
+      if (!diffs.length) return { undo: async () => {}, labels: [] };
+      const cat = clone(repo().categories.get(catId));
+      const undo = snapshot(null, [catId]);
+      const b = { ...(cat.builtins || {}) };
+      diffs.forEach(({ id }) => { const { use, ...rest } = b[id] || {}; if (Object.keys(rest).length) b[id] = rest; else delete b[id]; });
+      cat.builtins = b;
+      await saveCat(cat);
+      return { undo, labels: diffs.map((d) => d.label) };
+    },
     /** 分類で使う／使わない（大分類の項目）。大分類すべてで使わない項目は分類では戻せない */
     async setUse(catId, id, use) {
       const cat = clone(repo().categories.get(catId) || fail('分類が見つかりません'));

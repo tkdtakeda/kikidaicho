@@ -200,3 +200,16 @@ body.is-sorting { user-select: none; -webkit-user-select: none; }
 .dfmt__adv { margin-top: var(--space-2); }
 .dfmt__adv summary { cursor: pointer; color: var(--color-text-sub); font-size: var(--font-size-small); margin-bottom: var(--space-1); }
 .dfmt [data-dsample] { margin-top: var(--space-2); }
+
+/* ── 大分類の共通の項目との違い（見比べなくて済むように、違いを言葉で出す） ── */
+.kdiff { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); padding: 4px var(--space-2); border-radius: var(--radius-m); background: var(--color-primary-soft); font-size: var(--font-size-small); color: var(--color-text-mid); }
+.kdiff > i { color: var(--color-primary); }
+.kdiff.is-same { background: transparent; padding-left: 0; color: var(--color-text-sub); }
+.kdiff.is-same > i { color: var(--color-ok); }
+.kdiff-list { margin-top: var(--space-3); }
+.kdiff-list__h { font-size: var(--font-size-small); font-weight: 600; display: flex; gap: 4px; align-items: center; margin-bottom: 2px; }
+.kdiff-list__h > i { color: var(--color-primary); }
+.kdiff-table { border-collapse: collapse; font-size: var(--font-size-small); }
+.kdiff-table td { padding: 2px var(--space-2) 2px 0; border-bottom: 1px solid var(--color-border); }
+.kdiff__note { flex-basis: 100%; display: flex; gap: 4px; align-items: baseline; color: var(--color-warn); }
+.kdiff-table .kdiff__note { margin-top: 2px; font-size: var(--font-size-small); }
