@@ -78,22 +78,7 @@
           <button type="button" class="btn btn--ghost btn--icon" data-open-units title="使っていない単位を整理する（足すときは欄の「＋ 単位を追加…」）"><i class="fa-solid fa-broom"></i></button></div></div>
         <div class="field"><label>最小表示量（既定）</label>${KK.resInput.html({ attrs: 'data-c="resolution"', value: cat.resolution })}</div>
         <div class="field"><label>&nbsp;</label><span class="hint">${KK.num.digitsOf(cat.resolution) != null ? `表示桁：小数 ${KK.num.digitsOf(cat.resolution)} 桁（1 → ${esc(KK.num.format('1', KK.num.digitsOf(cat.resolution)).text)}）。型式で変えられます（機器では変えません）` : '入力値のまま：打ったとおりの桁で表示します。型式で桁を決めることもできます'}</span></div>
-        ${parentCatHtml(cat)}
       </div>`;
-  }
-
-  /**
-   * 親にする分類：この分類の機器を、決めた分類の機器の中（構成の子）にだけ登録できるようにする。
-   * 例：ブロックゲージはブロックゲージセットの中。決めると登録の窓で親が必須になり、候補はその分類の機器だけになる
-   */
-  function parentCatHtml(cat) {
-    const cands = KK.repo.categories.list().filter((c) => c.id !== cat.id && c.parentCategoryId !== cat.id);
-    const pc = KK.repo.categories.get(cat.parentCategoryId);
-    const orphans = S().orphanCount(cat.id);
-    return `<div class="field sv-basic__parent"><label>親にする分類（構成）</label>
-      <select class="input" data-c="parentCategoryId">${['<option value="">なし（単独で登録する）</option>', ...cands.map((c) => `<option value="${esc(c.id)}"${c.id === cat.parentCategoryId ? ' selected' : ''}>${esc(c.name)}の中に入れる</option>`)].join('')}</select>
-      <span class="hint">${pc ? `登録では親（${esc(pc.name)}）が必須です。設置先は親に合わせます` : '決めると、登録で親が必須になります（例：ブロックゲージ → ブロックゲージセット）'}</span>
-      ${orphans ? `<span class="hint hint--warn"><i class="fa-solid fa-triangle-exclamation"></i>親のない機器が ${orphans} 台あります。編集で親を選んでください</span>` : ''}</div>`;
   }
 
   // ── ① 1 台ずつ入れる項目 ──
@@ -202,7 +187,54 @@
 
   function html(cat, q = '', opt = {}) {
     const list = items(cat);
-    return basicHtml(cat) + conformHtml(cat, opt.conformOpen) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q);
+    return basicHtml(cat) + inNoticeHtml(cat) + conformHtml(cat, opt.conformOpen) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q) + contentsSecHtml(cat);
+  }
+
+  // ── セットの中身（入れ子の分類）──
+  // 関係は親（セット）の画面の 1 か所で決める。子の画面は「どのセットの中身か」を言い、セットへ戻れるようにする
+  const contentsOf = (cat) => KK.repo.categories.list().filter((c) => c.parentCategoryId === cat.id);
+  /** 分類を「セット → 中身」の順に並べる（中身は depth 1 以上）。親が一覧に無い中身は上の段に出す */
+  function withContents(cats) {
+    const ids = new Set(cats.map((c) => c.id));
+    const out = []; const seen = new Set();
+    const walk = (c, depth) => {
+      if (seen.has(c.id)) return; seen.add(c.id); out.push({ c, depth });
+      cats.filter((x) => x.parentCategoryId === c.id).forEach((x) => walk(x, depth + 1));
+    };
+    cats.filter((c) => !c.parentCategoryId || !ids.has(c.parentCategoryId)).forEach((c) => walk(c, 0));
+    cats.forEach((c) => walk(c, 0)); // 輪になっていても漏らさない
+    return out;
+  }
+  /** 中身の分類の上に出す知らせ：どのセットの中身か・どこで登録するか */
+  function inNoticeHtml(cat) {
+    const p = KK.repo.categories.get(cat.parentCategoryId); if (!p) return '';
+    const orphans = S().orphanCount(cat.id);
+    return `<div class="notice notice--info cin"><i class="fa-solid fa-box-open"></i>
+      <span>「<b>${esc(p.name)}</b>」の中身です。機器は <b>${esc(p.name)}の登録の窓</b>の「中身」の表で、1 行 1 個で入れます（単独では登録しません）。ここでは中身が持つ項目を決めます。
+      ${orphans ? `<br><i class="fa-solid fa-triangle-exclamation"></i> セットに入っていない機器が ${orphans} 台あります。詳細の「編集」でセットを選んでください` : ''}</span>
+      <span class="cin__acts"><button type="button" class="btn btn--small" data-node="cat:${esc(p.id)}"><i class="fa-solid fa-arrow-up"></i>${esc(p.name)}を開く</button>
+      <button type="button" class="btn btn--ghost btn--small" data-contents-detach="${esc(cat.id)}" title="この分類を${esc(p.name)}の中身でなくします（機器の親子はそのまま）">中身をやめる</button></span></div>`;
+  }
+  /** ③ 中身：このセットの中に入る物（分類）。足す・ほかの分類を中身にする・やめる */
+  function contentsSecHtml(cat) {
+    const list = contentsOf(cat);
+    const adoptable = KK.repo.categories.list().filter((c) => c.id !== cat.id && c.kind === cat.kind && !c.parentCategoryId && !contentsOf(c).length && c.id !== cat.parentCategoryId);
+    const cardHtml = (c) => {
+      const fields = items(c).filter((it) => it.use && (it.place === 'asset' || !KK.useField(c, 'model'))).map((it) => esc(it.label));
+      return `<div class="ccard"><div class="ccard__head"><i class="fa-solid fa-box-open"></i><button type="button" class="tree-link" data-node="cat:${esc(c.id)}">${esc(c.name)}</button>
+          <span class="sub">${KK.repo.categories.usage(c.id)} 個</span><span class="spacer"></span>
+          <button type="button" class="btn btn--ghost btn--small" data-contents-detach="${esc(c.id)}" title="${esc(c.name)}を中身でなくします（機器の親子はそのまま）">中身をやめる</button></div>
+        <div class="sub">1 個ずつ入れる項目：${fields.join('・') || '（なし）'}　<button type="button" class="tree-link" data-node="cat:${esc(c.id)}">項目を変える<i class="fa-solid fa-arrow-right"></i></button></div></div>`;
+    };
+    return `<section class="sv-sec">
+      <div class="sv-sec__head"><h4><span class="sv-num">3</span>中身（${esc(cat.name)}の中に入る物）</h4>
+        <span class="sub">${list.length ? `登録の窓の「中身」の表で、${esc(cat.name)}と一緒に 1 行 1 個で入れます` : 'セットのように中に物が入るときに使います（例：ブロックゲージセット → ブロックゲージ）'}</span></div>
+      ${list.map(cardHtml).join('')}
+      <div class="ccard__add">
+        <button type="button" class="btn btn--small" data-contents-add="${esc(cat.id)}"><i class="fa-solid fa-plus"></i>中身の分類を作る</button>
+        ${adoptable.length ? `<select class="input input--small" data-contents-adopt="${esc(cat.id)}" aria-label="ほかの分類を中身にする"><option value="">ほかの分類を中身にする…</option>${adoptable.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>` : ''}
+      </div>
+    </section>`;
   }
 
   const DRAFT_HINT = '型番か名称を入れると、すでにある型式を上に出します。なければ新しい型式として追加します（型番は空欄でもかまいません）';
@@ -261,5 +293,5 @@
     return null;
   }
 
-  KK.setupCatView = { html, items, readCell, filterRows, draftHint, chip, linkHtml, followBtnHtml, noteHtml, MODEL_BUILTINS };
+  KK.setupCatView = { html, items, withContents, contentsOf, readCell, filterRows, draftHint, chip, linkHtml, followBtnHtml, noteHtml, MODEL_BUILTINS };
 })();

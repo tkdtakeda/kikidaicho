@@ -391,3 +391,21 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .mvals__go { margin-left: auto; }
 .mvals__warn { margin-top: 4px; color: var(--color-warn); font-size: var(--font-size-small); }
 .mvals__warn .roval__go { margin-left: var(--space-2); }
+
+/* ── セットの中身の表（登録の窓） ── */
+.ctab { border: 1px solid var(--color-primary-line); border-radius: var(--radius-m); padding: var(--space-2); background: var(--color-primary-soft); }
+.ctab > label i { color: var(--color-primary); }
+.ctab__wrap { max-height: 300px; overflow: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-s); }
+.ctab__table { width: 100%; border-collapse: collapse; font-size: var(--font-size-small); }
+.ctab__table th { position: sticky; top: 0; z-index: 1; background: var(--color-surface-sub); text-align: left; font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.ctab__table td { padding: 2px 3px; border-bottom: 1px solid var(--color-border); }
+.ctab__in { height: 28px; min-width: 70px; width: 100%; padding: 0 6px; }
+.ctab__in--num { text-align: right; }
+.ctab__id .ctab__in { min-width: 150px; }
+tr[data-auto="1"] .ctab__id .ctab__in { color: var(--color-text-mid); font-style: italic; }
+.ctab__no { width: 28px; text-align: center; color: var(--color-text-sub); }
+.ctab__no .fa-plus { color: var(--color-primary); }
+.ctab__act { width: 32px; text-align: center; }
+tr.is-err { background: var(--color-danger-soft); }
+.ctab__errs { margin: 4px 0 0; padding: 0; list-style: none; color: var(--color-danger); font-size: var(--font-size-small); }
+.ctab__errs i { margin-right: 4px; }

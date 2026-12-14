@@ -118,44 +118,51 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForSelector('#assetForm', { state: 'detached' });
   check('設置先を変えると「移動」が記録される', (await page.locator('.timeline').textContent()).includes('第1加工ライン → '));
 
-  // ── 親にする分類：ブロックゲージはブロックゲージセットの中（親が必須、候補はセットだけ、設置先は親に合わせる） ──
+  // ── セットの中身：ブロックゲージはブロックゲージセットの中（単独では登録しない。セットの窓の「中身」の表で入れる） ──
   await page.click('.locnav__item--all');
   await page.click('#cta'); await page.waitForSelector('#assetForm');
   await page.selectOption('[data-field="categoryId"]', 'cat-calmicro'); await page.waitForTimeout(150);
   check('設置先が決まる前は、親の欄に「設置先を選ぶと選べる」と出る（何も出ない「なし」だけにしない）', (await page.locator('#assetForm .field:has([data-field="parentId"])').textContent()).includes('設置先を選ぶと'));
-  await page.selectOption('[data-field="categoryId"]', 'cat-gb'); await page.waitForTimeout(150);
-  const pf = await page.evaluate(() => { const sel = document.querySelector('#assetForm [data-field="parentId"]'); const loc = document.querySelector('#assetForm [data-field="locationId"]');
-    return { label: sel.closest('.field').querySelector('label').textContent, opts: [...sel.options].map((o) => o.textContent), before: !!(sel.compareDocumentPosition(loc) & Node.DOCUMENT_POSITION_FOLLOWING), focus: document.activeElement === sel }; });
-  check('親が必須の分類では、親（ブロックゲージセット）を設置先より前に出し、候補はセットだけ（全設置先から）', pf.label.includes('ブロックゲージセット') && pf.label.includes('*') && pf.before && pf.focus &&
-    pf.opts.length === 3 && pf.opts.slice(1).every((t) => t.startsWith('ブロックゲージセット')) && !pf.opts.some((t) => t.includes('なし')), JSON.stringify(pf));
-  await page.fill('[data-prop="stdName"]', 'テストゲージ'); await page.click('[data-submit]'); await page.waitForTimeout(250);
-  check('親を選ばないと登録できず、理由が出る', await page.locator('#assetForm').count() === 1 && (await page.locator('#assetForm .field:has([data-field="parentId"]) .field-error').textContent()).includes('ブロックゲージセットの中に入れます'));
-  const setId = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455').id);
-  await page.selectOption('[data-field="parentId"]', setId); await page.waitForTimeout(150);
-  check('親を選ぶと設置先は親に合わせる', await page.inputValue('[data-field="locationId"]') === await KK((id) => window.KK.repo.assets.get(id).locationId, setId) && await page.locator('[data-field="locationId"]').isDisabled());
+  check('中身の分類（ブロックゲージ）は新しい登録の分類に出さない', await page.locator('#assetForm [data-field="categoryId"] option[value="cat-gb"]').count() === 0);
+  await page.selectOption('[data-field="categoryId"]', 'cat-gbset'); await page.waitForTimeout(150);
+  check('セットの分類を選ぶと「中身」の表が出る（空の 1 行）', await page.locator('#assetForm [data-ct-cat="cat-gb"] [data-ct-row]').count() === 1 &&
+    (await page.locator('#assetForm [data-ct-cat="cat-gb"] thead').textContent()).includes('呼び寸法'));
   await page.click('[data-close-form]'); await page.waitForTimeout(150);
   check('親が必須の分類で親のない機器は、保存の検査で止める', await KK(() => { const K = window.KK; return Object.values(K.rules.validate({ categoryId: 'cat-gb', locationId: K.repo.locations.list()[0].id, props: { stdName: 'x' } }, null)).some((m) => m.includes('親')); }));
 
-  // ── セットに子をまとめて追加（続けて登録） ──
+  // ── セットの窓の「中身」の表：自動の名前・Excel 貼り付け・重なりの検査・まとめて保存 ──
   await page.click('.locnav__item:has-text("標準室")');
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))').click();
-  await page.click('[data-more]'); await page.click('.menu__item:has-text("構成に子を追加")');
+  await page.click('[data-more]'); await page.click('.menu__item:has-text("中身を入れる")');
   await page.waitForSelector('#assetForm');
-  check('子の追加では分類・親が入っている', await page.inputValue('[data-field="categoryId"]') === 'cat-gb' && (await page.inputValue('[data-field="parentId"]')) !== '');
-  await page.check('[data-continue]');
-  await page.waitForTimeout(300);
-  check('子の追加では親の標準器名から次の番号を出す', (await page.locator('#assetForm [data-suggest]').getAttribute('data-suggest')) === 'ブロックゲージ②-9',
-    await page.locator('#assetForm [data-suggest-host]').textContent());
-  await page.click('#assetForm [data-suggest]');
-  check('次の番号を押すと欄に入る', await page.inputValue('[data-prop="stdName"]') === 'ブロックゲージ②-9');
-  await page.click('[data-submit]'); await page.waitForTimeout(200);
-  check('製造番号が空でも標準器名で登録できる', await KK(() => window.KK.repo.assets.list().some((a) => a.props?.stdName === 'ブロックゲージ②-9')));
-  for (const [n, sn] of [['ブロックゲージ②-20', 'BS-198812-20'], ['ブロックゲージ②-25', 'BS-198812-25']]) {
-    await page.fill('[data-prop="stdName"]', n); await page.fill('[data-field="serial"]', sn); await page.click('[data-submit]'); await page.waitForTimeout(150);
-  }
-  check('続けて登録で窓が開いたまま次へ進む', await page.locator('#assetForm').count() === 1 && await KK(() => window.KK.repo.assets.list().filter((a) => a.serial.startsWith('BS-198812-2')).length) === 2);
-  await page.click('[data-close-form]');
-
+  const ct = '#assetForm [data-ct-cat="cat-gb"]';
+  const ctRows = () => page.locator(`${ct} [data-ct-row]`);
+  check('「中身を入れる」はセットの編集の窓を開き、今の中身 3 個と空の行を出す', await page.inputValue('[data-field="categoryId"]') === 'cat-gbset' && await ctRows().count() === 4 &&
+    await page.evaluate(() => !!document.activeElement.closest('[data-ct-row]') && document.activeElement.closest('[data-ct-row]').dataset.id === ''));
+  check('今の中身の名前は「セット名-呼び寸法」なので自動の行になる', await page.locator(`${ct} [data-ct-row][data-auto="1"]`).count() === 4);
+  const last = () => ctRows().last();
+  await last().locator('[data-ct="nominal"]').fill('9');
+  check('呼び寸法を入れると名前が「ブロックゲージ②-9」と自動で入り、次の空の行が出る', await ctRows().nth(3).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ②-9' && await ctRows().count() === 5);
+  await last().locator('[data-ct="serial"]').focus();
+  await page.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData('text/plain', 'BS-198812-20\t20\r\nBS-198812-25\t25\r\n');
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+  const pasted = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-ct-row]`)].map((tr) => [tr.querySelector('[data-ct="stdName"]').value, tr.querySelector('[data-ct="serial"]').value, tr.querySelector('[data-ct="nominal"]').value]), ct);
+  check('Excel の 2 行を貼ると、製造番号と呼び寸法が埋まり、名前も自動で入る', pasted[4][0] === 'ブロックゲージ②-20' && pasted[4][1] === 'BS-198812-20' && pasted[5][0] === 'ブロックゲージ②-25' && pasted.length === 7, JSON.stringify(pasted));
+  await ctRows().nth(6).locator('[data-ct="stdName"]').fill('ブロックゲージ②-9');
+  check('名前を自分で打った行は自動をやめ、次の空の行が出る', await ctRows().nth(6).getAttribute('data-auto') === '0' && await ctRows().count() === 8);
+  await page.click('[data-submit]'); await page.waitForTimeout(250);
+  check('表の中で名前が重なると保存せず、行と理由を出す', await page.locator('#assetForm').count() === 1 && (await page.locator(`${ct} [data-ct-errs]`).textContent()).includes('7 行目の標準器名：4 行目と同じです') &&
+    await KK(() => !window.KK.repo.assets.list().some((a) => a.serial === 'BS-198812-20')));
+  await ctRows().nth(6).locator('[data-ct-del]').click();
+  check('新しい行は ✕ で外せる（最後に空の行が残る）', await ctRows().count() === 7 && await last().locator('[data-ct="stdName"]').inputValue() === '');
+  await page.fill('#assetForm [data-prop="stdName"]', 'ブロックゲージ③'); await page.waitForTimeout(100);
+  check('セットの名前を変えると、自動の行の名前も付け直す', await ctRows().nth(0).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ③-1' && await ctRows().nth(4).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ③-20');
+  await page.fill('#assetForm [data-prop="stdName"]', 'ブロックゲージ②'); await page.waitForTimeout(100);
+  await page.click('[data-submit]'); await page.waitForSelector('#assetForm', { state: 'detached' });
+  const saved = await KK(() => { const K = window.KK; const set = K.repo.assets.list().find((a) => a.serial === 'BS-198812');
+    return K.repo.assets.children(set.id).map((a) => ({ n: a.props.stdName, s: a.serial, loc: a.locationId === set.locationId, c: a.categoryId })); });
+  check('保存するとセットのあとに中身 3 個を足す（親・設置先はセットに合わせる）', saved.length === 6 && ['ブロックゲージ②-9', 'ブロックゲージ②-20', 'ブロックゲージ②-25'].every((n) => saved.some((x) => x.n === n && x.loc && x.c === 'cat-gb')) &&
+    saved.some((x) => x.s === 'BS-198812-20') && (await toastText()).includes('中身 3 個を追加'), JSON.stringify(saved));
   // ── 廃棄と取り消し ──
   await page.locator('tr:has(b.ident:text-is("校正用すきまゲージ①"))').click();
   await page.click('[data-more]'); await page.click('.menu__item:has-text("廃棄にする")'); await page.waitForTimeout(200);
@@ -272,9 +279,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('[data-submit]');
   await page.waitForSelector('#assetForm', { state: 'detached' });
   check('機器には型式で決める値を持たせず、型式の桁で表示する', await KK(() => { const a = window.KK.repo.assets.list().find((x) => x.mgmtNo === 'M-077'); return a.resolution === null && a.unit === null && !a.props.tolerance && window.KK.rules.digits(a) === 2; }));
-  // 型式を使わない分類（ブロックゲージ）：1 台ずつ入れる。最小表示量は分類の基本で決める
-  await page.click('#cta'); await page.waitForSelector('#assetForm');
-  await page.selectOption('[data-field="categoryId"]', 'cat-gb');
+  // 型式を使わない分類（ブロックゲージ）：1 台ずつの値。最小表示量は分類の基本で決める
+  await KK(() => window.KK.assetForm.openEdit(window.KK.repo.assets.list().find((a) => a.categoryId === 'cat-gb').id)); await page.waitForSelector('#assetForm');
   check('型式を使わない分類では最小表示量は分類の値を読むだけ（分類で決める）', await page.locator('#assetForm [data-goto-res]').count() === 1 && (await page.locator('#assetForm .roval').textContent()).includes('0.0001')
     && (await page.locator('[data-res-sample]').textContent()).includes('1.0000'));
   await page.fill('[data-prop="deviation"]', '0.1'); await page.locator('[data-prop="deviation"]').press('Tab');
@@ -948,17 +954,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('元に戻すと型式を使わない設定も戻る', await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gb'), 'model')));
   await page.keyboard.press('Escape');
 
-  // ── 分類の基本：親にする分類 ──
-  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gb' }));
-  check('分類の基本に「親にする分類」があり、ブロックゲージはブロックゲージセットの中', await page.inputValue('#setupWin [data-c="parentCategoryId"]') === 'cat-gbset' &&
-    (await page.locator('#setupWin .sv-basic__parent').textContent()).includes('親（ブロックゲージセット）が必須'));
-  await page.selectOption('#setupWin [data-c="parentCategoryId"]', ''); await page.waitForTimeout(250);
-  check('「なし」にすると親は必須でなくなる', await KK(() => !window.KK.repo.categories.get('cat-gb').parentCategoryId));
+  // ── 分類と型式：中身の分類はセットの画面で決め、左の一覧でセットの下に字下げして出す ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' })); await page.waitForSelector('#setupWin');
+  check('左の一覧で中身の分類はセットのすぐ下に字下げして「中身」と出る', await page.evaluate(() => { const a = document.querySelector('#setupWin .snav__cat[data-node="cat:cat-gbset"]'); const b = document.querySelector('#setupWin .snav__cat[data-node="cat:cat-gb"]');
+    return !!a && !!b && b.classList.contains('snav__cat--in') && b.textContent.includes('中身') && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+  check('セットの画面に「中身」の節があり、ブロックゲージが出る', (await page.locator('#setupWin .ccard').first().textContent()).includes('ブロックゲージ'));
+  await page.click('#setupWin [data-contents-add]'); await page.waitForTimeout(300);
+  const madeCat = await KK(() => window.KK.repo.categories.list().find((c) => c.parentCategoryId === "cat-gbset" && c.id !== "cat-gb"));
+  check('「中身の分類を作る」でセットの中に入る分類ができ、名前の欄に移る', !!madeCat && madeCat.kind === "standard" && await page.evaluate(() => document.activeElement?.dataset?.c === "name"), JSON.stringify(madeCat));
   await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
-  check('元に戻すと親にする分類も戻る', await KK(() => window.KK.repo.categories.get('cat-gb').parentCategoryId === 'cat-gbset'));
+  check('元に戻すと作った中身の分類は消える', await KK(() => window.KK.repo.categories.list().filter((c) => c.parentCategoryId === 'cat-gbset').length === 1));
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gb' })); await page.waitForTimeout(200);
+  check('中身の分類の画面では「〇〇の中身です」とセットへの道を出す', (await page.locator('#setupWin .cin').textContent()).includes('ブロックゲージセット') && await page.locator('#setupWin .cin [data-contents-detach]').count() === 1);
+  await page.click('#setupWin .cin [data-contents-detach]'); await page.waitForTimeout(250);
+  check('「中身をやめる」で単独の分類に戻る', await KK(() => !window.KK.repo.categories.get('cat-gb').parentCategoryId));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと中身に戻る', await KK(() => window.KK.repo.categories.get('cat-gb').parentCategoryId === 'cat-gbset'));
   check('自分を親にする分類は親にできない（輪にしない）', await KK(() => window.KK.setup.updateCategory('cat-gbset', { parentCategoryId: 'cat-gb' }).then(() => 'ok', (e) => e.message)).then((m) => m.includes('親にできません')));
   await page.keyboard.press('Escape');
-
   // ── 移し替え：大分類の共通項目（標準器は標準器名、番号のある標準器は管理番号も残す） ──
   await KK(async () => {
     const K = window.KK;

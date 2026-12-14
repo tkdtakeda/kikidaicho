@@ -27,12 +27,14 @@
     const modelHits = (c) => (q ? KK.repo.models.forCategory(c.id).filter((m) => norm(`${m.modelNo} ${m.name} ${KK.inherit.companyName(m.makerId)}`).includes(q)).length : 0);
     return `<label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-navq value="${esc(navQuery)}" placeholder="分類・型式で探す" aria-label="分類・型式で探す"></label>
       ${KK.kinds.list().map((k) => {
-        const cats = KK.repo.categories.list().filter((c) => c.kind === k.id).map((c) => ({ c, hits: modelHits(c), named: !q || norm(c.name).includes(q) })).filter((x) => x.named || x.hits);
+        // 中身の分類（セットの中に入る物）は、セットのすぐ下に字下げして並べる（入れ子の関係を位置で見せる）
+        const cats = KK.setupCatView.withContents(KK.repo.categories.list().filter((c) => c.kind === k.id))
+          .map(({ c, depth }) => ({ c, depth, hits: modelHits(c), named: !q || norm(c.name).includes(q) })).filter((x) => x.named || x.hits);
         if (q && !cats.length) return '';
         return `<button class="snav__kind" data-node="kind:${k.id}" aria-current="${node?.type === 'kind' && node.kind === k.id}" title="${esc(k.label)}の見分け方と共通の項目">
             <i class="fa-solid ${k.icon}"></i>${esc(k.label)}<span class="sub"><i class="fa-solid fa-fingerprint"></i>見分け方</span></button>
-          ${cats.map(({ c, hits }) => `<button class="mlist__item snav__cat" data-node="cat:${c.id}" aria-current="${node?.type === 'cat' && node.id === c.id}">
-            <span>${KK.conform.count(c.id) ? '<i class="fa-solid fa-triangle-exclamation snav__warn" title="直してほしい機器があります"></i>' : ''}${esc(c.name)}</span><span class="sub${hits ? ' snav__hit' : ''}" title="${hits ? '探す言葉に一致した型式' : '機器の台数と、登録した型式の数'}">${hits ? `型式 ${hits} 件が一致` : `${KK.repo.categories.usage(c.id)} 台・型式 ${KK.repo.models.forCategory(c.id).length}`}</span></button>`).join('')}
+          ${cats.map(({ c, hits, depth }) => `<button class="mlist__item snav__cat${depth ? ' snav__cat--in' : ''}" data-node="cat:${c.id}" aria-current="${node?.type === 'cat' && node.id === c.id}" style="--depth:${depth}"${depth ? ` title="${esc(KK.repo.categories.get(c.parentCategoryId)?.name || '')}の中身"` : ''}>
+            <span>${KK.conform.count(c.id) ? '<i class="fa-solid fa-triangle-exclamation snav__warn" title="直してほしい機器があります"></i>' : ''}${depth ? '<i class="fa-solid fa-turn-up fa-rotate-90 snav__in" aria-hidden="true"></i><span class="snav__inlabel">中身</span>' : ''}${esc(c.name)}</span><span class="sub${hits ? ' snav__hit' : ''}" title="${hits ? '探す言葉に一致した型式' : '機器の台数と、登録した型式の数'}">${hits ? `型式 ${hits} 件が一致` : `${KK.repo.categories.usage(c.id)} 台・型式 ${KK.repo.models.forCategory(c.id).length}`}</span></button>`).join('')}
           ${q ? '' : `<button class="btn btn--ghost btn--small snav__add" data-new-cat="${k.id}"><i class="fa-solid fa-plus"></i>分類を追加</button>`}`;
       }).join('') || '<div class="sub">該当する分類・型式はありません</div>'}`;
   }
@@ -232,6 +234,30 @@
   }
 
   // ── 直してほしい機器（型式とずれている値）──
+  /** セットの中身の分類を作り、その画面を開く（名前を入れてもらう） */
+  async function contentsAdd(parentId) {
+    try {
+      const { id, undo } = await S().createContents(parentId);
+      const p = KK.repo.categories.get(parentId);
+      select({ type: 'cat', id });
+      ctl.done(`「${p.name}」の中身の分類を作りました。名前と、1 個ずつ入れる項目（呼び寸法など）を決めてください`, undo);
+      const nm = win.querySelector('[data-c="name"]'); nm?.focus(); nm?.select();
+    } catch (e) { ctl.warn(e.message); }
+  }
+  /** 中身にする（parentId）／中身をやめる（null）。機器の親子はそのまま */
+  async function contentsLink(childId, parentId) {
+    const c = KK.repo.categories.get(childId); if (!c) return;
+    const before = KK.repo.categories.get(c.parentCategoryId);
+    try {
+      const undo = await S().updateCategory(childId, { parentCategoryId: parentId });
+      const p = KK.repo.categories.get(parentId);
+      const orphans = parentId ? S().orphanCount(childId) : 0;
+      ctl.done(parentId ? `「${c.name}」を「${p.name}」の中身にしました${orphans ? `。セットに入っていない機器が ${orphans} 台あります（編集でセットを選んでください）` : ''}`
+        : `「${c.name}」を「${before?.name || ''}」の中身でなくしました（単独で登録できます）`, undo, orphans ? { warn: true } : {});
+      render();
+    } catch (e) { ctl.warn(e.message); render(); }
+  }
+
   /** 分類を大分類の共通の項目どおりにする（分類の画面・大分類の画面のどちらからでも） */
   async function followKind(catId) {
     const c = KK.repo.categories.get(catId); if (!c) return;
@@ -316,6 +342,8 @@
       const go = t.closest('[data-goto]'); if (go) { goTo(go.dataset.goto); return; }
       const cf = t.closest('[data-conform]'); if (cf) { conformAct(cf); return; }
       const fk0 = t.closest('[data-follow-kind]'); if (fk0) { followKind(fk0.dataset.followKind); return; }
+      const ca = t.closest('[data-contents-add]'); if (ca) { contentsAdd(ca.dataset.contentsAdd); return; }
+      const cd = t.closest('[data-contents-detach]'); if (cd) { contentsLink(cd.dataset.contentsDetach, null); return; }
       if (t.closest('.fpop')) return;
       if (node?.type === 'kind') { KK.setupKindView.click(e, ctl, node.kind); return; }
       const cat = KK.repo.categories.get(node?.id); if (!cat) return;
@@ -337,6 +365,7 @@
       if (t.closest('.fpop')) return;
       if (node?.type === 'kind') { KK.setupKindView.change(e, ctl, node.kind); return; }
       if (t.matches('[data-c]')) { saveBasic(t); return; }
+      if (t.matches('[data-contents-adopt]') && t.value) { contentsLink(t.value, t.dataset.contentsAdopt); return; }
       if (t.matches('[data-new]')) { addModel(t); return; }
       if (t.closest('[data-date]') && e.isTrusted) return; // 日付は欄を出たときに保存する（下の focusout）。「今日」のボタンは自分で change を起こす
       if (t.closest('[data-mid]') && !t.matches('[data-combo-input]')) saveCell(t);

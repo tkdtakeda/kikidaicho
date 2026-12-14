@@ -112,7 +112,21 @@
       await repo().categories.save(c);
       return { id: c.id, undo: () => repo().commit([repo().del('categories', c.id)], 'categories') };
     },
-    /** 分類の基本（名前・大分類・周期・校正区分・単位・最小表示量）を 1 つ変える */
+    /**
+     * セットの中身の分類を作る。名前は「〇〇の中身」、大分類・周期・校正区分・単位・最小表示量はセットに合わせ、型式は使わない
+     * （型式はセットの側で選ぶ）。{ id, undo }
+     */
+    async createContents(parentId) {
+      const p = repo().categories.get(parentId) || fail('分類が見つかりません');
+      const names = new Set(repo().categories.list().map((c) => nrm(c.name)));
+      let name = `${p.name}の中身`; for (let i = 2; names.has(nrm(name)); i++) name = `${p.name}の中身 ${i}`;
+      const order = (p.order ?? 0) + 0.5;
+      const c = { id: U.uid('c'), name, kind: p.kind, parentCategoryId: p.id, intervalMonths: p.intervalMonths, calType: p.calType, unit: p.unit, resolution: p.resolution || KK.num.RAW,
+        builtins: { model: { use: false } }, fields: [], order, sample: false };
+      await repo().categories.save(c);
+      return { id: c.id, undo: () => repo().commit([repo().del('categories', c.id)], 'categories') };
+    },
+    /** 分類の基本（名前・大分類・周期・校正区分・単位・最小表示量・中身の関係）を 1 つ変える */
     async updateCategory(id, patch) {
       const before = repo().categories.get(id); if (!before) fail('分類が見つかりません');
       const next = checkCategory({ ...clone(before), ...patch });

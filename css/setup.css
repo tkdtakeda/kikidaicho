@@ -215,3 +215,18 @@ body.is-sorting { user-select: none; -webkit-user-select: none; }
 .kdiff-table .kdiff__note { margin-top: 2px; font-size: var(--font-size-small); }
 .sv-basic__parent { grid-column: span 2; }
 .hint--warn { color: var(--color-warn); display: flex; gap: 4px; align-items: baseline; }
+
+/* ── セットの中身（入れ子の分類）：左の一覧で字下げし、「中身」の札で関係を言う ── */
+.snav__cat--in { padding-left: calc(var(--space-4) + var(--depth, 1) * 14px); }
+.snav__in { color: var(--color-text-sub); font-size: 10px; margin-right: 4px; }
+.snav__inlabel { font-size: 10px; color: var(--color-primary); border: 1px solid var(--color-primary-line); border-radius: 999px; padding: 0 5px; margin-right: 4px; font-weight: 400; }
+.cin { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-m); font-size: var(--font-size-small); }
+.cin > i { color: var(--color-primary); margin-top: 3px; }
+.cin > span:nth-child(2) { flex: 1; }
+.cin__acts { display: flex; gap: var(--space-1); flex-shrink: 0; }
+.ccard { border: 1px solid var(--color-border); border-left: 3px solid var(--color-primary); border-radius: var(--radius-m); padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); max-width: 820px; }
+.ccard__head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: 2px; font-weight: 600; }
+.ccard__head > i { color: var(--color-primary); }
+.ccard__head .spacer { flex: 1; }
+.ccard__add { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.input--small { height: calc(var(--control-height) - 6px); font-size: var(--font-size-small); width: auto; }

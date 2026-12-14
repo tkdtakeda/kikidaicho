@@ -13,7 +13,8 @@
   // ── 選択肢 ──
   function categoryOptions(sel) {
     return KK.kinds.list().map((k) => {
-      const cats = KK.repo.categories.list().filter((c) => c.kind === k.id);
+      // セットの中身の分類は、セットの登録の窓の「中身」の表で入れる（単独では選ばない）
+      const cats = KK.repo.categories.list().filter((c) => c.kind === k.id && (!c.parentCategoryId || c.id === sel));
       return cats.length ? `<optgroup label="${esc(k.label)}">${cats.map((c) => `<option value="${c.id}"${c.id === sel ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>` : '';
     }).join('');
   }
@@ -218,11 +219,19 @@
         ${ownFields(cat).length ? `<div class="form-sep">${esc(cat.name)} の項目</div>` : ''}
         ${ownFields(cat).map((f) => `<div class="field ${f.type === 'longtext' ? 'span-6' : 'span-2'}"><label>${esc(f.label)}${f.required ? '<span class="req">*</span>' : ''}</label>
           ${KK.fieldTypes.get(f.type)?.input(f, v.props?.[f.key] ?? '', ctxAsset(v)) || ''}</div>`).join('')}
+        ${KK.contentsTable.html(setCtx(v), ctx.ctSnap)}
         <div class="field span-6"><label>備考</label><textarea class="input input--area" data-field="note" rows="2">${esc(v.note)}</textarea></div>
         ${ctx.mode === 'new' ? `<div class="field span-6"><label>写真・書類</label>
           <label class="drop" data-form-drop><i class="fa-solid fa-image"></i> Ctrl+V で貼り付け／ドラッグ＆ドロップ／<u>ファイルを選ぶ</u><input type="file" multiple hidden accept="image/*,application/pdf"></label>
           <div class="pending">${ctx.pending.map((f, i) => `<span class="pending__item"><i class="fa-solid fa-paperclip"></i>${esc(f.name)}<button type="button" class="btn btn--ghost btn--icon" data-unpend="${i}" title="外す"><i class="fa-solid fa-xmark"></i></button></span>`).join('')}</div></div>` : ''}
       </form>`;
+  }
+
+  /** 中身の表に渡すセットの値（入力中の値で決める） */
+  function setCtx(v) {
+    const cat = KK.repo.categories.get(v.categoryId);
+    const parent = v.parentId && KK.repo.assets.get(v.parentId);
+    return { cat, setId: ctx.id, setIdent: cat ? KK.fieldValue(v, specOf(v).fid) : '', locationId: parent ? parent.locationId : v.locationId, state: v.state };
   }
 
   function footHtml() {
@@ -280,9 +289,11 @@
   }
 
   /** 値を保ったまま描き直す（分類や親を変えたとき） */
-  function rerender(v) {
+  function rerender(v, { freshContents = false } = {}) {
     const focusKey = document.activeElement?.dataset?.field;
+    ctx.ctSnap = freshContents ? null : KK.contentsTable.snapshot(win);
     win.querySelector('.floating__body').innerHTML = bodyHtml(v);
+    ctx.ctSnap = null;
     mountStd();
     applyPlaceholders(v);
     win.querySelectorAll('[data-num]').forEach(formatNum);
@@ -318,14 +329,16 @@
     if (bad) { bad.focus(); KK.toast('一覧にない名前があります。候補から選ぶか、欄の下の案内から台帳に足してください', { kind: 'warn' }); return; }
     const v = read();
     const err = { ...R.validate(v, ctx.id), ...formErrors(v) };
-    const first = showErrors(err);
+    const first = showErrors(err) || KK.contentsTable.validate(win, setCtx(v));
     if (first) { (first.querySelector?.('input') || first).focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
     try {
       const saved = await KK.assetService.save(v, ctx.id);
       for (const f of ctx.pending) {
         await KK.repo.attachments.add({ id: KK.util.uid('f'), assetId: saved.id, name: f.name || '貼り付け.png', type: f.type, size: f.size, blob: f, createdAt: KK.util.nowIso() });
       }
-      const label = `${R.category(saved).name} ${R.identity(saved)}`;
+      const ct = await KK.contentsTable.save(win, saved);
+      const ctText = ct.added || ct.updated ? `（中身 ${[ct.added ? `${ct.added} 個を追加` : '', ct.updated ? `${ct.updated} 個を更新` : ''].filter(Boolean).join('・')}）` : '';
+      const label = `${R.category(saved).name} ${R.identity(saved)}${ctText}`;
       KK.bus.emit('asset:saved', { id: saved.id });
       if (ctx.mode === 'new' && saved.parentId) KK.state.toggleExpanded(KK.repo.assets.topOf(saved.id).id, true);
       KK.repo.settings.set('lastCategoryId', saved.categoryId).catch(() => {});
@@ -333,7 +346,7 @@
       if (ctx.mode === 'new' && ctx.cont) {
         KK.toast(`${label} を登録しました（続けて入力できます）`);
         ctx.pending = [];
-        rerender({ ...v, mgmtNo: '', serial: '', props: {}, note: '' });
+        rerender({ ...v, mgmtNo: '', serial: '', props: {}, note: '' }, { freshContents: true });
         KK.flash(win.querySelector('.floating__head'));
         win.querySelector(KK.fieldSelector(specOf(saved).fid))?.focus();
       } else {
@@ -346,9 +359,11 @@
     }
   }
 
-  function open(v, mode, id, title, standards = []) {
+  function open(v, mode, id, title, standards = [], { focusContents = false } = {}) {
     ctx = { mode, id: id || null, pending: [], cont: ctx?.cont || false, lastLoc: v.locationId, std: { selected: standards.slice(), open: false, query: '', error: '' } };
-    win = KK.floating({ id: 'assetForm', title, icon: mode === 'new' ? 'fa-plus' : 'fa-pen', width: 600, body: '', foot: footHtml() });
+    // 中身の表がある分類（セット）は、表が収まる幅で開く
+    const wide = KK.contentsTable.has(KK.repo.categories.get(v.categoryId));
+    win = KK.floating({ id: 'assetForm', title, icon: mode === 'new' ? 'fa-plus' : 'fa-pen', width: wide ? 760 : 600, body: '', foot: footHtml() });
     win.querySelector('.floating__body').innerHTML = bodyHtml(v);
     mountStd();
     applyPlaceholders(v);
@@ -362,6 +377,11 @@
       calibrator: KK.directoryUi.companySource('calibrator')
     });
     wire();
+    KK.contentsTable.wire(win, () => setCtx(read()));
+    if (focusContents) {
+      setTimeout(() => { const box = win.querySelector('[data-ct-cat]'); const el = box && [...box.querySelectorAll('[data-ct-row]')].pop()?.querySelector('[data-ct]'); if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); KK.flash(box); } }, 0);
+      return;
+    }
     setTimeout(() => (mode === 'new' && v.categoryId && KK.repo.categories.get(v.categoryId) ? win.querySelector(KK.fieldSelector(specOf(v).fid)) : win.querySelector('[data-field="categoryId"]'))?.focus(), 0);
   }
 
@@ -383,7 +403,11 @@
     }, 250);
     win.addEventListener('input', (e) => {
       const id = e.target.dataset.field || e.target.dataset.prop;
-      if (id && liveFields(read()).includes(id)) live();
+      if (!id) return;
+      const v = read();
+      if (liveFields(v).includes(id)) live();
+      // セットの名前を変えたら、中身の自動の名前も付け直す
+      if (KK.repo.categories.get(v.categoryId) && id === specOf(v).fid) KK.contentsTable.syncNames(win, setCtx(v));
     });
     // 英数字の欄：出たら全角を半角に直す
     win.addEventListener('focusout', (e) => {
@@ -518,22 +542,23 @@
     openNew(preset = {}) {
       const st = KK.state.get();
       const parent = preset.parentId && KK.repo.assets.get(preset.parentId);
+      // セットの中身は、セットの窓の「中身」の表で入れる
+      if (parent && KK.contentsTable.has(R.category(parent))) { KK.assetForm.openEdit(parent.id, { focusContents: true }); return; }
       const siblings = parent ? KK.repo.assets.children(parent.id) : [];
       const lastCat = KK.repo.settings.get('lastCategoryId', '');
-      // 子の分類：前の子と同じ → 親の分類の中に入れる分類（例：セットならゲージ） → 前回の分類
-      const childCat = parent && KK.repo.categories.list().find((c) => c.parentCategoryId === parent.categoryId)?.id;
-      const fallback = KK.repo.categories.get(lastCat) && !(KK.repo.categories.get(lastCat).parentCategoryId && !parent) ? lastCat : KK.repo.categories.list().find((c) => !c.parentCategoryId)?.id;
-      const categoryId = preset.categoryId || siblings[siblings.length - 1]?.categoryId || childCat || fallback;
+      // 子の分類：前の子と同じ → 前回の分類（セットの中身の分類は除く）
+      const fallback = KK.repo.categories.get(lastCat) && !KK.repo.categories.get(lastCat).parentCategoryId ? lastCat : KK.repo.categories.list().find((c) => !c.parentCategoryId)?.id;
+      const categoryId = preset.categoryId || siblings[siblings.length - 1]?.categoryId || fallback;
       const locationId = parent ? parent.locationId : (st.locationId !== 'ALL' ? st.locationId : '');
       if (!KK.repo.categories.list().length) { KK.toast('先に「分類と型式」で分類を作ってください', { kind: 'warn' }); KK.setupUi.open(); return; }
       if (!KK.repo.locations.list().length) { KK.toast('先に設置先を作ってください', { kind: 'warn' }); KK.masters.openLocations(); return; }
       open({ categoryId, locationId, parentId: parent?.id || '', state: KK.storage.isLoc(locationId) ? 'stored' : 'active', props: {}, mgmtNo: '', serial: '', model: '', maker: preset.maker || '', note: '', lastCalDate: '' },
         'new', null, parent ? `${R.identity(parent)} の構成に追加` : '個体を登録');
     },
-    openEdit(id) {
+    openEdit(id, opts = {}) {
       const a = KK.repo.assets.get(id); if (!a) return;
       open({ ...a, parentId: a.parentId || '', intervalMonths: a.intervalMonths ?? '' }, 'edit', id, `${R.category(a).name} ${R.identity(a)} を編集`,
-        KK.trace.currentCalEvent(a)?.standards || []);
+        KK.trace.currentCalEvent(a)?.standards || [], opts);
     },
     openCopy(id) {
       const a = KK.repo.assets.get(id); if (!a) return;

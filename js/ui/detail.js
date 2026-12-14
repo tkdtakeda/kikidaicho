@@ -188,7 +188,7 @@
             </dl></section>
           ${traceHtml(a)}
           ${hasTree ? `<section class="detail__section"><h4><i class="fa-solid fa-sitemap"></i>構成（一緒に持ち運ぶ単位）
-              <button class="btn btn--ghost btn--small" data-add-child><i class="fa-solid fa-plus"></i>子を追加</button></h4>${treeHtml(top, a.id)}</section>` : ''}
+              <button class="btn btn--ghost btn--small" data-add-child><i class="fa-solid fa-plus"></i>${KK.contentsTable.has(R.category(top)) ? '中身を入れる' : '子を追加'}</button></h4>${treeHtml(top, a.id)}</section>` : ''}
           <section class="detail__section"><h4><i class="fa-solid fa-paperclip"></i>写真・書類</h4>
             <div class="attach" data-attach tabindex="0" aria-label="写真・書類（Ctrl+V で貼り付け、ドラッグ＆ドロップ、ファイル選択）">
               <div class="attach__list"><span class="sub">読み込み中…</span></div>
@@ -241,7 +241,7 @@
       KK.toast(`${R.identity(a)}${kids.length ? ` と構成 ${kids.length} 個` : ''}を${label}にしました`, { undo: () => KK.repo.restore({ assets: before }) });
     };
     KK.menu(anchor, [
-      { icon: 'fa-plus', label: '構成に子を追加', run: () => KK.assetForm.openNew({ parentId: a.id }) },
+      { icon: 'fa-plus', label: KK.contentsTable.has(R.category(a)) ? '中身を入れる（セットの窓）' : '構成に子を追加', run: () => KK.assetForm.openNew({ parentId: a.id }) },
       { icon: 'fa-copy', label: '複製して登録', run: () => KK.assetForm.openCopy(a.id) },
       { sep: true },
       { icon: 'fa-file-circle-check', label: '校正を記録', run: () => KK.calForm.open(a.id) },
