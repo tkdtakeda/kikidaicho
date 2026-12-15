@@ -241,7 +241,8 @@
     const labels = [...new Set(els.map((el) => names[el.dataset.cvk] || el.querySelector('label')?.childNodes[0]?.textContent.trim() || ''))].filter(Boolean);
     const set = KK.repo.assets.get(v.parentId);
     const fold = KK.util.el(`<details class="form-fold span-6" data-form-fold${ctx.foldOpen ? ' open' : ''}>
-      <summary><i class="fa-solid fa-box-open"></i>${esc(set ? R.identity(set) : 'セット')}と同じ項目<span class="sub">（${esc(labels.join('・'))}）押すと開いて、この中身だけ変えられます</span></summary>
+      <summary><i class="fa-solid fa-box-open"></i>${esc(set ? R.identity(set) : 'セット')}と同じ<span class="form-fold__free">入力不要</span><span class="sub">${esc(labels.join('・'))} ／ この中身だけ違うときに開く</span></summary>
+      <div class="form-fold__note"><i class="fa-solid fa-circle-info"></i>空欄のままで${esc(set ? R.identity(set) : 'セット')}の値を使います。この中身だけ違うときに入れてください</div>
       <div class="form-grid"></div></details>`);
     els.forEach((el) => fold.querySelector('.form-grid').appendChild(el));
     form.insertBefore(fold, form.querySelector(':scope > [data-cvk="f:note"], :scope > [data-cvk="att"]') || null);

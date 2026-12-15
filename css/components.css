@@ -170,7 +170,10 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .form-fold { grid-column: span 6; border: 1px solid var(--color-border); border-radius: var(--radius-m); background: var(--color-surface-sub); padding: 0 var(--space-3); }
 .form-fold > summary { cursor: pointer; padding: var(--space-2) 0; font-size: var(--font-size-small); font-weight: 600; color: var(--color-text-mid); list-style: revert; }
 .form-fold > summary i { margin: 0 4px; color: var(--color-primary); }
-.form-fold > summary .sub { font-weight: 400; margin-left: 4px; }
+.form-fold > summary .sub { font-weight: 400; margin-left: 6px; }
+.form-fold__free { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--radius-s); background: var(--color-ok-soft); color: var(--color-ok); font-size: 11px; line-height: 18px; }
+.form-fold__note { margin-bottom: var(--space-2); color: var(--color-text-sub); font-size: var(--font-size-small); }
+.form-fold__note i { margin-right: 4px; color: var(--color-primary); }
 .form-fold[open] { background: var(--color-surface); }
 .form-fold > .form-grid { padding-bottom: var(--space-3); }
 .pending { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); border-radius: var(--radius-m); }

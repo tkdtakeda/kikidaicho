@@ -277,7 +277,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('#detail [data-edit]'); await page.waitForSelector('#assetForm');
   const inFold = (sel) => page.locator(`#assetForm [data-form-fold] ${sel}`).count().then((n) => n > 0);
   check('中身の編集の窓では、セットと同じ値（前回校正日・校正区分など）を畳んで閉じておく', await page.getAttribute('#assetForm [data-form-fold]', 'open') === null &&
-    await inFold('[data-field="lastCalDate"]') && await inFold('[data-field="calType"]') && !(await inFold('[data-prop="nominal"]')) && (await page.locator('#assetForm [data-form-fold] summary').textContent()).includes('と同じ項目'));
+    await inFold('[data-field="lastCalDate"]') && await inFold('[data-field="calType"]') && !(await inFold('[data-prop="nominal"]')) && (await page.locator('#assetForm [data-form-fold] summary').textContent()).includes('入力不要'));
   await page.click('#assetForm [data-form-fold] summary'); await page.waitForTimeout(150);
   check('押せば開いて、この中身だけ変えられる', await page.locator('#assetForm [data-field="calType"]').isVisible());
   await page.click('#assetForm [data-close]'); await page.waitForTimeout(200);
