@@ -3,7 +3,7 @@
    ・大分類：見分け方と共通の項目（kind-view.js）
    ・分類：基本・1 台ずつ入れる項目・型式の表（category-view.js）
    変えたことはすぐに保存し、上の帯に「〇〇を保存しました ［元に戻す］」を出す（保存ボタンは持たない）。
-   開き方：KK.setupUi.open({ categoryId | kind | modelId, draft })
+   開き方：KK.setupUi.open({ categoryId | kind | modelId, draft, focus })　focus: 'childview' は「中身の詳細に出すもの」へ
    draft：機器の登録で一覧になかった型番。型式の表の点線の行に入れて待つ（Enter で追加 → 登録の欄が自動で選ぶ） */
 (function () {
   'use strict';
@@ -82,7 +82,7 @@
   function focusKey(el) {
     if (!el || !win?.contains(el)) return null;
     const row = el.closest('[data-mid]');
-    const attr = ['data-c', 'data-cell', 'data-new', 'data-mq', 'data-navq', 'data-skey'].find((a) => el.hasAttribute(a));
+    const attr = ['data-c', 'data-cell', 'data-new', 'data-mq', 'data-navq', 'data-skey', 'data-cv'].find((a) => el.hasAttribute(a));
     if (attr) return `${row ? `[data-mid="${row.dataset.mid}"] ` : ''}[${attr}="${CSS.escape(el.getAttribute(attr))}"]`;
     if (el.matches('[data-combo-input]') && row) return `[data-mid="${row.dataset.mid}"] [data-combo-input]`;
     return null;
@@ -258,6 +258,19 @@
     } catch (e) { ctl.warn(e.message); render(); }
   }
 
+  /** 中身の詳細に出す・隠す（すぐ保存） */
+  async function childViewSet(box) {
+    const cat = KK.repo.categories.get(node?.id); if (!cat) return;
+    const it = KK.childView.items(cat).find((x) => x.key === box.dataset.cv);
+    quiet++;
+    try {
+      const undo = await KK.childView.set(cat.id, box.dataset.cv, box.checked);
+      ctl.done(`中身の詳細で「${it?.label || ''}」を${box.checked ? '出す' : '隠す'}ようにしました`, undo);
+    } catch (e) { ctl.warn(e.message); } finally { quiet--; }
+    render();
+    KK.flash(win.querySelector(`[data-cv="${CSS.escape(box.dataset.cv)}"]`)?.closest('label'));
+  }
+
   /** 分類を大分類の共通の項目どおりにする（分類の画面・大分類の画面のどちらからでも） */
   async function followKind(catId) {
     const c = KK.repo.categories.get(catId); if (!c) return;
@@ -366,6 +379,7 @@
       if (node?.type === 'kind') { KK.setupKindView.change(e, ctl, node.kind); return; }
       if (t.matches('[data-c]')) { saveBasic(t); return; }
       if (t.matches('[data-contents-adopt]') && t.value) { contentsLink(t.value, t.dataset.contentsAdopt); return; }
+      if (t.matches('[data-cv]')) { childViewSet(t); return; }
       if (t.matches('[data-new]')) { addModel(t); return; }
       if (t.closest('[data-date]') && e.isTrusted) return; // 日付は欄を出たときに保存する（下の focusout）。「今日」のボタンは自分で change を起こす
       if (t.closest('[data-mid]') && !t.matches('[data-combo-input]')) saveCell(t);
@@ -469,7 +483,7 @@
   }
 
   KK.setupUi = {
-    open({ categoryId, kind, modelId, draft, goto, back } = {}) {
+    open({ categoryId, kind, modelId, draft, goto, back, focus } = {}) {
       backWin = back || null;
       const m = modelId && KK.repo.models.get(modelId);
       if (m) node = { type: 'cat', id: m.categoryId };
@@ -493,6 +507,10 @@
         tr?.classList.add('is-hit'); tr?.scrollIntoView({ block: 'nearest' }); tr?.querySelector('[data-cell="modelNo"]')?.focus();
       }
       if (goto) goTo(goto);
+      if (focus === 'childview') {
+        const sec = win.querySelector('[data-cv-sec]');
+        if (sec) { sec.scrollIntoView({ block: 'start' }); KK.flash(sec); sec.querySelector('input')?.focus(); }
+      }
       if (draft && node?.type === 'cat') {
         const el = win.querySelector('[data-new="modelNo"]');
         if (el) {

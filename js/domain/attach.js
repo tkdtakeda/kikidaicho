@@ -56,12 +56,23 @@
         ...(kind === CERT ? { date: extra.date ?? (asset?.lastCalDate || '') } : {}), ...extra
       };
     },
-    /** 並び：種類の順（外観写真が先）→ 付けた順 */
+    /**
+     * 並び：種類の順（外観写真が先）→ 付けた順。
+     * 校正証明書だけは校正日の新しい順（毎回の校正で増えていくので、いちばん見る最新を先頭にする）
+     */
     sort(list) {
       const order = attach.kinds();
       const rank = (x) => { const i = order.indexOf(attach.kindOf(x)); return i < 0 ? order.length : i; };
-      return list.slice().sort((a, b) => rank(a) - rank(b) || String(a.createdAt).localeCompare(String(b.createdAt)));
+      const byDate = (a, b) => (attach.dateOf(b) || '').localeCompare(attach.dateOf(a) || '') || String(b.createdAt).localeCompare(String(a.createdAt));
+      return list.slice().sort((a, b) => rank(a) - rank(b)
+        || (attach.kindOf(a) === CERT && attach.kindOf(b) === CERT ? byDate(a, b) : String(a.createdAt).localeCompare(String(b.createdAt))));
     },
+    /** 校正証明書だけを新しい順に */
+    certs: (list) => attach.sort(list.filter((x) => attach.kindOf(x) === CERT)),
+    /** いちばん新しい校正証明書（無ければ null） */
+    latestCert: (list) => attach.certs(list)[0] || null,
+    /** その回の校正の証明書：記録から付けたもの、または校正日が同じもの */
+    forEvent: (list, e) => attach.certs(list).filter((x) => x.eventId === e.id || (!x.eventId && attach.dateOf(x) === e.date)),
     /** 代表の外観写真 */
     mainPhoto(list) {
       const photos = list.filter((x) => attach.kindOf(x) === PHOTO && isImage(x));

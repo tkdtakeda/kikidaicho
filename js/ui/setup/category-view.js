@@ -190,7 +190,8 @@
 
   function html(cat, q = '', opt = {}) {
     const list = items(cat);
-    return basicHtml(cat) + inNoticeHtml(cat) + conformHtml(cat, opt.conformOpen) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q) + (cat.parentCategoryId ? '' : contentsSecHtml(cat)); // 中身の中身は作らない（入れ子は 1 段）
+    // 中身の分類は ③ で「詳細に出すもの」を選ぶ。セットの分類は ③ で中身を決める（中身の中身は作らない：入れ子は 1 段）
+    return basicHtml(cat) + inNoticeHtml(cat) + conformHtml(cat, opt.conformOpen) + assetSecHtml(cat, list) + modelSecHtml(cat, list, q) + (cat.parentCategoryId ? childViewSecHtml(cat) : contentsSecHtml(cat));
   }
 
   // ── セットの中身（入れ子の分類）──
@@ -218,6 +219,21 @@
       <span class="cin__acts"><button type="button" class="btn btn--small" data-node="cat:${esc(p.id)}"><i class="fa-solid fa-arrow-up"></i>${esc(p.name)}を開く</button>
       <button type="button" class="btn btn--ghost btn--small" data-contents-detach="${esc(cat.id)}" title="この分類を${esc(p.name)}の中身でなくします（機器の親子はそのまま）">中身をやめる</button></span></div>`;
   }
+  /** ③（中身の分類）詳細に出すもの：セットと同じものを外して、中身だけの値を見やすくする */
+  function childViewSecHtml(cat) {
+    const CV = KK.childView;
+    const hidden = CV.hidden(cat);
+    const p = KK.repo.categories.get(cat.parentCategoryId);
+    const chip = (x) => `<label class="cvchip${hidden.has(x.key) ? '' : ' is-on'}"${x.hint ? ` title="${esc(x.hint)}"` : ''}><input type="checkbox" data-cv="${esc(x.key)}"${hidden.has(x.key) ? '' : ' checked'}>${esc(x.label)}</label>`;
+    const all = CV.items(cat);
+    return `<section class="sv-sec" data-cv-sec>
+      <div class="sv-sec__head"><h4><span class="sv-num">3</span>詳細に出すもの</h4>
+        <span class="sub">中身の詳細で出すものに印を付けます。外したものは隠します（${esc(p?.name || 'セット')}と同じ値を 1 個ずつ見せないため）。中身だけ違う値を持つときは、外していても出します</span></div>
+      <div class="cvgrp"><span class="cvgrp__label">区画</span>${all.filter((x) => x.group === 'sec').map(chip).join('')}</div>
+      <div class="cvgrp"><span class="cvgrp__label">項目</span>${all.filter((x) => x.group === 'field').map(chip).join('')}</div>
+    </section>`;
+  }
+
   /** ③ 中身：このセットの中に入る物（分類）。足す・ほかの分類を中身にする・やめる */
   function contentsSecHtml(cat) {
     const list = contentsOf(cat);

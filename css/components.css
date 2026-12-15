@@ -450,6 +450,24 @@ tr.is-err { background: var(--color-danger-soft); }
 .hero-photo__empty i { font-size: 22px; color: var(--color-primary); }
 .hero-photo__empty:hover, .hero-photo.is-over .hero-photo__empty { border-color: var(--color-primary); background: var(--color-primary-soft); }
 
+/* 校正証明書：最新の印・過去の分を畳む */
+.att__latest { position: absolute; top: 6px; left: 6px; z-index: 1; padding: 0 6px; border-radius: var(--radius-s); background: var(--color-primary); color: var(--color-on-primary); font-size: 11px; font-weight: 700; line-height: 18px; }
+.atts__past { margin-top: var(--space-2); }
+.atts__past > summary { cursor: pointer; list-style: revert; padding: 4px 0; color: var(--color-text-mid); font-size: var(--font-size-small); font-weight: 600; }
+.atts__past > summary i { margin-right: 4px; color: var(--color-primary); }
+.atts__past > .atts { margin-top: var(--space-2); }
+.ev-cert .btn { height: 22px; padding: 0 6px; font-size: 11px; vertical-align: 1px; }
+.ev-cert .btn i { color: var(--color-danger); }
+.due-card__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+[data-latest-cert] i { color: var(--color-danger); }
+
+/* 中身（セットの中の物）：校正はセットと同じ、の 1 行と、隠している項目の帯 */
+.inherit-card { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.inherit-card > span:first-of-type { flex: 1; min-width: 200px; }
+.inherit-card .tree-link { margin: 0 2px; font-weight: 600; }
+.cv-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-3); padding: 4px var(--space-2); border-radius: var(--radius-m); background: var(--color-surface-sub); color: var(--color-text-mid); font-size: var(--font-size-small); }
+.cv-bar > span { flex: 1; }
+
 /* 台帳の印 */
 .attmark { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; font-size: 11px; color: var(--color-text-sub); }
 

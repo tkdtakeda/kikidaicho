@@ -79,7 +79,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('▶ で構成の子を開ける', kids === 10, `${kids} 行`);
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ①-1"))').click();
   await page.waitForSelector('.drawer.is-open');
-  check('子の校正日は親を引き継ぐ', (await page.locator('.due-card').textContent()).includes('親'));
+  check('子の校正日は親を引き継ぐ（中身は「校正はセットと同じ」の 1 行）', (await page.locator('#detail .inherit-card').textContent()).includes('と同じ'));
   const tableW = await page.locator('.ledger').evaluate((e) => e.getBoundingClientRect().width);
   check('詳細を開いても表の幅は狭くならない（重ねて表示）', tableW > 900, `${Math.round(tableW)} px`);
   await shot('03-detail');
@@ -167,17 +167,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF');
   await page.click('.locnav__item--all');
-  check('外観写真のある機器は、台帳の行にカメラの印と件数が出る', (await page.locator('tr:has(b.ident:text-is("ブロックゲージ①")) .attmark').textContent()).trim() === '2' &&
+  check('外観写真のある機器は、台帳の行にカメラの印と件数が出る', (await page.locator('tr:has(b.ident:text-is("ブロックゲージ①")) .attmark').textContent()).trim() === '5' &&
     await page.locator('tr:has(b.ident:text-is("ブロックゲージ①")) .attmark .fa-camera').count() === 1);
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ①"))').click(); await page.waitForTimeout(400);
-  check('詳細の上に代表の外観写真が出て、写真・書類が次回期限のすぐ下に並ぶ', await page.locator('#detail [data-hero] img').count() === 1 && await page.locator('#detail .att').count() === 2 &&
+  check('詳細の上に代表の外観写真が出て、写真・書類が次回期限のすぐ下に並ぶ', await page.locator('#detail [data-hero] img').count() === 1 && await page.locator('#detail [data-atts] > .att').count() === 2 &&
     await page.evaluate(() => { const h = document.querySelector('#detail [data-att-host]'); const p = [...document.querySelectorAll('#detail .detail__section h4')].find((x) => x.textContent.includes('項目')); return !!(h.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }));
   const set1Cal = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455').lastCalDate);
-  check('校正証明書には校正日が付いている', await page.inputValue('#detail .att:has(option:checked:text-is("校正証明書")) [data-att-date]') === set1Cal);
+  check('校正証明書には校正日が付いている', await page.inputValue('#detail [data-atts] .att:has(option:checked:text-is("校正証明書")) [data-att-date]') === set1Cal);
   await page.click('#detail [data-hero-view]'); await page.waitForSelector('.viewer');
-  check('外観写真を押すと台帳の中で大きく見られる（1 / 2）', await page.locator('.viewer .viewer__img').count() === 1 && (await page.locator('.viewer__bar').textContent()).includes('1 / 2'));
+  check('外観写真を押すと台帳の中で大きく見られる（1 / 5）', await page.locator('.viewer .viewer__img').count() === 1 && (await page.locator('.viewer__bar').textContent()).includes('1 / 5'));
   await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
-  check('→ で次の書類（PDF）へ移り、その場に出す（保存・別のタブも付く）', await page.locator('.viewer .viewer__pdf').count() === 1 && (await page.locator('.viewer__bar').textContent()).includes('2 / 2') &&
+  check('→ で次の書類（PDF）へ移り、その場に出す（保存・別のタブも付く）', await page.locator('.viewer .viewer__pdf').count() === 1 && (await page.locator('.viewer__bar').textContent()).includes('2 / 5') &&
     await page.locator('.viewer a[download]').count() === 1 && await page.locator('.viewer a[target="_blank"]').count() === 1);
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   check('Esc で見るのを閉じ、詳細は開いたまま', await page.locator('.viewer').count() === 0 && await page.locator('#detail .detail__name').count() === 1);
@@ -219,6 +219,60 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('[data-submit]'); await page.waitForSelector('#assetForm', { state: 'detached' }); await page.waitForTimeout(300);
   check('「保存する」で写真・書類も保存され、詳細に出る', await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).some((x) => x.name === '編集で追加.png' && x.kind === '外観写真'), set2.id) &&
     await page.locator('#detail .att').count() === 4);
+
+  // ── 校正証明書：毎回の校正で増えても、最新を先に。過去の分は畳み、記録の行からも開ける ──
+  await page.locator('tr:has(b.ident:text-is("ブロックゲージ①"))').click(); await page.waitForTimeout(400);
+  const set1 = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455'));
+  const pastDates = await page.$$eval('#detail [data-att-past] [data-att-date]', (l) => l.map((x) => x.value));
+  check('並びには最新の証明書だけを「最新」の印付きで出し、過去の 3 件は新しい順に畳む', await page.locator('#detail [data-atts] .att__latest').count() === 1 &&
+    await page.inputValue('#detail [data-atts] [data-att-date]') === set1.lastCalDate && pastDates.length === 3 && pastDates.every((d, i) => d < set1.lastCalDate && (!i || d < pastDates[i - 1])) &&
+    await page.getAttribute('#detail [data-att-past]', 'open') === null, pastDates.join(','));
+  check('次回期限の札に「最新の証明書」が出る', await page.locator('#detail .due-card [data-latest-cert]').isVisible());
+  await page.click('#detail .due-card [data-latest-cert]'); await page.waitForSelector('.viewer');
+  check('「最新の証明書」で最新を開き、← → で過去の証明書をたどれる（1 / 4）', (await page.locator('.viewer__bar').textContent()).includes(set1.lastCalDate) && (await page.locator('.viewer__bar').textContent()).includes('1 / 4'));
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
+  check('→ で 1 回前の証明書', (await page.locator('.viewer__bar').textContent()).includes(pastDates[0]));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  check('記録の校正の行に、その回の証明書を開くボタンが付く', await page.locator('#detail .timeline [data-ev-cert-open]').count() === 2);
+  await page.locator('#detail .timeline [data-ev-cert-open]').nth(1).click(); await page.waitForSelector('.viewer');
+  check('記録の行から、その回（1 回前）の証明書を開ける', (await page.locator('.viewer__bar').textContent()).includes(pastDates[0]));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.setInputFiles('#detail .atts__add input', { name: '今回の証明書.pdf', mimeType: 'application/pdf', buffer: PDF }); await page.waitForTimeout(400);
+  const newCert = await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).find((x) => x.name === '今回の証明書.pdf'), set1.id);
+  check('同じ校正日の証明書がもうあれば、校正日を直すか「校正を記録」を案内する（校正日の欄に移る）', (await toastText()).includes('既にあります') &&
+    await page.locator('.toast .toast__act:has-text("校正を記録")').count() === 1 && await page.evaluate((id) => document.activeElement?.closest('[data-att]')?.dataset.att === id && document.activeElement.matches('[data-att-date]'), newCert.id));
+  await page.locator('.toast .toast__act').last().click(); await page.waitForSelector('#calForm');
+  check('案内から「校正を記録」の窓を開ける', await page.locator('#calForm').count() === 1);
+  await page.click('#calForm [data-close]'); await page.waitForTimeout(200);
+  await page.click(`#detail [data-att="${newCert.id}"] [data-att-del]`); await page.waitForTimeout(300);
+
+  // ── 中身（セットの中の物）：セットと同じものは隠し、中身だけの値を見せる ──
+  await KK(() => window.KK.ledger.select(window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455-01').id)); await page.waitForTimeout(400);
+  const dts = async () => page.$$eval('#detail .props dt', (l) => l.map((x) => x.textContent));
+  check('中身の詳細では期限の札の代わりに「校正はセットと同じ」の 1 行を出す', await page.locator('#detail .due-card').count() === 0 &&
+    (await page.locator('#detail .inherit-card').textContent()).includes('ブロックゲージ①') && (await page.locator('#detail .cv-bar').textContent()).includes('隠しています'));
+  check('記録・メーカー・校正区分は隠し、呼び寸法などは出す', !(await dts()).some((t) => /メーカー|校正区分/.test(t)) && (await dts()).some((t) => t.includes('呼び寸法')) &&
+    await page.locator('#detail .detail__section h4:has-text("記録")').count() === 0);
+  check('写真・書類はセットの校正証明書を開く入口を出す', await page.locator('#detail .inherit-card [data-latest-cert]').isVisible() && await page.locator('#detail [data-att-host]').isHidden());
+  await page.click('#detail .inherit-card [data-latest-cert]'); await page.waitForSelector('.viewer');
+  check('中身から、セットの最新の校正証明書を開ける', (await page.locator('.viewer__bar').textContent()).includes(set1.lastCalDate) && (await page.locator('.viewer__bar').textContent()).includes('1 / 4'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.click('#detail [data-cv-all]'); await page.waitForTimeout(200);
+  check('「すべて見る」で隠したものも出し、「隠す」で戻す', await page.locator('#detail .due-card').count() === 1 && await page.locator('#detail .detail__section h4:has-text("記録")').count() === 1);
+  await page.click('#detail [data-cv-all]'); await page.waitForTimeout(200);
+  check('（戻した）', await page.locator('#detail .due-card').count() === 0);
+  await KK(() => window.KK.ledger.select(window.KK.repo.assets.list().find((a) => a.serial === 'BS-198812-08').id)); await page.waitForTimeout(300);
+  check('中身だけ違う値（校正区分の上書き）は、隠す設定でも出す', (await dts()).some((t) => t.includes('校正区分')));
+  await KK(() => window.KK.ledger.select(window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455-01').id)); await page.waitForTimeout(300);
+  await page.$$eval('.toast', (l) => l.forEach((t) => t.remove()));
+  await page.click('#detail [data-cv-setup]'); await page.waitForSelector('#setupWin [data-cv-sec]');
+  check('「出すものを選ぶ」で、中身の分類の「詳細に出すもの」を開く', await page.locator('#setupWin [data-cv="history"]').isChecked() === false && await page.locator('#setupWin [data-cv="f:p:nominal"]').isChecked());
+  await page.check('#setupWin [data-cv="history"]'); await page.waitForTimeout(300);
+  check('印を付けるとすぐ保存され、中身の詳細に記録が出る', await KK(() => !window.KK.repo.categories.get('cat-gb').childHide.includes('history')) &&
+    await page.locator('#detail .detail__section h4:has-text("記録")').count() === 1 && (await page.locator('#setupWin .setup__status').textContent()).includes('記録'));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(300);
+  check('元に戻すで隠す設定に戻る', await KK(() => window.KK.childView.hidden(window.KK.repo.categories.get('cat-gb')).has('history')) && await page.locator('#detail .detail__section h4:has-text("記録")').count() === 0);
+  await page.click('#setupWin [data-close]'); await page.waitForTimeout(200);
 
   // ── 廃棄と取り消し ──
   await page.locator('tr:has(b.ident:text-is("校正用すきまゲージ①"))').click();
@@ -420,11 +474,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   const setRow2 = page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))');
   if (await setRow2.locator('.fa-caret-right').count()) await setRow2.locator('[data-toggle]').click();
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②-1"))').click();
+  await page.click('#detail [data-cv-all]'); await page.waitForTimeout(200); // 中身で隠している引き継ぎの値も出す
   let spec = (await page.locator('.detail .props').nth(1).textContent()).replace(/\s+/g, ' ');
   check('子は親の校正区分・校正会社・メーカーを引き継ぐ（札「親」）', spec.includes('外部親') && spec.includes('サンプル校正サービス親') && spec.includes('サンプル精機親'), spec.slice(0, 160));
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②-8"))').click();
   spec = (await page.locator('.detail .props').nth(1).textContent()).replace(/\s+/g, ' ');
   check('特定の 1 つだけ社内に上書きできる（校正会社は出ない）', spec.includes('校正区分 社内') && !spec.includes('校正会社'), spec.slice(0, 200));
+  await page.click('#detail [data-cv-all]'); await page.waitForTimeout(200);
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))').click();
   await page.click('.detail [data-open-company]');
   await page.waitForSelector('#companyCard');

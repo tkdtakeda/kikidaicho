@@ -213,6 +213,11 @@
       const set1 = b.asset({ categoryId: 'cat-gbset', locationId: room, serial: 'BS-210455', model: 'BG-47 0級 47個組', maker: 'サンプル精機', calibrator: 'サンプル校正サービス', daysLeft: 70, props: { stdName: 'ブロックゲージ①', grade: '0級', pieces: 47, certNo: 'JCSS-0123-24' } });
       b.attach(set1, '外観写真', sampleSvg('ブロックゲージセット ①（47 個組）', 'gbset'), 'ブロックゲージ①_外観.svg', { main: true });
       b.attach(set1, '校正証明書', samplePdf(['Calibration Certificate (sample)', 'Certificate No. JCSS-0123-24', 'Item: Gauge block set 47 pcs, grade 0', 'Serial No. BS-210455', `Date of calibration: ${set1.lastCalDate}`, 'Result: within tolerance']), 'JCSS-0123-24_校正証明書.pdf', { date: set1.lastCalDate });
+      // 毎回の校正で増える証明書の例：前回・前々回・その前（並びには最新だけを出し、残りは「過去の校正証明書」に畳む）
+      const cals = b.out.events.filter((e) => e.assetId === set1.id && e.type === 'calibration').map((e) => e.date).sort().reverse();
+      const iv = (Number(cals[0].slice(0, 4)) - Number(cals[1].slice(0, 4))) * 12 + Number(cals[0].slice(5, 7)) - Number(cals[1].slice(5, 7));
+      const olds = [1, 2, 3].map((k) => KK.util.addMonths(cals[0], -iv * k));
+      olds.forEach((d, i) => b.attach(set1, '校正証明書', samplePdf(['Calibration Certificate (sample)', `Certificate No. JCSS-0123-${23 - i}`, 'Item: Gauge block set 47 pcs, grade 0', 'Serial No. BS-210455', `Date of calibration: ${d}`, 'Result: within tolerance']), `JCSS-0123-${23 - i}_校正証明書.pdf`, { date: d }));
       [1, 2, 5, 10, 20].forEach((n, i) => b.asset({ categoryId: 'cat-gb', locationId: room, parentId: set1.id, serial: `BS-210455-${String(n).padStart(2, '0')}`, lastCalDate: i === 3 ? undefined : '', daysLeft: 12, props: { stdName: `ブロックゲージ①-${n}`, nominal: n, deviation: Number((b.rnd() * 0.2 - 0.1).toFixed(2)) } }));
       const set2 = b.asset({ categoryId: 'cat-gbset', locationId: room, serial: 'BS-198812', model: 'BG-32 1級 32個組', maker: 'サンプル精機', calibrator: 'サンプル校正サービス', daysLeft: 400, props: { stdName: 'ブロックゲージ②', grade: '1級', pieces: 32 } });
       [1, 3, 8].forEach((n) => b.asset({ categoryId: 'cat-gb', locationId: room, parentId: set2.id, serial: `BS-198812-${String(n).padStart(2, '0')}`, lastCalDate: '', props: { stdName: `ブロックゲージ②-${n}`, nominal: n }, ...(n === 8 ? { calType: 'internal', note: 'このゲージだけ社内で比較校正している（校正区分を上書き）' } : {}) }));

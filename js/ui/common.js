@@ -12,16 +12,18 @@
     const icon = { ok: 'fa-circle-check', warn: 'fa-triangle-exclamation', danger: 'fa-circle-xmark', info: 'fa-circle-info' }[kind];
     const t = el(`<div class="toast toast--${kind}" role="status">
       <i class="fa-solid ${icon}"></i><span class="toast__msg">${esc(message)}</span>
+      ${opt.action ? `<button class="btn btn--ghost toast__act"><i class="fa-solid ${opt.action.icon || 'fa-arrow-right'}"></i>${esc(opt.action.label)}</button>` : ''}
       ${opt.undo ? '<button class="btn btn--ghost toast__undo"><i class="fa-solid fa-rotate-left"></i>元に戻す</button>' : ''}
       <button class="btn btn--ghost btn--icon toast__close" title="閉じる"><i class="fa-solid fa-xmark"></i></button></div>`);
     const close = () => { t.classList.add('is-leaving'); setTimeout(() => t.remove(), 200); };
     t.querySelector('.toast__close').onclick = close;
+    if (opt.action) t.querySelector('.toast__act').onclick = () => { close(); opt.action.run(); };
     if (opt.undo) t.querySelector('.toast__undo').onclick = async () => {
       close();
       try { await opt.undo(); KK.toast('元に戻しました', { kind: 'info' }); } catch (e) { KK.toast(`元に戻せませんでした：${e.message}`, { kind: 'danger' }); }
     };
     // 残す通知（警告・失敗・元に戻す付き）は閉じるまで出しておく。保存できた知らせなどは数秒で消す
-    const sticky = !!opt.undo || kind === 'warn' || kind === 'danger';
+    const sticky = !!opt.undo || !!opt.action || kind === 'warn' || kind === 'danger';
     t.dataset.sticky = sticky ? '1' : '';
     // 台帳の左下にそろえる（左のパネルを開いていても、その上には重ねない）
     const main = document.getElementById('ledger');

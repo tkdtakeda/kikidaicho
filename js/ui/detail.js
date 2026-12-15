@@ -8,6 +8,8 @@
 
   let root = null;
   let shownId = null;
+  let showAll = false; // 中身で隠したものも一時的に出す
+  let certList = []; // 「最新の証明書」で開く校正証明書（新しい順。中身はセットのもの）
 
   const propRow = (k, v) => `<dt>${esc(k)}</dt><dd>${v === '' || v == null ? '<span class="sub">—</span>' : v}</dd>`;
 
@@ -28,9 +30,12 @@
       const stds = KK.trace.standardsOf(e);
       if (e.source === 'record') return recordHtml(e, stds);
       const stdLine = stds.length ? `<br><span class="sub"><i class="fa-solid fa-scale-balanced"></i> 使用標準器：${stds.map((s) => s.asset ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button>` : esc(s.label)).join('、')}</span>` : '';
-      return `<li><span class="timeline__date">${esc(e.date)}</span><span><i class="fa-solid ${t.icon} timeline__icon"></i><b>${esc(t.label)}</b> ${esc(e.text || '')}${e.by ? `<br><span class="sub">${esc(e.by)}</span>` : ''}${stdLine}</span></li>`;
+      return `<li><span class="timeline__date">${esc(e.date)}</span><span><i class="fa-solid ${t.icon} timeline__icon"></i><b>${esc(t.label)}</b> ${esc(e.text || '')}${certSlot(e)}${e.by ? `<br><span class="sub">${esc(e.by)}</span>` : ''}${stdLine}</span></li>`;
     }).join('')}</ul>`;
   }
+
+  /** 校正の行に、その回の証明書を開くボタンを置く場所（写真・書類を読んだあとで埋める） */
+  const certSlot = (e) => (e.type === 'calibration' ? `<span class="ev-cert" data-ev-cert="${esc(e.id)}"></span>` : '');
 
   /** 記録の入力で作った校正の記録：目的・区分・会社・結果・成績書番号・期限の扱い・所見 */
   function recordHtml(e, stds) {
@@ -41,7 +46,7 @@
       ? `<button class="tree-link" data-open-company="${e.calibratorId}">${esc(KK.inherit.companyName(e.calibratorId))}</button>` : esc(e.calibratorLabel || '');
     const due = e.purpose === 'verify' ? `<span class="tag" title="次回期限の扱い">${e.updatesDue ? '期限を数え直した' : '期限は変えない'}</span>` : '';
     return `<li class="timeline__rec${e.result === 'fail' ? ' is-fail' : ''}"><span class="timeline__date">${esc(e.date)}</span><span>
-      <i class="fa-solid ${p.icon} timeline__icon"></i><b>${esc(C.titleOf(e))}</b> ${co} ${res ? KK.badge(res) : ''} ${e.certNo ? `<span class="sub">成績書 ${esc(e.certNo)}</span>` : ''} ${due}
+      <i class="fa-solid ${p.icon} timeline__icon"></i><b>${esc(C.titleOf(e))}</b> ${co} ${res ? KK.badge(res) : ''} ${e.certNo ? `<span class="sub">成績書 ${esc(e.certNo)}</span>` : ''} ${due}${certSlot(e)}
       <button class="btn btn--ghost btn--icon timeline__del" data-del-ev="${e.id}" title="この記録を消す（入力の誤りを直すとき）"><i class="fa-solid fa-trash-can"></i></button>
       ${e.note ? `<br><span class="timeline__note">${esc(e.note).replace(/\n/g, '<br>')}</span>` : ''}
       ${stds.length ? `<br><span class="sub"><i class="fa-solid fa-scale-balanced"></i> 使用標準器：${stds.map((s) => s.asset ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button>` : esc(s.label)).join('、')}</span>` : ''}</span></li>`;
@@ -64,7 +69,7 @@
   }
 
   /** 型式・メーカー・測定範囲・最小表示量・校正区分・校正会社（引き継いだ値には出どころの札） */
-  function specRows(a) {
+  function specRows(a, show) {
     const I = KK.inherit;
     const m = I.model(a);
     const link = (attr, id, text) => `<button class="tree-link" ${attr}="${id}">${esc(text)}</button>`;
@@ -73,7 +78,7 @@
     const tag = oddTagger(a);
     const resTag = tag('resolution', res.resSource);
     const cat = R.category(a);
-    const use = (id) => KK.useField(cat, id);
+    const use = (id) => KK.useField(cat, id) && show(`f:${id}`);
     const L = (id) => KK.fieldLabel(cat, id);
     return [
       !use('model') ? '' : propRow(L('model'), m ? link('data-open-model', m.id, I.modelLabel(m)) : `${a.model ? `${esc(a.model)} ` : ''}<span class="tag tag--warn" title="型式を選ぶと、型式で決まる値を引き継ぎます">型式なし</span>`),
@@ -102,9 +107,10 @@
     return propRow(f.label, html ? html + oddTagger(a)(f.key, r.source) : '');
   }
   /** 大分類の共通項目のうち、番号・名称と追加した項目（型式などは specRows）。見分ける項目には札を付ける */
-  function commonRows(a, cat) {
+  function commonRows(a, cat, show) {
     const sp = R.idSpec(a);
-    return KK.kindFields.list(cat.kind).filter((f) => (f.textual || !f.builtin) && KK.useField(cat, f.id)).map((f) => {
+    const idn = KK.kindFields.identity(cat.kind).id;
+    return KK.kindFields.list(cat.kind).filter((f) => (f.textual || !f.builtin) && KK.useField(cat, f.id) && (f.id === idn || f.id === sp.fid || show(`f:${f.id}`))).map((f) => {
       const mark = f.id === sp.fid ? ' <span class="tag" title="この項目で見分けます">見分ける</span>' : '';
       if (f.builtin) return propRow(KK.fieldLabel(cat, f.id), esc(KK.fieldValue(a, f.id)) + (KK.fieldValue(a, f.id) ? mark : ''));
       const row = propFieldRow(a, { ...KK.catFields(cat).find((x) => x.key === f.key) });
@@ -155,6 +161,27 @@
     const calInfo = R.calDate(a)
       ? `${esc(R.calDate(a))}${R.isCalInherited(a) ? ` <span class="tag">親（${esc(R.identity(parent))}）と同じ</span>` : ''}`
       : '<span class="sub">未入力</span>';
+    // 中身（セットの中の物）は、分類で選んだものだけを出す（セットと同じものを隠す）。「すべて見る」で一時的に全部出す
+    const CV = KK.childView;
+    const show = (key) => showAll || CV.shows(a, key);
+    const hiddenN = CV.applies(a) ? CV.items(cat).filter((x) => !CV.shows(a, x.key)).length : 0;
+    const certBtn = (label) => `<button class="btn" data-latest-cert hidden title="校正日がいちばん新しい校正証明書を開く（← → で過去の分）"><i class="fa-solid fa-file-pdf"></i><span>${label}</span></button>`;
+    const dueCard = `<div class="detail__hero"><div class="hero-photo" data-hero aria-label="代表の外観写真"></div>
+          <section class="due-card due-card--${st.cls}">
+            <div><div class="due-card__label">次回期限</div><div class="due-card__date">${esc(R.dueDate(a) || '—')}</div></div>
+            <div>${KK.badge(st)}${roll.viaChild ? `<div class="sub" style="margin-top:4px">構成の中に ${KK.badge(roll)} があります</div>` : ''}</div>
+            <dl class="props props--compact">${propRow('前回校正', calInfo)}${propRow('校正周期', `${R.interval(a)} か月${a.intervalMonths ? '' : KK.inherit.tag('category')}`)}</dl>
+            <div class="due-card__actions"><button class="btn" data-cal-record title="定期校正・精度確認（突発の外部校正など）の結果を記録"><i class="fa-solid fa-file-circle-check"></i>校正を記録</button>${certBtn('最新の証明書')}</div>
+          </section></div>`;
+    // 期限の札を隠した中身：セットと同じであることと、次回期限・状態だけを 1 行で出す
+    const inheritCard = parent ? `<section class="notice notice--info inherit-card"><i class="fa-solid fa-box-open"></i>
+          <span>校正は<button class="tree-link" data-goto="${parent.id}">${esc(R.category(parent).name)} ${esc(R.identity(parent))}</button>と同じです。次回期限 <b>${esc(R.dueDate(a) || '—')}</b> ${KK.badge(st)}</span>
+          <span class="inherit-card__acts">${certBtn('セットの校正証明書')}</span></section>` : '';
+    const cvBar = hiddenN || showAll && CV.applies(a) ? `<div class="cv-bar"><i class="fa-solid ${showAll ? 'fa-eye' : 'fa-eye-slash'}"></i>
+          <span>${showAll ? 'すべての項目を出しています' : `セットと同じ ${hiddenN} 項目を隠しています`}</span>
+          <button class="btn btn--ghost btn--small" data-cv-all>${showAll ? '隠す' : 'すべて見る'}</button>
+          <button class="btn btn--ghost btn--small" data-cv-setup title="「分類と型式」で、${esc(cat.name)}の詳細に出すものを選びます"><i class="fa-solid fa-sliders"></i>出すものを選ぶ</button></div>` : '';
+    const attShown = show('att');
     root.innerHTML = `
       <div class="detail">
         <header class="detail__head">
@@ -166,34 +193,30 @@
           <div class="detail__meta">${esc(KK.inherit.modelText(a))}　<i class="fa-solid fa-location-dot"></i> ${esc(KK.repo.locations.path(a.locationId))}</div>
         </header>
         <div class="detail__body">
-          <div class="detail__hero"><div class="hero-photo" data-hero aria-label="代表の外観写真"></div>
-          <section class="due-card due-card--${st.cls}">
-            <div><div class="due-card__label">次回期限</div><div class="due-card__date">${esc(R.dueDate(a) || '—')}</div></div>
-            <div>${KK.badge(st)}${roll.viaChild ? `<div class="sub" style="margin-top:4px">構成の中に ${KK.badge(roll)} があります</div>` : ''}</div>
-            <dl class="props props--compact">${propRow('前回校正', calInfo)}${propRow('校正周期', `${R.interval(a)} か月${a.intervalMonths ? '' : KK.inherit.tag('category')}`)}</dl>
-            <div class="due-card__actions"><button class="btn" data-cal-record title="定期校正・精度確認（突発の外部校正など）の結果を記録"><i class="fa-solid fa-file-circle-check"></i>校正を記録</button></div>
-          </section></div>
+          ${show('due') ? dueCard : inheritCard}
+          ${cvBar}
           ${failHtml(a)}
           ${R.missingIdentity(a) ? `<section class="notice notice--warn ident-card"><i class="fa-solid fa-circle-exclamation"></i><span><b>${esc(R.idSpec(a).label)}が未入力です。</b>表では代わりに${a.serial ? '製造番号' : a.mgmtNo ? '管理番号' : '「番号なし」'}を出しています。次に編集するときは必須です。</span>
             <button class="btn btn--small" data-edit><i class="fa-solid fa-pen"></i>入れる</button></section>` : ''}
           ${KK.storage.isIn(a) ? `<section class="notice notice--info store-card"><i class="fa-solid fa-box-archive"></i><span>保管庫にあります（ラインに割り当てる前）。${a.parentId ? '構成の親と一緒に割り当てます。' : ''}</span>
             ${!KK.storage.movable(a) ? '<button class="btn btn--primary btn--small" data-assign-one><i class="fa-solid fa-truck-arrow-right"></i>ラインに割り当てる</button>' : ''}</section>` : ''}
-          <section class="detail__section"><h4><i class="fa-solid fa-camera"></i>写真・書類 <span class="sub">外観写真・校正証明書など。Ctrl+V で貼り付け／ドロップ／選ぶ</span></h4>
-            <div data-att-host><span class="sub">読み込み中…</span></div></section>
+          <section class="detail__section" data-att-sec><h4><i class="fa-solid fa-camera"></i>写真・書類 <span class="sub">${attShown ? '外観写真・校正証明書など。Ctrl+V で貼り付け／ドロップ／選ぶ' : 'セットのものを使います'}</span>
+              ${attShown ? '' : '<button class="btn btn--ghost btn--small" data-att-own title="この中身だけの写真・書類を付ける"><i class="fa-solid fa-plus"></i>この中身に付ける</button>'}</h4>
+            <div data-att-host${attShown ? '' : ' hidden'}><span class="sub">読み込み中…</span></div></section>
           <section class="detail__section"><h4><i class="fa-solid fa-list"></i>項目</h4>
             <dl class="props">
-              ${propRow('分類', `${esc(cat.name)}（${esc(R.kind(a).label)}）`)}
-              ${commonRows(a, cat)}
-              ${specRows(a)}
-              ${(cat.fields || []).map((f) => propFieldRow(a, f)).join('')}
-              ${propRow('状態', esc(KK.assetStates[a.state]?.label))}
-              ${propRow('見分け方', `<span class="sub">${esc(idText(a))}</span>`)}
-              ${a.note ? propRow('備考', esc(a.note).replace(/\n/g, '<br>')) : ''}
+              ${show('f:category') ? propRow('分類', `${esc(cat.name)}（${esc(R.kind(a).label)}）`) : ''}
+              ${commonRows(a, cat, show)}
+              ${specRows(a, show)}
+              ${(cat.fields || []).filter((f) => show(`f:p:${f.key}`)).map((f) => propFieldRow(a, f)).join('')}
+              ${show('f:state') ? propRow('状態', esc(KK.assetStates[a.state]?.label)) : ''}
+              ${show('f:idText') ? propRow('見分け方', `<span class="sub">${esc(idText(a))}</span>`) : ''}
+              ${a.note && show('f:note') ? propRow('備考', esc(a.note).replace(/\n/g, '<br>')) : ''}
             </dl></section>
-          ${traceHtml(a)}
+          ${show('trace') ? traceHtml(a) : ''}
           ${hasTree ? `<section class="detail__section"><h4><i class="fa-solid fa-sitemap"></i>構成（一緒に持ち運ぶ単位）
               <button class="btn btn--ghost btn--small" data-add-child><i class="fa-solid fa-plus"></i>${KK.contentsTable.has(R.category(top)) ? '中身を入れる' : '子を追加'}</button></h4>${treeHtml(top, a.id)}</section>` : ''}
-          <section class="detail__section"><h4><i class="fa-solid fa-clock-rotate-left"></i>記録</h4>${historyHtml(a)}</section>
+          ${show('history') ? `<section class="detail__section"><h4><i class="fa-solid fa-clock-rotate-left"></i>記録</h4>${historyHtml(a)}</section>` : ''}
         </div>
       </div>`;
     if (shownId !== a.id) root.querySelector('.detail__body').scrollTop = 0;
@@ -209,10 +232,18 @@
       list: () => KK.repo.attachments.forAsset(assetId),
       async add(files) {
         const a = KK.repo.assets.get(assetId);
+        const before = await KK.repo.attachments.forAsset(assetId);
         const recs = files.map((f) => KK.attach.make(a, f));
         for (const r of recs) await KK.repo.attachments.add(r);
         const by = new Map(); recs.forEach((r) => by.set(r.kind, (by.get(r.kind) || 0) + 1));
-        KK.toast(`${[...by].map(([k, n]) => `${k} ${n} 件`).join('・')}を追加しました（種類は札で直せます）`);
+        const text = `${[...by].map(([k, n]) => `${k} ${n} 件`).join('・')}を追加しました`;
+        // 校正証明書の校正日は、ひとまず前回校正日にする。同じ校正日の証明書が既にあれば、新しい回の証明書かもしれないと案内する
+        const cert = recs.find((r) => r.kind === KK.attach.CERT);
+        const dup = cert?.date && KK.attach.certs(before).some((x) => KK.attach.dateOf(x) === cert.date);
+        if (dup) {
+          KK.toast(`${text}。校正日 ${cert.date} の証明書は既にあります。新しい回の証明書なら札の校正日を直し、次回期限も進めるなら「校正を記録」で記録してください`,
+            { kind: 'warn', action: { label: '校正を記録', icon: 'fa-file-circle-check', run: () => KK.calForm.open(assetId) } });
+        } else KK.toast(cert ? `${text}。校正日は前回校正日（${cert.date || '未入力'}）にしました。違えば札で直してください` : `${text}（種類は札で直せます）`);
         return recs.map((r) => r.id);
       },
       async remove(id) {
@@ -238,9 +269,39 @@
     }
   }
   let heroUrl = '';
+  /**
+   * 校正証明書の入口：「最新の証明書」ボタンと、記録の校正の行のボタン。
+   * 自分の証明書が無く、校正日をセット（親）から引き継いでいる中身は、セットの証明書を開く
+   */
+  async function renderCerts(assetId, items) {
+    const a = KK.repo.assets.get(assetId); if (!a) return;
+    const own = KK.attach.certs(items);
+    root.querySelector('[data-att-host]')?.toggleAttribute('hidden', !(KK.childView.shows(a, 'att') || showAll || items.length || attOwnOpen));
+    root.querySelectorAll('[data-ev-cert]').forEach((slot) => {
+      const e = KK.repo.events.get(slot.dataset.evCert);
+      const hit = e && KK.attach.forEvent(items, e)[0];
+      slot.innerHTML = hit ? ` <button class="btn btn--ghost btn--small" data-ev-cert-open="${esc(hit.id)}" title="この回の校正証明書を開く：${esc(hit.name)}"><i class="fa-solid fa-file-pdf"></i>証明書</button>` : '';
+    });
+    let list = own; let from = null;
+    if (!own.length && !a.lastCalDate) {
+      for (let p = KK.repo.assets.get(a.parentId), g = 0; p && g < 20; p = KK.repo.assets.get(p.parentId), g++) {
+        const l = KK.attach.certs(await KK.repo.attachments.forAsset(p.id));
+        if (l.length) { list = l; from = p; break; }
+      }
+      if (shownId !== assetId) return;
+    }
+    certList = list;
+    const top = list[0];
+    root.querySelectorAll('[data-latest-cert]').forEach((b) => {
+      b.hidden = !top;
+      const lbl = b.querySelector('span'); if (lbl) lbl.textContent = from ? 'セットの校正証明書' : '最新の証明書';
+      if (top) b.title = `${from ? `${R.identity(from)} の` : ''}校正証明書（校正日 ${KK.attach.dateOf(top) || '未入力'}）を開く${list.length > 1 ? `。← → で過去の ${list.length - 1} 件` : ''}`;
+    });
+  }
+  let attOwnOpen = false;
   function mountAttachments(assetId) {
     const host = root.querySelector('[data-att-host]'); if (!host) return;
-    strip = KK.attachStrip.mount(host, detailSource(assetId), { onRender: renderHero });
+    strip = KK.attachStrip.mount(host, detailSource(assetId), { onRender: (items) => { renderHero(items); renderCerts(assetId, items); } });
   }
 
   function moreMenu(anchor) {
@@ -296,6 +357,11 @@
       else if (t.closest('[data-open-company]')) KK.directoryUi.openCard(t.closest('[data-open-company]').dataset.openCompany);
       else if (t.closest('[data-open-model]')) KK.setupUi.open({ modelId: t.closest('[data-open-model]').dataset.openModel });
       else if (t.closest('[data-goto]')) KK.ledger.select(t.closest('[data-goto]').dataset.goto, { scroll: true });
+      else if (t.closest('[data-latest-cert]')) { if (certList.length) KK.viewer.open(certList, 0); }
+      else if (t.closest('[data-ev-cert-open]')) { const items = strip?.items() || []; const certs = KK.attach.certs(items); KK.viewer.open(certs, certs.findIndex((x) => x.id === t.closest('[data-ev-cert-open]').dataset.evCertOpen)); }
+      else if (t.closest('[data-cv-all]')) { showAll = !showAll; render(); }
+      else if (t.closest('[data-cv-setup]')) { const a = KK.repo.assets.get(KK.state.get().selectedId); if (a) KK.setupUi.open({ categoryId: a.categoryId, focus: 'childview' }); }
+      else if (t.closest('[data-att-own]')) { attOwnOpen = true; const h = root.querySelector('[data-att-host]'); h.hidden = false; h.querySelector('input[type=file]')?.click(); }
       else if (t.closest('[data-hero-view]')) { const items = strip?.items() || []; const main = KK.attach.mainPhoto(items); KK.viewer.open(items, items.indexOf(main)); }
     });
     // 外観写真の枠：選ぶ・落とすと外観写真として付ける
@@ -309,7 +375,7 @@
       const files = [...(e.clipboardData?.files || [])];
       if (files.length && !KK.viewer.isOpen()) { e.preventDefault(); strip?.add(files); }
     });
-    KK.bus.on('state:changed', ({ keys }) => { if (keys.includes('selectedId')) render(); });
+    KK.bus.on('state:changed', ({ keys }) => { if (keys.includes('selectedId')) { attOwnOpen = false; render(); } });
     KK.bus.on('data:changed', ({ what }) => {
       // 写真・書類だけが変わったときは、その並びだけ描き直す（校正の記録で証明書を付けたときなど）
       if (what === 'attachments') { strip?.refresh(); return; }

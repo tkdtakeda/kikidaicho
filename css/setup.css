@@ -240,3 +240,10 @@ body.is-sorting { user-select: none; -webkit-user-select: none; }
 .optl__del.is-blocked { opacity: .4; }
 .optl__add { display: flex; gap: 4px; margin-top: 6px; padding-left: 24px; }
 .optl__add .input { flex: 1; height: 28px; }
+
+/* ③ 中身の詳細に出すもの */
+.cvgrp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--space-2); max-width: 980px; }
+.cvgrp__label { width: 3em; color: var(--color-text-sub); font-size: var(--font-size-small); }
+.cvchip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px 0 6px; border: 1px solid var(--color-border-strong); border-radius: 14px; background: var(--color-surface); color: var(--color-text-sub); cursor: pointer; font-size: var(--font-size-small); text-decoration: line-through; text-decoration-color: var(--color-border-strong); }
+.cvchip.is-on { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; text-decoration: none; }
+.cvchip input { margin: 0; accent-color: var(--color-primary); }
