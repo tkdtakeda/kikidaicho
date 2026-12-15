@@ -22,7 +22,7 @@
     async exportJson() {
       const data = await KK.repo.dumpAll();
       const attachments = await Promise.all(data.attachments.map(async (x) => ({ ...x, blob: undefined, dataUrl: await blobToDataUrl(x.blob) })));
-      const doc = { format: FORMAT, version: VERSION, schemaVersion: KK.repo.settings.get('schemaVersion', 1), units: KK.units.list(), kinds: KK.kindFields.dump(), exportedAt: new Date().toISOString(), ...data, attachments };
+      const doc = { format: FORMAT, version: VERSION, schemaVersion: KK.repo.settings.get('schemaVersion', 1), units: KK.units.list(), resSteps: KK.num.steps(), kinds: KK.kindFields.dump(), exportedAt: new Date().toISOString(), ...data, attachments };
       const blob = new Blob([JSON.stringify(doc)], { type: 'application/json' });
       const name = `測定機器台帳_${KK.util.today()}.json`;
       const a = document.createElement('a');
@@ -51,6 +51,7 @@
         await KK.repo.settings.set('schemaVersion', doc.schemaVersion || 1); await KK.migrate.run();
       }
       if (Array.isArray(doc.units)) await KK.units.ensure(doc.units);
+      if (Array.isArray(doc.resSteps) && doc.resSteps.length) await KK.repo.settings.set('resSteps', doc.resSteps.map(String));
       await KK.storage.ensure();
       return { before, assets: doc.assets.length, exportedAt: doc.exportedAt };
     },

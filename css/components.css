@@ -167,6 +167,15 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .span-1 { grid-column: span 1; } .span-2 { grid-column: span 2; } .span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-6 { grid-column: span 6; }
 .form-sep { grid-column: span 6; display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); color: var(--color-text-sub); border-bottom: 1px solid var(--color-border); padding-top: var(--space-2); }
 .form-sep .btn { margin-left: auto; }
+.form-fold { grid-column: span 6; border: 1px solid var(--color-border); border-radius: var(--radius-m); background: var(--color-surface-sub); padding: 0 var(--space-3); }
+.form-fold > summary { cursor: pointer; padding: var(--space-2) 0; font-size: var(--font-size-small); font-weight: 600; color: var(--color-text-mid); list-style: revert; }
+.form-fold > summary i { margin: 0 4px; color: var(--color-primary); }
+.form-fold > summary .sub { font-weight: 400; margin-left: 6px; }
+.form-fold__free { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--radius-s); background: var(--color-ok-soft); color: var(--color-ok); font-size: 11px; line-height: 18px; }
+.form-fold__note { margin-bottom: var(--space-2); color: var(--color-text-sub); font-size: var(--font-size-small); }
+.form-fold__note i { margin-right: 4px; color: var(--color-primary); }
+.form-fold[open] { background: var(--color-surface); }
+.form-fold > .form-grid { padding-bottom: var(--space-3); }
 .pending { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); border-radius: var(--radius-m); }
 .pending__item { display: inline-flex; align-items: center; gap: 4px; padding-left: var(--space-2); border: 1px solid var(--color-border); border-radius: 12px; font-size: var(--font-size-small); }
 .pending__item .btn { height: 20px; width: 20px; }
@@ -198,9 +207,10 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .menu__sep { border-top: 1px solid var(--color-border); margin: var(--space-1) 0; }
 
 /* ── 通知 ── */
-.toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; flex-direction: column; gap: var(--space-2); z-index: 100; align-items: center; pointer-events: none; }
+/* 台帳の左下に出す（右に開く登録・詳細の窓のボタンや貼り付け欄、左のパネルを隠さないように）。left は出すときに台帳に合わせる */
+.toasts { position: fixed; left: 296px; bottom: 36px; display: flex; flex-direction: column; gap: var(--space-2); z-index: 100; align-items: flex-start; pointer-events: none; }
 .toast {
-  pointer-events: auto; display: flex; align-items: center; gap: var(--space-2); max-width: min(680px, calc(100vw - 32px));
+  pointer-events: auto; display: flex; align-items: center; gap: var(--space-2); max-width: min(460px, calc(100vw - 76px));
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-m);
   background: var(--color-text); color: var(--color-surface); box-shadow: var(--shadow-pop); animation: kk-toast-in var(--motion-mid) ease-out;
 }
@@ -280,7 +290,16 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .combo__item:hover, .combo__item.is-active { background: var(--color-primary-soft); }
 .combo__item.is-current { font-weight: 600; }
 .combo__item--create { color: var(--color-primary); border-top: 1px solid var(--color-border); }
+.combo__item--create { justify-content: flex-start; }
+.combo__item--create i, .combo__miss i { margin-right: 4px; }
+/* 一覧にない名前：足す場所への案内（欄の下に出す） */
+.combo__miss { display: block; margin-top: 3px; padding: 0; border: 0; background: none; color: var(--color-primary); font: inherit; font-size: var(--font-size-small); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.combo__miss:hover { color: var(--color-primary-hover); }
 .combo__empty { padding: var(--space-2); }
+/* 最小表示量の欄：入力欄が狭くても候補は 1 行で読める幅にする */
+.resin .combo__input { padding-right: var(--space-2); }
+.resin .combo__list { right: auto; min-width: 230px; }
+.resin .combo__item { white-space: nowrap; }
 .range-row { display: flex; align-items: center; gap: 3px; }
 .range-row .input { width: 0; flex: 1; text-align: right; }
 .tag--src { background: var(--color-primary-soft); color: var(--color-primary); margin-left: 4px; }
@@ -364,3 +383,114 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .tag--warn { background: var(--color-warn-soft); color: var(--color-warn); }
 .ident-card { align-items: center; }
 .ident-card .btn { margin-left: auto; }
+
+/* ── 読むだけの値（型式・分類で決まる値）── */
+.roval { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); padding: 0 var(--space-2); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface-sub); }
+.roval > span { flex: 1; }
+.roval__go { padding: 0; border: 0; background: none; color: var(--color-primary); font: inherit; font-size: var(--font-size-small); cursor: pointer; white-space: nowrap; }
+.roval__go i { margin-left: 3px; font-size: 0.85em; }
+.roval__go:hover { color: var(--color-primary-hover); text-decoration: underline; }
+.mvals { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); padding: 6px var(--space-2); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-m); background: var(--color-surface-sub); }
+.mvals.is-empty { color: var(--color-text-sub); gap: var(--space-2); }
+.mvals__item { display: inline-flex; align-items: baseline; gap: 4px; }
+.mvals__k { color: var(--color-text-sub); font-size: var(--font-size-small); }
+.mvals__k::after { content: '：'; }
+.mvals__v { font-weight: 600; }
+.mvals__item.is-odd .mvals__v { color: var(--color-warn); }
+.mvals__go { margin-left: auto; }
+.mvals__warn { margin-top: 4px; color: var(--color-warn); font-size: var(--font-size-small); }
+.mvals__warn .roval__go { margin-left: var(--space-2); }
+
+/* ── セットの中身の表（登録の窓） ── */
+.ctab { border: 1px solid var(--color-primary-line); border-radius: var(--radius-m); padding: var(--space-2); background: var(--color-surface-sub); }
+.ctab__table tbody tr:last-child [data-ct-del] { visibility: hidden; }
+.ctab > label i { color: var(--color-primary); }
+.ctab__wrap { max-height: 300px; overflow: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-s); }
+.ctab__table { width: 100%; border-collapse: collapse; font-size: var(--font-size-small); }
+.ctab__table th { position: sticky; top: 0; z-index: 1; background: var(--color-surface-sub); text-align: left; font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.ctab__table td { padding: 2px 3px; border-bottom: 1px solid var(--color-border); }
+.ctab__in { height: 28px; min-width: 70px; width: 100%; padding: 0 6px; }
+.ctab__in--num { text-align: right; }
+.ctab__id .ctab__in { min-width: 150px; }
+tr[data-auto="1"] .ctab__id .ctab__in { color: var(--color-text-mid); font-style: italic; }
+.ctab__no { width: 28px; text-align: center; color: var(--color-text-sub); }
+.ctab__no .fa-plus { color: var(--color-primary); }
+.ctab__act { width: 32px; text-align: center; }
+tr.is-err { background: var(--color-danger-soft); }
+.ctab__errs { margin: 4px 0 0; padding: 0; list-style: none; color: var(--color-danger); font-size: var(--font-size-small); }
+.ctab__errs i { margin-right: 4px; }
+.resin .combo__item { position: relative; padding-right: 28px; }
+.resin__x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--color-text-sub); padding: 2px 5px; border-radius: var(--radius-s); cursor: pointer; opacity: 0; }
+.resin .combo__item:hover .resin__x, .resin .combo__item.is-active .resin__x { opacity: 1; }
+.resin__x:hover { background: var(--color-danger-soft); color: var(--color-danger); }
+.resin__add { color: var(--color-primary); font-weight: 600; }
+
+/* ── 写真・書類（詳細と登録の窓で共通） ── */
+.atts { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: var(--space-2); border-radius: var(--radius-m); outline-offset: 2px; }
+.atts.is-over { outline: 2px dashed var(--color-primary); background: var(--color-primary-soft); }
+.att { position: relative; margin: 0; display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-m); background: var(--color-surface); overflow: hidden; }
+.att.is-main { border-color: var(--color-primary); box-shadow: 0 0 0 1px var(--color-primary); }
+.att__view { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; background: var(--color-surface-sub); cursor: zoom-in; }
+.att__view img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.att__pdf { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; color: var(--color-danger); font-weight: 700; font-size: var(--font-size-small); }
+.att__pdf i { font-size: 30px; }
+.att figcaption { display: flex; flex-direction: column; gap: 3px; padding: 4px; }
+.att__kind, .att__date { height: 24px; font-size: var(--font-size-small); padding: 0 4px; border: 1px solid var(--color-border); border-radius: var(--radius-s); background: var(--color-surface); color: var(--color-text); width: 100%; }
+.att__name { font-size: 11px; color: var(--color-text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.att__star, .att__del { position: absolute; top: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .9); color: var(--color-text-sub); cursor: pointer; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
+.att__star { left: 4px; }
+.att__star[aria-pressed="true"] { color: #c98a00; }
+.att__del { right: 4px; opacity: 0; transition: opacity var(--motion-fast); }
+.att:hover .att__del, .att:focus-within .att__del { opacity: 1; }
+.att__del:hover { background: var(--color-danger-soft); color: var(--color-danger); }
+.att .unitadd { flex-wrap: wrap; }
+.atts__add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 120px; border: 1.5px dashed var(--color-border-strong); border-radius: var(--radius-m); color: var(--color-primary); cursor: pointer; text-align: center; padding: var(--space-2); font-size: var(--font-size-small); }
+.atts__add i { font-size: 20px; }
+.atts__add:hover { background: var(--color-primary-soft); }
+
+/* 詳細の上：代表の外観写真と次回期限 */
+.detail__hero { display: flex; gap: var(--space-2); align-items: stretch; margin-bottom: var(--space-4); }
+.detail__hero .due-card { flex: 1; min-width: 0; margin-bottom: 0; }
+.hero-photo { flex: 0 0 120px; }
+.hero-photo:empty { display: none; }
+.hero-photo__img { width: 120px; height: 100%; min-height: 120px; padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-m); overflow: hidden; background: var(--color-surface-sub); cursor: zoom-in; }
+.hero-photo__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-photo__empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; min-height: 120px; border: 1.5px dashed var(--color-border-strong); border-radius: var(--radius-m); color: var(--color-text-sub); font-size: var(--font-size-small); text-align: center; cursor: pointer; }
+.hero-photo__empty i { font-size: 22px; color: var(--color-primary); }
+.hero-photo__empty:hover, .hero-photo.is-over .hero-photo__empty { border-color: var(--color-primary); background: var(--color-primary-soft); }
+
+/* 校正証明書：最新の印・過去の分を畳む */
+.att__latest { position: absolute; top: 6px; left: 6px; z-index: 1; padding: 0 6px; border-radius: var(--radius-s); background: var(--color-primary); color: var(--color-on-primary); font-size: 11px; font-weight: 700; line-height: 18px; }
+.atts__past { margin-top: var(--space-2); }
+.atts__past > summary { cursor: pointer; list-style: revert; padding: 4px 0; color: var(--color-text-mid); font-size: var(--font-size-small); font-weight: 600; }
+.atts__past > summary i { margin-right: 4px; color: var(--color-primary); }
+.atts__past > .atts { margin-top: var(--space-2); }
+.ev-cert .btn { height: 22px; padding: 0 6px; font-size: 11px; vertical-align: 1px; }
+.ev-cert .btn i { color: var(--color-danger); }
+.due-card__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+[data-latest-cert] i { color: var(--color-danger); }
+
+/* 中身（セットの中の物）：校正はセットと同じ、の 1 行と、隠している項目の帯 */
+.inherit-card { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.inherit-card > span:first-of-type { flex: 1; min-width: 200px; }
+.inherit-card .tree-link { margin: 0 2px; font-weight: 600; }
+.cv-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-3); padding: 4px var(--space-2); border-radius: var(--radius-m); background: var(--color-surface-sub); color: var(--color-text-mid); font-size: var(--font-size-small); }
+.cv-bar > span { flex: 1; }
+
+/* 台帳の印 */
+.attmark { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; font-size: 11px; color: var(--color-text-sub); }
+
+/* トレーサビリティの長い一覧は閉じる */
+.trace__fold > summary { cursor: pointer; list-style: revert; }
+
+/* ── 大きく見る ── */
+.viewer { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 35, .72); display: grid; place-items: center; padding: 24px; }
+.viewer__box { width: min(1100px, 100%); height: min(860px, 100%); display: flex; flex-direction: column; background: var(--color-surface); border-radius: var(--radius-l); box-shadow: var(--shadow-pop); overflow: hidden; }
+.viewer__bar { display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; border-bottom: 1px solid var(--color-border); }
+.viewer__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
+.viewer__stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #1f2732; }
+.viewer__img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer__pdf { width: 100%; height: 100%; border: 0; background: #fff; }
+.viewer__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .88); color: var(--color-text); cursor: pointer; font-size: 18px; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.viewer__nav--prev { left: 12px; }
+.viewer__nav--next { right: 12px; }

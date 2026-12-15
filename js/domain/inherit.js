@@ -88,10 +88,17 @@
     /** 校正会社は外部校正のときだけ意味を持つ */
     calibratorName: (a) => (inherit.calType(a).value === 'external' ? inherit.companyName(inherit.calibrator(a).value) : ''),
 
+    /* 引き継ぎの言い方はこの 2 つにそろえる（どの欄・画面でも同じに読めるように）
+       ・空欄の欄・選択肢：「引き継ぐ（型式：サンプル精機）」
+       ・詳細・表の札：「型式から」 */
+    inheritLabel(source, text) {
+      const s = SOURCE[source] || '';
+      return text ? `引き継ぐ（${s ? `${s}：` : ''}${text}）` : '引き継ぐ';
+    },
     /** 出どころの札（機器自身の値なら出さない） */
     tag(source, opt = {}) {
       if (!SOURCE[source] || (source === 'asset' && !opt.showOwn)) return '';
-      return `<span class="tag tag--src" title="${SOURCE[source]}から引き継いだ値">${SOURCE[source]}</span>`;
+      return `<span class="tag tag--src" title="${SOURCE[source]}から引き継いだ値">${SOURCE[source]}から</span>`;
     }
   };
 

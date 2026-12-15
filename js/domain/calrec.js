@@ -82,7 +82,7 @@
       if (moves) ops.push(repo().put('assets', { ...a, lastCalDate: v.date, updatedAt: U.nowIso() }));
       await repo().commit(ops, 'assets');
       for (const f of files) {
-        await repo().attachments.add({ id: U.uid('f'), assetId, eventId: e.id, name: f.name || `成績書_${v.date}.png`, type: f.type, size: f.size, blob: f, createdAt: U.nowIso() });
+        await repo().attachments.add({ id: U.uid('f'), assetId, eventId: e.id, name: f.name || `成績書_${v.date}.png`, type: f.type, size: f.size, blob: f, createdAt: U.nowIso(), kind: KK.attach.CERT, date: v.date });
       }
       return { event: e, moved: moves };
     },

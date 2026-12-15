@@ -79,7 +79,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('▶ で構成の子を開ける', kids === 10, `${kids} 行`);
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ①-1"))').click();
   await page.waitForSelector('.drawer.is-open');
-  check('子の校正日は親を引き継ぐ', (await page.locator('.due-card').textContent()).includes('親'));
+  check('子の校正日は親を引き継ぐ（中身は「校正はセットと同じ」の 1 行）', (await page.locator('#detail .inherit-card').textContent()).includes('と同じ'));
   const tableW = await page.locator('.ledger').evaluate((e) => e.getBoundingClientRect().width);
   check('詳細を開いても表の幅は狭くならない（重ねて表示）', tableW > 900, `${Math.round(tableW)} px`);
   await shot('03-detail');
@@ -104,7 +104,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('年 4 桁で月へ移る', await page.evaluate(() => document.activeElement.getAttribute('aria-label')) === '月');
   await page.keyboard.type('0315');
   check('月 2 桁で日へ移り、日の後は次の欄へ', await page.evaluate(() => document.activeElement.dataset.field) === 'intervalMonths');
-  check('測定範囲は空欄なら型式の値を引き継ぐ（placeholder に表示）', await page.getAttribute('[data-field="rangeMax"]', 'placeholder') === '25');
+  check('型式で決まる値は型式から読むだけで出る（欄は無い）', await page.locator('#assetForm [data-field="rangeMax"]').count() === 0 && (await page.locator('#assetForm .mvals').textContent()).includes('0〜25'));
   await shot('04-form');
   await page.click('[data-submit]');
   await page.waitForSelector('#assetForm', { state: 'detached' });
@@ -118,25 +118,174 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForSelector('#assetForm', { state: 'detached' });
   check('設置先を変えると「移動」が記録される', (await page.locator('.timeline').textContent()).includes('第1加工ライン → '));
 
-  // ── セットに子をまとめて追加（続けて登録） ──
+  // ── セットの中身：ブロックゲージはブロックゲージセットの中（単独では登録しない。セットの窓の「中身」の表で入れる） ──
+  await page.click('.locnav__item--all');
+  await page.click('#cta'); await page.waitForSelector('#assetForm');
+  await page.selectOption('[data-field="categoryId"]', 'cat-calmicro'); await page.waitForTimeout(150);
+  check('設置先が決まる前は、親の欄に「設置先を選ぶと選べる」と出る（何も出ない「なし」だけにしない）', (await page.locator('#assetForm .field:has([data-field="parentId"])').textContent()).includes('設置先を選ぶと'));
+  check('中身の分類（ブロックゲージ）は新しい登録の分類に出さない', await page.locator('#assetForm [data-field="categoryId"] option[value="cat-gb"]').count() === 0);
+  await page.selectOption('[data-field="categoryId"]', 'cat-gbset'); await page.waitForTimeout(150);
+  check('セットの分類を選ぶと「中身」の表が出る（空の 1 行）', await page.locator('#assetForm [data-ct-cat="cat-gb"] [data-ct-row]').count() === 1 &&
+    (await page.locator('#assetForm [data-ct-cat="cat-gb"] thead').textContent()).includes('呼び寸法'));
+  await page.click('[data-close-form]'); await page.waitForTimeout(150);
+  check('親が必須の分類で親のない機器は、保存の検査で止める', await KK(() => { const K = window.KK; return Object.values(K.rules.validate({ categoryId: 'cat-gb', locationId: K.repo.locations.list()[0].id, props: { stdName: 'x' } }, null)).some((m) => m.includes('親')); }));
+
+  // ── セットの窓の「中身」の表：自動の名前・Excel 貼り付け・重なりの検査・まとめて保存 ──
   await page.click('.locnav__item:has-text("標準室")');
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))').click();
-  await page.click('[data-more]'); await page.click('.menu__item:has-text("構成に子を追加")');
+  await page.click('[data-more]'); await page.click('.menu__item:has-text("中身を入れる")');
   await page.waitForSelector('#assetForm');
-  check('子の追加では分類・親が入っている', await page.inputValue('[data-field="categoryId"]') === 'cat-gb' && (await page.inputValue('[data-field="parentId"]')) !== '');
-  await page.check('[data-continue]');
-  await page.waitForTimeout(300);
-  check('子の追加では親の標準器名から次の番号を出す', (await page.locator('#assetForm [data-suggest]').getAttribute('data-suggest')) === 'ブロックゲージ②-9',
-    await page.locator('#assetForm [data-suggest-host]').textContent());
-  await page.click('#assetForm [data-suggest]');
-  check('次の番号を押すと欄に入る', await page.inputValue('[data-prop="stdName"]') === 'ブロックゲージ②-9');
-  await page.click('[data-submit]'); await page.waitForTimeout(200);
-  check('製造番号が空でも標準器名で登録できる', await KK(() => window.KK.repo.assets.list().some((a) => a.props?.stdName === 'ブロックゲージ②-9')));
-  for (const [n, sn] of [['ブロックゲージ②-20', 'BS-198812-20'], ['ブロックゲージ②-25', 'BS-198812-25']]) {
-    await page.fill('[data-prop="stdName"]', n); await page.fill('[data-field="serial"]', sn); await page.click('[data-submit]'); await page.waitForTimeout(150);
-  }
-  check('続けて登録で窓が開いたまま次へ進む', await page.locator('#assetForm').count() === 1 && await KK(() => window.KK.repo.assets.list().filter((a) => a.serial.startsWith('BS-198812-2')).length) === 2);
-  await page.click('[data-close-form]');
+  const ct = '#assetForm [data-ct-cat="cat-gb"]';
+  const ctRows = () => page.locator(`${ct} [data-ct-row]`);
+  check('「中身を入れる」はセットの編集の窓を開き、今の中身 3 個と空の行を出す', await page.inputValue('[data-field="categoryId"]') === 'cat-gbset' && await ctRows().count() === 4 &&
+    await page.evaluate(() => !!document.activeElement.closest('[data-ct-row]') && document.activeElement.closest('[data-ct-row]').dataset.id === ''));
+  check('今の中身の名前は「セット名-呼び寸法」なので自動の行になる', await page.locator(`${ct} [data-ct-row][data-auto="1"]`).count() === 4);
+  const last = () => ctRows().last();
+  await last().locator('[data-ct="nominal"]').fill('9');
+  check('呼び寸法を入れると名前が「ブロックゲージ②-9」と自動で入り、次の空の行が出る', await ctRows().nth(3).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ②-9' && await ctRows().count() === 5);
+  await last().locator('[data-ct="serial"]').focus();
+  await page.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData('text/plain', 'BS-198812-20\t20\r\nBS-198812-25\t25\r\n');
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+  const pasted = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-ct-row]`)].map((tr) => [tr.querySelector('[data-ct="stdName"]').value, tr.querySelector('[data-ct="serial"]').value, tr.querySelector('[data-ct="nominal"]').value]), ct);
+  check('Excel の 2 行を貼ると、製造番号と呼び寸法が埋まり、名前も自動で入る', pasted[4][0] === 'ブロックゲージ②-20' && pasted[4][1] === 'BS-198812-20' && pasted[5][0] === 'ブロックゲージ②-25' && pasted.length === 7, JSON.stringify(pasted));
+  await ctRows().nth(6).locator('[data-ct="stdName"]').fill('ブロックゲージ②-9');
+  check('名前を自分で打った行は自動をやめ、次の空の行が出る', await ctRows().nth(6).getAttribute('data-auto') === '0' && await ctRows().count() === 8);
+  await page.click('[data-submit]'); await page.waitForTimeout(250);
+  check('表の中で名前が重なると保存せず、行と理由を出す', await page.locator('#assetForm').count() === 1 && (await page.locator(`${ct} [data-ct-errs]`).textContent()).includes('7 行目の標準器名：4 行目と同じです') &&
+    await KK(() => !window.KK.repo.assets.list().some((a) => a.serial === 'BS-198812-20')));
+  await ctRows().nth(6).locator('[data-ct-del]').click();
+  check('新しい行は ✕ で外せる（最後に空の行が残る）', await ctRows().count() === 7 && await last().locator('[data-ct="stdName"]').inputValue() === '');
+  await page.fill('#assetForm [data-prop="stdName"]', 'ブロックゲージ③'); await page.waitForTimeout(100);
+  check('セットの名前を変えると、自動の行の名前も付け直す', await ctRows().nth(0).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ③-1' && await ctRows().nth(4).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ③-20');
+  await page.fill('#assetForm [data-prop="stdName"]', 'ブロックゲージ②'); await page.waitForTimeout(100);
+  await page.click('[data-submit]'); await page.waitForSelector('#assetForm', { state: 'detached' });
+  const saved = await KK(() => { const K = window.KK; const set = K.repo.assets.list().find((a) => a.serial === 'BS-198812');
+    return K.repo.assets.children(set.id).map((a) => ({ n: a.props.stdName, s: a.serial, loc: a.locationId === set.locationId, c: a.categoryId })); });
+  check('保存するとセットのあとに中身 3 個を足す（親・設置先はセットに合わせる）', saved.length === 6 && ['ブロックゲージ②-9', 'ブロックゲージ②-20', 'ブロックゲージ②-25'].every((n) => saved.some((x) => x.n === n && x.loc && x.c === 'cat-gb')) &&
+    saved.some((x) => x.s === 'BS-198812-20') && (await toastText()).includes('中身 3 個を追加'), JSON.stringify(saved));
+  // ── 写真・書類：外観写真を詳細の上に出し、校正証明書などと一緒に台帳の中で見る ──
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF');
+  await page.click('.locnav__item--all');
+  check('外観写真のある機器は、台帳の行にカメラの印と件数が出る', (await page.locator('tr:has(b.ident:text-is("ブロックゲージ①")) .attmark').textContent()).trim() === '5' &&
+    await page.locator('tr:has(b.ident:text-is("ブロックゲージ①")) .attmark .fa-camera').count() === 1);
+  await page.locator('tr:has(b.ident:text-is("ブロックゲージ①"))').click(); await page.waitForTimeout(400);
+  check('詳細の上に代表の外観写真が出て、写真・書類が次回期限のすぐ下に並ぶ', await page.locator('#detail [data-hero] img').count() === 1 && await page.locator('#detail [data-atts] > .att').count() === 2 &&
+    await page.evaluate(() => { const h = document.querySelector('#detail [data-att-host]'); const p = [...document.querySelectorAll('#detail .detail__section h4')].find((x) => x.textContent.includes('項目')); return !!(h.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+  const set1Cal = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455').lastCalDate);
+  check('校正証明書には校正日が付いている', await page.inputValue('#detail [data-atts] .att:has(option:checked:text-is("校正証明書")) [data-att-date]') === set1Cal);
+  await page.click('#detail [data-hero-view]'); await page.waitForSelector('.viewer');
+  check('外観写真を押すと台帳の中で大きく見られる（1 / 5）', await page.locator('.viewer .viewer__img').count() === 1 && (await page.locator('.viewer__bar').textContent()).includes('1 / 5'));
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
+  check('→ で次の書類（PDF）へ移り、その場に出す（保存・別のタブも付く）', await page.locator('.viewer .viewer__pdf').count() === 1 && (await page.locator('.viewer__bar').textContent()).includes('2 / 5') &&
+    await page.locator('.viewer a[download]').count() === 1 && await page.locator('.viewer a[target="_blank"]').count() === 1);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  check('Esc で見るのを閉じ、詳細は開いたまま', await page.locator('.viewer').count() === 0 && await page.locator('#detail .detail__name').count() === 1);
+  // 写真のない機器：外観写真の枠から付ける
+  await page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))').click(); await page.waitForTimeout(400);
+  check('外観写真がなければ「外観写真を追加」の枠を出す', (await page.locator('#detail [data-hero]').textContent()).includes('外観写真'));
+  await page.setInputFiles('#detail [data-hero-file]', { name: '外観.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(400);
+  const set2 = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-198812'));
+  check('枠から選ぶと外観写真として付き、詳細の上に出る', await page.locator('#detail [data-hero] img').count() === 1 &&
+    await KK(async (id) => { const l = await window.KK.repo.attachments.forAsset(id); return l.length === 1 && l[0].kind === '外観写真'; }, set2.id));
+  await page.setInputFiles('#detail .atts__add input', { name: '証明書.pdf', mimeType: 'application/pdf', buffer: PDF }); await page.waitForTimeout(400);
+  const pdfAtt = await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).find((x) => x.type === 'application/pdf'), set2.id);
+  check('PDF は校正証明書として付き、校正日は前回校正日が入る（直せる）', pdfAtt.kind === '校正証明書' && pdfAtt.date === set2.lastCalDate);
+  await page.selectOption(`#detail [data-att="${pdfAtt.id}"] [data-att-kind]`, '取扱説明書'); await page.waitForTimeout(300);
+  check('札の種類を変えると保存され、校正日の欄は消える', await KK(async (id) => (await window.KK.repo.attachments.get(id)).kind, pdfAtt.id) === '取扱説明書' && await page.locator(`#detail [data-att="${pdfAtt.id}"] [data-att-date]`).count() === 0);
+  await page.selectOption(`#detail [data-att="${pdfAtt.id}"] [data-att-kind]`, '__addkind'); await page.waitForTimeout(150);
+  await page.fill('#detail [data-unitadd]', '点検記録'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('「＋ 種類を追加…」で種類を足して、その札に付けられる', await KK(() => window.KK.attach.kinds().includes('点検記録')) && await KK(async (id) => (await window.KK.repo.attachments.get(id)).kind, pdfAtt.id) === '点検記録');
+  await page.setInputFiles('#detail .atts__add input', { name: '外観2.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(400);
+  const photo2 = await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).find((x) => x.name === '外観2.png').id, set2.id);
+  await page.click(`#detail [data-att="${photo2}"] [data-att-main]`); await page.waitForTimeout(300);
+  check('★で代表の外観写真を選べる（ほかの写真は代表でなくなる）', await page.getAttribute(`#detail [data-att="${photo2}"] [data-att-main]`, 'aria-pressed') === 'true' &&
+    await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).filter((x) => x.main).length === 1, set2.id));
+  await page.click(`#detail [data-att="${photo2}"] [data-att-del]`); await page.waitForTimeout(300);
+  const afterDel2 = await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).length, set2.id);
+  await page.locator('.toast__undo').last().click(); await page.waitForTimeout(300);
+  check('削除は元に戻せる', afterDel2 === 2 && await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).length, set2.id) === 3);
+  check('10 MB を超えるファイル・画像と PDF 以外は付けない（理由を出す）', await KK(() => { const A = window.KK.attach;
+    return A.pick([{ name: 'big.pdf', type: 'application/pdf', size: 11 * 1024 * 1024 }]).msg.includes('10 MB') && A.pick([{ name: 'a.txt', type: 'text/plain', size: 1 }]).msg.includes('画像または PDF'); }));
+  // 編集の窓：下書きに持ち、「保存する」で書く。閉じれば取りやめ
+  await page.click('[data-edit]'); await page.waitForSelector('#assetForm'); await page.waitForTimeout(300);
+  check('編集の窓にも写真・書類が並ぶ', await page.locator('#assetForm .att').count() === 3);
+  await page.setInputFiles('#assetForm .atts__add input', { name: '編集で追加.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(300);
+  await page.locator('#assetForm .att').first().locator('[data-att-del]').click(); await page.waitForTimeout(200);
+  await page.click('[data-close-form]'); await page.waitForTimeout(200);
+  check('閉じれば写真・書類の変更は取りやめになる', await KK(async (id) => { const l = await window.KK.repo.attachments.forAsset(id); return l.length === 3 && !l.some((x) => x.name === '編集で追加.png'); }, set2.id));
+  await page.click('[data-edit]'); await page.waitForSelector('#assetForm'); await page.waitForTimeout(300);
+  await page.setInputFiles('#assetForm .atts__add input', { name: '編集で追加.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(300);
+  await page.click('[data-submit]'); await page.waitForSelector('#assetForm', { state: 'detached' }); await page.waitForTimeout(300);
+  check('「保存する」で写真・書類も保存され、詳細に出る', await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).some((x) => x.name === '編集で追加.png' && x.kind === '外観写真'), set2.id) &&
+    await page.locator('#detail .att').count() === 4);
+
+  // ── 校正証明書：毎回の校正で増えても、最新を先に。過去の分は畳み、記録の行からも開ける ──
+  await page.locator('tr:has(b.ident:text-is("ブロックゲージ①"))').click(); await page.waitForTimeout(400);
+  const set1 = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455'));
+  const pastDates = await page.$$eval('#detail [data-att-past] [data-att-date]', (l) => l.map((x) => x.value));
+  check('並びには最新の証明書だけを「最新」の印付きで出し、過去の 3 件は新しい順に畳む', await page.locator('#detail [data-atts] .att__latest').count() === 1 &&
+    await page.inputValue('#detail [data-atts] [data-att-date]') === set1.lastCalDate && pastDates.length === 3 && pastDates.every((d, i) => d < set1.lastCalDate && (!i || d < pastDates[i - 1])) &&
+    await page.getAttribute('#detail [data-att-past]', 'open') === null, pastDates.join(','));
+  check('次回期限の札に「最新の証明書」が出る', await page.locator('#detail .due-card [data-latest-cert]').isVisible());
+  await page.click('#detail .due-card [data-latest-cert]'); await page.waitForSelector('.viewer');
+  check('「最新の証明書」で最新を開き、← → で過去の証明書をたどれる（1 / 4）', (await page.locator('.viewer__bar').textContent()).includes(set1.lastCalDate) && (await page.locator('.viewer__bar').textContent()).includes('1 / 4'));
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
+  check('→ で 1 回前の証明書', (await page.locator('.viewer__bar').textContent()).includes(pastDates[0]));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  check('記録の校正の行に、その回の証明書を開くボタンが付く', await page.locator('#detail .timeline [data-ev-cert-open]').count() === 2);
+  await page.locator('#detail .timeline [data-ev-cert-open]').nth(1).click(); await page.waitForSelector('.viewer');
+  check('記録の行から、その回（1 回前）の証明書を開ける', (await page.locator('.viewer__bar').textContent()).includes(pastDates[0]));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.setInputFiles('#detail .atts__add input', { name: '今回の証明書.pdf', mimeType: 'application/pdf', buffer: PDF }); await page.waitForTimeout(400);
+  const newCert = await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).find((x) => x.name === '今回の証明書.pdf'), set1.id);
+  check('同じ校正日の証明書がもうあれば、校正日を直すか「校正を記録」を案内する（校正日の欄に移る）', (await toastText()).includes('既にあります') &&
+    await page.locator('.toast .toast__act:has-text("校正を記録")').count() === 1 && await page.evaluate((id) => document.activeElement?.closest('[data-att]')?.dataset.att === id && document.activeElement.matches('[data-att-date]'), newCert.id));
+  await page.locator('.toast .toast__act').last().click(); await page.waitForSelector('#calForm');
+  check('案内から「校正を記録」の窓を開ける', await page.locator('#calForm').count() === 1);
+  await page.click('#calForm [data-close]'); await page.waitForTimeout(200);
+  await page.click(`#detail [data-att="${newCert.id}"] [data-att-del]`); await page.waitForTimeout(300);
+
+  // ── 中身（セットの中の物）：セットと同じものは隠し、中身だけの値を見せる ──
+  await KK(() => window.KK.ledger.select(window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455-01').id)); await page.waitForTimeout(400);
+  const dts = async () => page.$$eval('#detail .props dt', (l) => l.map((x) => x.textContent));
+  check('中身の詳細では期限の札の代わりに「校正はセットと同じ」の 1 行を出す', await page.locator('#detail .due-card').count() === 0 &&
+    (await page.locator('#detail .inherit-card').textContent()).includes('ブロックゲージ①') && (await page.locator('#detail .cv-bar').textContent()).includes('隠しています'));
+  check('記録・メーカー・校正区分は隠し、呼び寸法などは出す', !(await dts()).some((t) => /メーカー|校正区分/.test(t)) && (await dts()).some((t) => t.includes('呼び寸法')) &&
+    await page.locator('#detail .detail__section h4:has-text("記録")').count() === 0);
+  check('写真・書類はセットの校正証明書を開く入口を出す', await page.locator('#detail .inherit-card [data-latest-cert]').isVisible() && await page.locator('#detail [data-att-host]').isHidden());
+  await page.click('#detail .inherit-card [data-latest-cert]'); await page.waitForSelector('.viewer');
+  check('中身から、セットの最新の校正証明書を開ける', (await page.locator('.viewer__bar').textContent()).includes(set1.lastCalDate) && (await page.locator('.viewer__bar').textContent()).includes('1 / 4'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.click('#detail [data-cv-all]'); await page.waitForTimeout(200);
+  check('「すべて見る」で隠したものも出し、「隠す」で戻す', await page.locator('#detail .due-card').count() === 1 && await page.locator('#detail .detail__section h4:has-text("記録")').count() === 1);
+  await page.click('#detail [data-cv-all]'); await page.waitForTimeout(200);
+  check('（戻した）', await page.locator('#detail .due-card').count() === 0);
+  await KK(() => window.KK.ledger.select(window.KK.repo.assets.list().find((a) => a.serial === 'BS-198812-08').id)); await page.waitForTimeout(300);
+  check('中身だけ違う値（校正区分の上書き）は、隠す設定でも出す', (await dts()).some((t) => t.includes('校正区分')));
+  await KK(() => window.KK.ledger.select(window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455-01').id)); await page.waitForTimeout(300);
+  await page.$$eval('.toast', (l) => l.forEach((t) => t.remove()));
+  await page.click('#detail [data-cv-setup]'); await page.waitForSelector('#setupWin [data-cv-sec]');
+  check('「出すものを選ぶ」で、中身の分類の「詳細に出すもの」を開く', await page.locator('#setupWin [data-cv="history"]').isChecked() === false && await page.locator('#setupWin [data-cv="f:p:nominal"]').isChecked());
+  await page.check('#setupWin [data-cv="history"]'); await page.waitForTimeout(300);
+  check('印を付けるとすぐ保存され、中身の詳細に記録が出る', await KK(() => !window.KK.repo.categories.get('cat-gb').childHide.includes('history')) &&
+    await page.locator('#detail .detail__section h4:has-text("記録")').count() === 1 && (await page.locator('#setupWin .setup__status').textContent()).includes('記録'));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(300);
+  check('元に戻すで隠す設定に戻る', await KK(() => window.KK.childView.hidden(window.KK.repo.categories.get('cat-gb')).has('history')) && await page.locator('#detail .detail__section h4:has-text("記録")').count() === 0);
+  await page.click('#setupWin [data-close]'); await page.waitForTimeout(200);
+  // 中身の編集の窓：外したもの（セットと同じ値）は「セットと同じ項目」に畳み、押せば開いて変えられる
+  await page.click('#detail [data-edit]'); await page.waitForSelector('#assetForm');
+  const inFold = (sel) => page.locator(`#assetForm [data-form-fold] ${sel}`).count().then((n) => n > 0);
+  check('中身の編集の窓では、セットと同じ値（前回校正日・校正区分など）を畳んで閉じておく', await page.getAttribute('#assetForm [data-form-fold]', 'open') === null &&
+    await inFold('[data-field="lastCalDate"]') && await inFold('[data-field="calType"]') && !(await inFold('[data-prop="nominal"]')) && (await page.locator('#assetForm [data-form-fold] summary').textContent()).includes('入力不要'));
+  await page.click('#assetForm [data-form-fold] summary'); await page.waitForTimeout(150);
+  check('押せば開いて、この中身だけ変えられる', await page.locator('#assetForm [data-field="calType"]').isVisible());
+  await page.click('#assetForm [data-close]'); await page.waitForTimeout(200);
+  await KK(() => window.KK.childView.set('cat-gb', 'f:state', false));
+  await KK(() => window.KK.assetForm.openEdit(window.KK.repo.assets.list().find((a) => a.serial === 'BS-198812-08').id)); await page.waitForSelector('#assetForm');
+  check('③ で外した項目は編集の窓にも反映され、中身だけ違う値の欄（校正区分の上書き）は畳まない', await inFold('[data-field="state"]') && !(await inFold('[data-field="calType"]')));
+  await page.click('#assetForm [data-close]'); await page.waitForTimeout(200);
+  await KK(() => window.KK.childView.set('cat-gb', 'f:state', true));
 
   // ── 廃棄と取り消し ──
   await page.locator('tr:has(b.ident:text-is("校正用すきまゲージ①"))').click();
@@ -155,17 +304,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForTimeout(200);
   check('削除は構成ごと消え、元に戻せる', afterDel < before && await KK(() => window.KK.repo.assets.list().length) === before, `${before} → ${afterDel} → 戻す`);
 
-  // ── 分類の項目を編集 ──
+  // ── 分類と型式：分類に項目を追加（すぐに保存） ──
   await page.click('.rail__btn[data-panel="master"]'); await page.click('[data-open-cat]');
-  await page.waitForSelector('#catWin');
-  await page.click('[data-cat="cat-feeler"]'); await page.click('[data-fadd]');
-  await page.locator('[data-fi]:last-child [data-f="label"]').fill('収納ケース番号');
-  await page.click('[data-save-cat]'); await page.waitForTimeout(200);
-  check('分類に項目を追加できる', await KK(() => window.KK.repo.categories.get('cat-feeler').fields.some((f) => f.label === '収納ケース番号')));
-  check('使用中の分類は削除できず理由が出る', await page.locator('[data-del-cat]').isDisabled());
-  await page.keyboard.press('Escape');
+  await page.waitForSelector('#setupWin');
+  await page.click('#setupWin [data-node="cat:cat-feeler"]');
+  await page.click('#setupWin [data-fadd="asset"]');
+  await page.fill('.fpop [data-d="label"]', '収納ケース番号'); await page.press('.fpop [data-d="label"]', 'Enter'); await page.waitForTimeout(250);
+  check('分類に項目を追加でき、すぐに保存される（保存ボタンなし）', await KK(() => window.KK.repo.categories.get('cat-feeler').fields.some((f) => f.label === '収納ケース番号')) &&
+    await page.locator('#setupWin .fchip:has-text("収納ケース番号")').count() === 1);
+  check('保存したことと「元に戻す」が窓の上の帯に出る', (await page.locator('#setupWin .setup__status').textContent()).includes('収納ケース番号') && await page.locator('#setupWin [data-undo]').count() === 1);
+  await page.click('#setupWin [data-cmore]');
+  check('使用中の分類は削除できず理由が出る', await page.locator('.menu__item:has-text("分類を削除")').isDisabled() && (await page.locator('.menu__item:has-text("分類を削除")').textContent()).includes('使っている'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await page.click('.rail__btn[data-panel="master"]');
-
   // ── トレーサビリティ（校正に使った標準器） ──
   const idOf = (serial) => KK((x) => window.KK.repo.assets.list().find((a) => a.serial === x)?.id, serial);
   await page.click('.locnav__item:has-text("組立ライン")');
@@ -233,42 +384,87 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('.locnav__item:has-text("第1加工ライン")');
   await page.locator('tr:has(b.ident:text-is("M-001"))').click();
   const props = await page.locator('.detail .props').nth(1).textContent();
-  check('詳細に最小表示量（分類の既定）が出る', props.includes('0.001 mm') && props.includes('分類の既定'));
+  check('詳細に最小表示量（分類から）が出る', props.includes('0.001 mm') && props.includes('分類から'));
   check('数値の項目は項目の桁で表示する（2 → 2.0 µm）', props.includes('2.0 µm'));
   await page.click('.locnav__item:has-text("組立ライン")');
-  check('上書きした機器は表に「上書き」が出る', (await page.locator('tr:has(b.ident:text-is("M-005"))').textContent()).replace(/\s+/g, ' ').includes('0.01 mm 上書き'));
+  check('型式で表示桁を変えた機器は表にその桁で出る（要確認の札は出ない）', (await page.locator('tr:has(b.ident:text-is("M-005"))').textContent()).includes('0.01 mm') && !(await page.locator('tr:has(b.ident:text-is("M-005"))').textContent()).includes('要確認'));
   await page.click('#cta');
   await page.waitForSelector('#assetForm');
   await page.selectOption('[data-field="categoryId"]', 'cat-micro');
-  check('表示の例が分類の桁で出る（1 → 1.000 mm）', (await page.locator('[data-res-sample]').textContent()).includes('1.000') );
-  await page.fill('[data-prop="tolerance"]', '2'); await page.locator('[data-prop="tolerance"]').press('Tab');
-  check('欄を出ると桁をそろえる（2 → 2.0）', await page.inputValue('[data-prop="tolerance"]') === '2.0');
-  await page.fill('[data-prop="tolerance"]', '2.05'); await page.locator('[data-prop="tolerance"]').press('Tab');
-  check('桁を超えた入力は丸めずに残し、警告を出す', await page.inputValue('[data-prop="tolerance"]') === '2.05' && (await page.locator('#assetForm .field-warn').textContent()).includes('丸めずに'));
-  await page.fill('[data-field="resolution"]', '0.01'); await page.locator('[data-field="resolution"]').press('Tab');
-  await page.waitForTimeout(100);
-  check('最小表示量を上書きすると表示の例が変わる（1 → 1.00）', (await page.locator('[data-res-sample]').textContent()).includes('1.00') && !(await page.locator('[data-res-sample]').textContent()).includes('1.000'));
+  check('型式を使う分類では型式で決まる値の欄が無く、型式を選ぶと入ると案内する', await page.locator('#assetForm [data-field="resolution"]').count() === 0 && await page.locator('#assetForm [data-prop="tolerance"]').count() === 0
+    && (await page.locator('#assetForm .mvals').textContent()).includes('型式を選ぶと'));
+  check('登録の窓に「項目を編集」は無い', await page.locator('#assetForm [data-edit-cat]').count() === 0);
   await page.fill('[data-field="mgmtNo"]', 'M-077');
+  await page.click('[data-submit]'); await page.waitForTimeout(150);
+  check('型式を使う分類では型式が必須', await page.locator('#assetForm').count() === 1 && (await page.locator('#assetForm .field-error').allTextContents()).join('').includes('型式を選んでください'));
+  await page.fill('[data-combo="model"] [data-combo-input]', 'SM-25A'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  const mvals = await page.locator('#assetForm .mvals').textContent();
+  check('型式を選ぶと型式で決まる値が読むだけで出る（SM-25A：0.01・4.0 µm）', mvals.includes('0.01') && mvals.includes('4.0 µm') && mvals.includes('型式の表で直す'), mvals);
   await page.click('[data-submit]');
   await page.waitForSelector('#assetForm', { state: 'detached' });
-  check('上書きと、打ったとおりの値が保存される', await KK(() => { const a = window.KK.repo.assets.list().find((x) => x.mgmtNo === 'M-077'); return a.resolution === '0.01' && a.unit === null && a.props.tolerance === '2.05'; }));
+  check('機器には型式で決める値を持たせず、型式の桁で表示する', await KK(() => { const a = window.KK.repo.assets.list().find((x) => x.mgmtNo === 'M-077'); return a.resolution === null && a.unit === null && !a.props.tolerance && window.KK.rules.digits(a) === 2; }));
+  // 型式を使わない分類（ブロックゲージ）：1 台ずつの値。最小表示量は分類の基本で決める
+  await KK(() => window.KK.assetForm.openEdit(window.KK.repo.assets.list().find((a) => a.categoryId === 'cat-gb').id)); await page.waitForSelector('#assetForm');
+  check('型式を使わない分類では最小表示量は分類の値を読むだけ（分類で決める）', await page.locator('#assetForm [data-goto-res]').count() === 1 && (await page.locator('#assetForm .roval').textContent()).includes('0.0001')
+    && (await page.locator('[data-res-sample]').textContent()).includes('1.0000'));
+  await page.fill('[data-prop="deviation"]', '0.1'); await page.locator('[data-prop="deviation"]').press('Tab');
+  check('欄を出ると桁をそろえる（0.1 → 0.10）', await page.inputValue('[data-prop="deviation"]') === '0.10');
+  await page.fill('[data-prop="deviation"]', '0.105'); await page.locator('[data-prop="deviation"]').press('Tab');
+  check('桁を超えた入力は丸めずに残し、警告を出す', await page.inputValue('[data-prop="deviation"]') === '0.105' && (await page.locator('#assetForm .field-warn').textContent()).includes('丸めずに'));
+  await page.click('[data-close-form]');
 
-  // ── 単位の選択肢 ──
+  // ── 最小表示量：「入力値のまま」は分類か型式で決める（機器では決めない） ──
+  check('サンプルの「入力値のまま」は型式で決めている', await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.serial === 'FC-10077'); const r = K.inherit.resolution(a); return a.resolution == null && r.source === 'model' && r.value === 'raw' && K.rules.digits(a) === null; }));
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-micro' })); await page.waitForSelector('#setupWin');
+  const sm50 = '#setupWin tr[data-mid]:has([data-cell="modelNo"][value="SM-50D"])';
+  await page.click(`${sm50} [data-cell="resolution"]`);
+  const resList = await page.locator(`${sm50} .resin .combo__list`).textContent();
+  check('型式の最小表示量の欄を押すと「引き継ぐ」「入力値のまま」と桁の候補が出る', resList.includes('引き継ぐ') && resList.includes('分類：0.001') && resList.includes('入力値のまま') && resList.includes('0.0001'), resList);
+  await page.click(`${sm50} .resin .combo__item:has-text("入力値のまま")`); await page.waitForTimeout(250);
+  check('型式で「入力値のまま」にすると、その型式の機器は打ったとおりの桁', await KK(() => { const K = window.KK; const m = K.repo.models.list().find((x) => x.modelNo === 'SM-50D'); const a = K.repo.assets.list().find((x) => x.modelId === m.id); return m.resolution === 'raw' && K.rules.digits(a) === null && K.rules.resolutionText(a) === '入力値のまま'; }));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(200);
+  check('元に戻すと型式の桁が戻る', await KK(() => window.KK.repo.models.list().find((x) => x.modelNo === 'SM-50D').resolution == null));
+  await page.click('#setupWin [data-close]');
+  await page.click('#cta'); await page.waitForSelector('#assetForm');
+  await page.selectOption('[data-field="categoryId"]', 'cat-micro');
+  await page.fill('[data-field="mgmtNo"]', 'M-078');
+  await page.fill('[data-combo="model"] [data-combo-input]', 'SM-25D'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  await page.click('[data-submit]');
+  await page.waitForSelector('#assetForm', { state: 'detached' });
+
+  // ── 通知：同時に 2 件まで。警告は消える知らせより後まで残す ──
+  const toastState = await KK(async () => {
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    window.KK.toast('警告のテスト', { kind: 'warn' }); window.KK.toast('保存のテスト1'); window.KK.toast('保存のテスト2');
+    const msgs = [...document.querySelectorAll('.toast')].map((t) => t.textContent.trim());
+    const left = document.getElementById('toasts').getBoundingClientRect().left; const main = document.getElementById('ledger').getBoundingClientRect().left;
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    return { n: msgs.length, warn: msgs.some((m) => m.includes('警告のテスト')), onLedger: left >= main };
+  });
+  check('通知は同時に 2 件までで、警告は残り、台帳の左下に出る', toastState.n === 2 && toastState.warn && toastState.onLedger, JSON.stringify(toastState));
+
+  // ── 単位：単位を選ぶ欄でその場で足す。単位の窓は使っていない単位を消すだけ ──
   await page.click('.rail__btn[data-panel="master"]'); await page.click('[data-open-cat]');
-  await page.waitForSelector('#catWin');
-  await page.click('[data-open-units]');
-  await page.waitForSelector('#unitWin');
+  await page.waitForSelector('#setupWin');
   check('既定の単位に m と単位なしがある', await KK(() => { const l = window.KK.units.list(); return l.includes('m') && l.includes(''); }));
-  await page.fill('[data-unit-new]', 'ｍＮ'); await page.press('[data-unit-new]', 'Enter');
-  await page.waitForTimeout(150);
-  check('単位を追加でき、全角は半角にそろう', await KK(() => window.KK.units.list().includes('mN')));
-  check('追加した単位が分類の選択肢に出る', (await page.locator('#catWin [data-c="unit"] option').allTextContents()).includes('mN'));
+  const catUnit = '#setupWin [data-c="unit"]';
+  const unitBefore = await page.inputValue(catUnit);
+  await page.click(catUnit); await page.selectOption(catUnit, '__add');
+  await page.waitForSelector('#setupWin .unitadd [data-unitadd]');
+  check('単位の欄で「＋ 単位を追加…」を選ぶと、その場に入力欄が出る（値は変わらない）', await page.inputValue(catUnit) === unitBefore);
+  await page.fill('#setupWin [data-unitadd]', 'ｍＮ'); await page.press('#setupWin [data-unitadd]', 'Enter');
+  await page.waitForTimeout(250);
+  check('単位を足すとその単位が選ばれて保存され、全角は半角にそろう', await KK(() => window.KK.units.list().includes('mN')) && await page.inputValue(catUnit) === 'mN'
+    && await KK(() => window.KK.repo.categories.list().some((c) => c.unit === 'mN')));
+  await page.selectOption(catUnit, unitBefore); await page.waitForTimeout(200);
+  await page.click('#setupWin [data-open-units]');
+  await page.waitForSelector('#unitWin');
+  check('単位の窓には足す欄が無い（足すのは単位を選ぶ欄だけ）', await page.locator('#unitWin [data-unit-new]').count() === 0);
   check('使っている単位は削除できず理由が出る', await page.locator('[data-unit-del="mm"]').isDisabled() && (await page.locator('[data-unit-del="mm"]').getAttribute('title')).includes('使っている'));
   await page.click('[data-unit-del="mN"]'); await page.waitForTimeout(150);
   check('使っていない単位は削除できる', await KK(() => !window.KK.units.list().includes('mN')));
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await page.click('.rail__btn[data-panel="master"]');
-
   // ── 旧い形のデータの移し替え ──
   await KK(async () => {
     const K = window.KK;
@@ -291,11 +487,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   const setRow2 = page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))');
   if (await setRow2.locator('.fa-caret-right').count()) await setRow2.locator('[data-toggle]').click();
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②-1"))').click();
+  await page.click('#detail [data-cv-all]'); await page.waitForTimeout(200); // 中身で隠している引き継ぎの値も出す
   let spec = (await page.locator('.detail .props').nth(1).textContent()).replace(/\s+/g, ' ');
   check('子は親の校正区分・校正会社・メーカーを引き継ぐ（札「親」）', spec.includes('外部親') && spec.includes('サンプル校正サービス親') && spec.includes('サンプル精機親'), spec.slice(0, 160));
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②-8"))').click();
   spec = (await page.locator('.detail .props').nth(1).textContent()).replace(/\s+/g, ' ');
   check('特定の 1 つだけ社内に上書きできる（校正会社は出ない）', spec.includes('校正区分 社内') && !spec.includes('校正会社'), spec.slice(0, 200));
+  await page.click('#detail [data-cv-all]'); await page.waitForTimeout(200);
   await page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))').click();
   await page.click('.detail [data-open-company]');
   await page.waitForSelector('#companyCard');
@@ -304,17 +502,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('会社の小窓にメーカー・校正会社としての台数が出る', /メーカーとして \d+ 台/.test(card) && card.includes('校正会社として'));
   await page.keyboard.press('Escape');
 
-  // ── 型式の編集が機器に反映される ──
+  // ── 型式の編集が機器に反映される（詳細の型式から、表の行が選ばれて開く） ──
   await page.click('.locnav__item:has-text("第1加工ライン")');
   const m001 = await KK(() => window.KK.repo.assets.list().find((a) => a.mgmtNo === 'M-001' && window.KK.repo.locations.get(a.locationId).name === '第1加工ライン').modelId);
-  await KK((id) => window.KK.directoryUi.openModels(id), m001);
-  await page.waitForSelector('#mdWin');
-  await page.fill('[data-md-f="rangeMax"]', '30'); await page.click('[data-md-save]');
-  await page.waitForTimeout(200);
+  await KK((id) => window.KK.setupUi.open({ modelId: id }), m001);
+  await page.waitForSelector('#setupWin');
+  const mrow = `#setupWin [data-mid="${m001}"]`;
+  check('型式から開くと、その分類の型式の表で行が選ばれる', await page.locator(`${mrow}.is-hit`).count() === 1);
+  await page.fill(`${mrow} [data-cell="rangeMax"]`, '30'); await page.press(`${mrow} [data-cell="rangeMax"]`, 'Tab');
+  await page.waitForTimeout(250);
   check('型式の測定範囲を直すと、その型式の機器すべてに反映される', (await page.locator('tr:has(b.ident:text-is("M-001"))').first().textContent()).includes('0〜30 mm'));
-  check('使用中の型式は削除できず理由が出る', await page.locator('[data-md-del]').isDisabled());
-  await page.keyboard.press('Escape');
-
+  await page.click(`${mrow} [data-mmore]`);
+  check('使用中の型式は削除できず理由が出る', await page.locator('.menu__item:has-text("型式を削除")').isDisabled());
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   // ── 校正会社で絞り込む ──
   await page.click('.locnav__item--all');
   await page.click('.rail__btn[data-panel="filter"]');
@@ -335,17 +535,30 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForTimeout(100);
   check('外部校正にすると標準器の欄が案内に替わる', await page.locator('[data-std-host]').count() === 0 && (await page.locator('#assetForm').textContent()).includes('外部校正のため、標準器は記録しません'));
   await page.fill('[data-combo="calibrator"] [data-combo-input]', 'テスト校正所');
-  await page.click('.combo__item--create');
-  await page.waitForTimeout(150);
-  check('一覧にない会社をその場で登録して選べる', await KK(() => window.KK.repo.companies.list().some((c) => c.name === 'テスト校正所')) && (await page.inputValue('[data-field="calibratorId"]')) !== '');
+  check('一覧にない会社は、どこで足すかを案内する', (await page.locator('#assetForm [data-combo="calibrator"] .combo__item--create').textContent()).includes('会社の台帳にありません → 会社の台帳で追加'));
+  await page.click('#assetForm [data-combo="calibrator"] .combo__item--create');
+  await page.waitForSelector('#coWin');
+  check('会社の台帳が開き、打った名前で書き始める（登録の窓は開いたまま）', await page.inputValue('#coWin [data-co-f="name"]') === 'テスト校正所' && await page.locator('#assetForm').count() === 1);
+  await page.click('#coWin [data-co-save]'); await page.waitForTimeout(250);
+  check('台帳に保存すると、登録の欄で自動で選ばれる', await KK(() => window.KK.repo.companies.list().some((c) => c.name === 'テスト校正所')) && (await page.inputValue('#assetForm [data-field="calibratorId"]')) !== '');
+  await page.click('#coWin [data-close]');
   await page.fill('[data-field="mgmtNo"]', 'D-050');
-  await page.fill('[data-combo="maker"] [data-combo-input]', '存在しない会社');
-  await page.locator('[data-field="rangeMin"]').focus(); await page.waitForTimeout(200);
+  await page.fill('[data-combo="model"] [data-combo-input]', 'DG-99');
+  await page.locator('[data-field="mgmtNo"]').focus(); await page.waitForTimeout(200);
+  check('一覧にない型番は、欄の下に「型式の表で追加」を出す', (await page.locator('#assetForm [data-combo-miss]').textContent()).includes('ダイヤルゲージの型式にありません → 型式の表で追加'));
   await page.click('[data-submit]');
   check('一覧にない名前のままでは登録できず理由が出る', (await toastText()).includes('一覧にない名前'));
-  await page.fill('[data-combo="maker"] [data-combo-input]', '');
-  await page.locator('[data-field="rangeMin"]').focus(); await page.waitForTimeout(200);
-  await page.click('[data-submit]');
+  await page.click('#assetForm [data-combo-miss]');
+  await page.waitForSelector('#setupWin');
+  check('型式の表が開き、点線の行に打った型番が入っている', await page.inputValue('#setupWin [data-new="modelNo"]') === 'DG-99' && await page.locator('#assetForm').count() === 1);
+  await page.press('#setupWin [data-new="modelNo"]', 'Enter'); await page.waitForTimeout(300);
+  check('型式の表に足すと、登録の欄で自動で選ばれる', await KK(() => { const m = window.KK.repo.models.list().find((x) => x.modelNo === 'DG-99'); return !!m && m.categoryId === 'cat-dial'; })
+    && (await page.inputValue('#assetForm [data-field="modelId"]')) !== '' && !(await page.locator('#assetForm [data-combo="model"]').getAttribute('class')).includes('is-unmatched'));
+  check('型式の窓の帯に「登録の窓に戻る」が出る', (await page.locator('#setupWin .setup__status').textContent()).includes('登録の窓で選びました') && await page.locator('#setupWin [data-back]').count() === 1);
+  await page.click('#setupWin [data-back]'); await page.waitForTimeout(150);
+  check('「登録の窓に戻る」で登録の窓が前に出て、型式の欄に戻る', await page.evaluate(() => document.activeElement.closest('#assetForm') !== null && Number(getComputedStyle(document.getElementById('assetForm')).zIndex) > Number(getComputedStyle(document.getElementById('setupWin')).zIndex)));
+  await page.$eval('#setupWin [data-close]', (b) => b.click());
+  await page.click('#assetForm [data-submit]');
   await page.waitForSelector('#assetForm', { state: 'detached' });
   check('外部校正・校正会社を指定して登録できる', await KK(() => { const a = window.KK.repo.assets.list().find((x) => x.mgmtNo === 'D-050'); return a.calType === 'external' && window.KK.inherit.calibratorName(a) === 'テスト校正所'; }));
   await shot('10-company');
@@ -377,40 +590,65 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('文字の測定範囲の項目を外し、分類に校正区分の既定を入れる', m3.fields === 0 && m3.calType === 'internal');
   await KK(async () => { const K = window.KK; const ids = ['o1', 'o2', 'o3', 'o4']; await K.repo.commit([...ids.map((id) => K.repo.del('assets', id)), K.repo.del('categories', 'old2')], 'test'); });
 
-  // ── 共通項目と分類の項目を 1 つの表で ──
-  await page.click('.rail__btn[data-panel="master"]'); await page.click('[data-open-cat]');
-  await page.waitForSelector('#catWin');
-  await page.click('[data-cat="cat-caliper"]');
-  check('共通項目が分類の項目と同じ表に並ぶ', await page.locator('#catWin tr.is-builtin').count() === 9);
-  check('見分け方に使う番号は外せず理由が出る', await page.locator('[data-bi="mgmtNo"] [data-b="use"]').isDisabled() && (await page.locator('[data-bi="mgmtNo"] [data-b="use"]').getAttribute('title')).includes('外せません'));
-  await page.click('[data-fadd]');
-  await page.locator('[data-fi]:last-child [data-f="label"]').fill('製造番号');
-  check('共通項目と同じ名前の項目はその場で知らせる', (await page.locator('[data-fi]:last-child .field-error').textContent()).includes('共通項目'));
-  await page.click('[data-save-cat]'); await page.waitForTimeout(150);
-  check('重なる名前のままでは保存できない', (await toastText()).includes('共通項目') && await KK(() => !window.KK.repo.categories.get('cat-caliper').fields.some((f) => f.label === '製造番号')));
-  await page.click('[data-fi]:last-child [data-fdel]');
-  // 測定範囲を使わない → 登録の窓・詳細から消える。値は消えない
+  // ── 分類：共通の項目と分類の項目を 1 か所に（チップ＝機器ごと、型式の表の列＝型式で決める） ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-caliper' }));
+  await page.waitForSelector('#setupWin');
+  check('機器ごとの項目はチップ、型式で決める項目は型式の表の列に並ぶ', await page.locator('#setupWin .sv-sec:nth-of-type(1) .fchip[data-fkey="mgmtNo"]').count() + await page.locator('#setupWin .fchip[data-fkey="calType"]').count() === 2 &&
+    await page.locator('#setupWin .colhead[data-fkey="range"]').count() === 1 && await page.locator('#setupWin .colhead[data-fkey="display"]').count() === 1);
+  await page.click('#setupWin .fchip[data-fkey="mgmtNo"]');
+  check('見分け方に使う番号は「使わない」にできず理由が出る', await page.locator('.fpop [data-p="usage"] [data-v="cat"]').isDisabled() && await page.locator('.fpop [data-p="usage"] [data-v="kind"]').isDisabled() &&
+    (await page.locator('.fpop [data-p="usage"] [data-v="kind"]').getAttribute('title')).includes('できません') && await page.locator('.fpop [data-pdelete]').count() === 0);
+  check('錠の記号は使わず、つながり先を言葉で出す（見分ける・② 型式の表・会社の台帳）', await page.locator('#setupWin .fa-lock').count() === 0 &&
+    (await page.locator('#setupWin .fchip-g:has(.fchip[data-fkey="mgmtNo"]) .fchip__link').textContent()).includes('見分ける') &&
+    (await page.locator('#setupWin .fchip-g:has(.fchip[data-fkey="model"]) .fchip__link').textContent()).includes('型式の表') &&
+    (await page.locator('#setupWin .colhead-g:has([data-fkey="maker"]) .colhead__link').textContent()).includes('会社の台帳'));
+  check('小窓に値の出どころ・つながりを出す', (await page.locator('.fpop .fpop__flow').textContent()).includes('見分け方'));
+  await page.keyboard.press('Escape');
+  await page.click('#setupWin [data-fadd="asset"]');
+  const finder0 = await page.locator('.fpop [data-ffind]').textContent();
+  check('項目を足すとき、名前を打つ前に「まだ使っていない項目」を見せる', finder0.includes('まだ使っていない項目'), finder0.replace(/\s+/g, ' '));
+  await page.fill('.fpop [data-d="label"]', '製造番号'); await page.waitForTimeout(100);
+  check('すでにある名前を打つと、その項目を見せて新しく作れないようにする', (await page.locator('.fpop [data-ffind]').textContent()).includes('この分類にあります') && await page.locator('.fpop [data-padd]').isDisabled() &&
+    await page.locator('.fpop [data-newpart]').isHidden());
+  await page.press('.fpop [data-d="label"]', 'Enter'); await page.waitForTimeout(150);
+  check('Enter で、すでにある項目の小窓が開く', (await page.locator('.fpop .fpop__head b').textContent()).includes('製造番号') && await KK(() => !window.KK.repo.categories.get('cat-caliper').fields.some((f) => f.label === '製造番号')));
+  await page.keyboard.press('Escape');
+  await page.click('#setupWin .fchip-g:has(.fchip[data-fkey="mgmtNo"]) .fchip__link'); await page.waitForTimeout(200);
+  check('つながりの札を押すと、その場所（大分類の見分け方）へ移る', (await page.locator('#setupWin .setup__view h3').textContent()).includes('見分け方'));
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-caliper' })); await page.waitForTimeout(200);
+  await page.click('#setupWin [data-fadd="model"]');
+  await page.fill('.fpop [data-d="label"]', '器差'); await page.waitForTimeout(100);
+  const widenText = await page.locator('.fpop [data-ffind]').textContent();
+  check('ほかの分類だけにある項目も見つけ、「測定機器すべての項目にして使う」を出す', widenText.includes('マイクロメータだけの項目') && widenText.includes('測定機器すべての項目にして使う'), widenText.replace(/\s+/g, ' '));
+  await page.click('.fpop [data-fact="0"]'); await page.waitForTimeout(300);
+  check('選ぶと大分類すべての項目になり、この分類の型式の表に列が出る', await KK(() => !!window.KK.kindFields.get('measure', 'tolerance')) && await page.locator('#setupWin .colhead[data-fkey="tolerance"]').count() === 1);
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(300);
+  check('元に戻すとマイクロメータだけの項目に戻る', await KK(() => !window.KK.kindFields.get('measure', 'tolerance') && window.KK.repo.categories.get('cat-micro').fields.some((f) => f.key === 'tolerance')));
+  // 測定範囲を使わない → 型式の表・登録の窓・詳細から消える。値は消えない
   const n001 = await KK(() => window.KK.repo.assets.list().find((a) => a.mgmtNo === 'N-001').id);
   const rBefore = await KK((id) => window.KK.inherit.rangeText(window.KK.repo.assets.get(id)), n001);
-  await page.uncheck('[data-bi="range"] [data-b="use"]');
-  await page.fill('[data-bi="resolution"] [data-b="label"]', '分解能');
-  await page.click('[data-save-cat]'); await page.waitForTimeout(200);
-  await page.keyboard.press('Escape'); await page.click('.rail__btn[data-panel="master"]');
+  await page.click('#setupWin .colhead[data-fkey="range"]'); await page.click('.fpop [data-p="usage"] [data-v="cat"]'); await page.waitForTimeout(250);
+  check('使わない項目は型式の表の列から消え、「使っていない項目」に出る', await page.locator('#setupWin .colhead[data-fkey="range"]').count() === 0 && await page.locator('#setupWin .fchip.is-off[data-fkey="range"]').count() === 1);
+  await page.click('#setupWin .colhead[data-fkey="resolution"]');
+  await page.fill('.fpop [data-p="label"]', '分解能'); await page.press('.fpop [data-p="label"]', 'Enter'); await page.waitForTimeout(250);
+  check('項目名は大分類で 1 つ（ほかの分類にも効く）', await KK(() => window.KK.fieldLabel(window.KK.repo.categories.get('cat-micro'), 'resolution')) === '分解能');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await KK((id) => window.KK.state.set({ selectedId: id }), n001); await page.waitForTimeout(300);
   let props2 = await page.locator('.detail .props').nth(1).textContent();
-  check('使わない共通項目は詳細から消え、表示名の付け替えが効く', !props2.includes('測定範囲') && props2.includes('分解能'));
+  check('使わない項目は詳細から消え、名前の変更が効く', !props2.includes('測定範囲') && props2.includes('分解能'));
   await page.click('[data-edit]'); await page.waitForSelector('#assetForm');
-  check('使わない共通項目は登録の窓に出ない', await page.locator('#assetForm [data-field="rangeMin"]').count() === 0 && (await page.locator('#assetForm').textContent()).includes('分解能'));
+  check('使わない項目は登録の窓に出ない', !(await page.locator('#assetForm .mvals').textContent()).includes('測定範囲') && (await page.locator('#assetForm .mvals').textContent()).includes('分解能'));
   await page.click('[data-submit]'); await page.waitForSelector('#assetForm', { state: 'detached' });
-  await KK(async () => { const K = window.KK; const c = K.repo.categories.get('cat-caliper'); await K.repo.categories.save({ ...c, builtins: {} }); });
+  await KK(async () => {
+    const K = window.KK; const c = K.repo.categories.get('cat-caliper'); await K.repo.categories.save({ ...c, builtins: {} });
+    const d = K.kindFields.def('measure'); delete d.fields.find((f) => f.id === 'resolution').label; await K.kindFields.save('measure', d);
+  });
   check('使わない間に保存しても、測定範囲の値は消えない', await KK((id) => window.KK.inherit.rangeText(window.KK.repo.assets.get(id)), n001) === rBefore && rBefore !== '', rBefore);
-  // 型式の画面には「型式で決める」項目だけ
-  await KK(() => window.KK.directoryUi.openModels(null, {})); await page.waitForSelector('#mdWin');
-  const gbset = await KK(() => window.KK.repo.models.list().find((m) => m.categoryId === 'cat-gbset').id);
-  await KK((id) => { document.querySelector(`[data-md="${id}"]`).click(); }, gbset); await page.waitForTimeout(100);
-  const mdText = await page.locator('#mdWin .meditor').textContent();
-  check('型式の画面には「型式で決める」項目だけが出る', mdText.includes('等級') && !mdText.includes('校正証明書番号'));
-  check('既定でブロックゲージは測定範囲を使わない', !mdText.includes('測定範囲') && await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gb'), 'range')));
+  // 型式の表の列には「型式で決める」項目だけ
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' })); await page.waitForSelector('#setupWin');
+  const heads = (await page.locator('#setupWin .mgrid thead').textContent());
+  check('型式の表の列には「型式で決める」項目だけが出る', heads.includes('等級') && !heads.includes('校正証明書番号'));
+  check('既定でブロックゲージは測定範囲を使わない', !heads.includes('測定範囲') && await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gb'), 'range')));
   await page.keyboard.press('Escape');
 
   // ── 移し替え：分類の項目に入れた「製造番号」を共通項目へ ──
@@ -454,6 +692,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForTimeout(400);
   check('同じ分類の製造番号の二重登録をその場で知らせる', (await page.locator('#assetForm .field-error').first().textContent().catch(() => '')).includes('既に登録されています'));
   await page.fill('[data-field="serial"]', 'SN-T-001');
+  await page.fill('[data-combo="model"] [data-combo-input]', 'SM-25D'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
   await page.click('[data-submit]');
   await page.waitForSelector('#assetForm', { state: 'detached' });
   const t1a = await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.serial === 'SN-T-001'); return { loc: a.locationId, no: a.mgmtNo, st: a.state, id: K.rules.identity(a) }; });
@@ -560,15 +799,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('定期校正は前回校正日を更新する', await KK((id) => window.KK.repo.assets.get(id).lastCalDate === window.KK.util.today(), n1.id));
   await page.keyboard.press('Escape');
 
-  // ── 分類：保管庫での見分け方 ──
-  await KK(() => window.KK.masters.openCategories('cat-feeler'));
-  check('分類で保管庫での見分け方を選べる（すきまゲージは管理番号）', await page.inputValue('#catWin [data-c="storageKey"]') === 'mgmtNo');
-  await page.selectOption('#catWin [data-c="storageKey"]', 'serial');
-  check('製造番号にすると製造番号の「使う」は外せない', await page.locator('#catWin [data-bi="serial"] [data-b="use"]').isDisabled());
-  await page.locator('#catWin [data-close]').click();
-  await KK(() => window.KK.masters.openCategories('cat-gbset'));
-  check('識別キーが製造番号の分類は保管庫でも製造番号（選べない）', await page.locator('#catWin [data-c="storageKey"]').count() === 0);
-  await page.locator('#catWin [data-close]').click();
+  // ── 大分類：保管庫での見分け方（分類ごと）を見分け方と同じ画面で ──
+  await KK(() => window.KK.setupUi.open({ kind: 'measure' }));
+  await page.waitForSelector('#setupWin');
+  check('大分類の画面で分類ごとに保管庫での見分け方を選べる（すきまゲージは管理番号）', await page.inputValue('#setupWin [data-skey="cat-feeler"]') === 'mgmtNo');
+  await page.selectOption('#setupWin [data-skey="cat-feeler"]', 'serial'); await page.waitForTimeout(250);
+  check('選ぶとすぐに保存し、その分類では製造番号を「使わない」にできなくなる', await KK(() => window.KK.repo.categories.get('cat-feeler').storageKey === 'serial' && !!window.KK.builtin(window.KK.repo.categories.get('cat-feeler'), 'serial').locked) &&
+    (await page.locator('#setupWin .setup__status').textContent()).includes('保管庫'));
+  await page.keyboard.press('Escape');
+  await KK(() => window.KK.setupUi.open({ kind: 'standard' }));
+  check('全社で見分ける大分類には保管庫での見分け方が出ない（見分け方と同じ）', await page.locator('#setupWin [data-skey]').count() === 0);
+  await page.keyboard.press('Escape');
 
   // ── 移し替え：保管庫と保管庫での見分け方 ──
   await KK(async () => {
@@ -584,47 +825,147 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('移し替えで保管庫を作り、マイクロメータは製造番号・すきまゲージは管理番号で見分ける', mig5.store && mig5.micro === 'serial' && mig5.feeler === 'mgmtNo', JSON.stringify(mig5));
   check('移し替えで保管庫を設けたことを知らせる', (await page.locator('.toast__msg').allTextContents()).join(' ').includes('保管庫'));
 
-  // ── 大分類の共通項目：開く・見分け方 ──
+  // ── 大分類：見分け方と共通の項目 ──
   await page.click('.locnav__item--all');
-  await KK(() => window.KK.masters.openCategories('cat-micro'));
-  check('分類の画面に見分け方（大分類で決める）が出る', (await page.locator('#catWin .readonly-row').first().textContent()).includes('管理番号') &&
-    await page.locator('#catWin [data-c="identityKey"]').count() === 0);
-  await page.click('#catWin .mlist__kind[data-kind="standard"]');
-  await page.click('#catWin .kind-editor__head');
-  check('触っただけでは「未保存」にならない', (await page.locator('#catWin [data-kdirty]').textContent()) === '');
-  check('標準器の共通項目は標準器名で見分け、全社で重複を調べる', await page.locator('#catWin input[name="kf-ident"]:checked').getAttribute('value') === 'stdName' &&
-    await page.inputValue('#catWin [data-kscope]') === 'global');
-  check('標準器名の書式は自由、製造番号は英数字', await page.inputValue('#catWin tr:has(input[value="stdName"]) [data-k="format"]') === 'free' &&
-    await page.inputValue('#catWin tr:has(input[value="serial"]) [data-k="format"]') === 'alnum');
-  check('型式などの組み込み項目は外せず理由が出る', await page.locator('#catWin tr:has(input[placeholder="型式"]) [data-kdel]').count() === 0 &&
-    (await page.locator('#catWin tr:has(input[placeholder="型式"]) .is-static').getAttribute('title')).includes('外せません'));
-  check('見分ける項目は外せない', await page.locator('#catWin tr:has(input[value="stdName"]) [data-kdel]').count() === 0);
-  await shot('11-kind-editor');
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-micro' }));
+  check('分類の画面で、見分ける項目に札が付く', (await page.locator('#setupWin .fchip-g:has(.fchip[data-fkey="mgmtNo"]) .fchip__link').textContent()).includes('見分ける（大分類で決める）'));
+  await page.click('#setupWin [data-node="kind:standard"]');
+  check('標準器は標準器名で見分け、全社で重複を調べる', await page.getAttribute('#setupWin [data-ident="stdName"]', 'aria-pressed') === 'true' &&
+    await page.getAttribute('#setupWin [data-dscope] [aria-pressed="true"]', 'data-v') === 'global');
+  await page.click('#setupWin [data-kfield="stdName"]');
+  check('標準器名の書式は自由で、見分ける項目は削除・使わないにできない', await page.getAttribute('.fpop .seg[data-p="format"] [aria-pressed="true"]', 'data-v') === 'free' && await page.locator('.fpop [data-pdelete]').isDisabled() &&
+    await page.locator('.fpop [data-p="usage"] [data-v="kind"]').isDisabled() && await page.locator('.fpop [data-p="usage"] [data-v="cat"]').count() === 0);
+  await page.keyboard.press('Escape'); await page.click('#setupWin [data-kfield="serial"]');
+  check('製造番号の書式は英数字', await page.getAttribute('.fpop .seg[data-p="format"] [aria-pressed="true"]', 'data-v') === 'alnum');
+  await page.keyboard.press('Escape'); await page.click('#setupWin [data-kfield="model"]');
+  check('最初からある項目は削除がなく、大分類すべてで使わないにできる', await page.locator('.fpop [data-pdelete]').count() === 0 && !(await page.locator('.fpop [data-p="usage"] [data-v="kind"]').isDisabled()) &&
+    await page.getAttribute('.fpop [data-p="usage"] [data-v="on"]', 'aria-pressed') === 'true');
+  await shot('11-kind-view');
+  await page.keyboard.press('Escape');
 
-  // 測定機器に共通項目を足す（購入日）。分類の画面と登録の窓に出る
-  await page.click('#catWin .mlist__kind[data-kind="measure"]');
-  check('保管庫での見分け方に使う製造番号は外せない', (await page.locator('#catWin tr:has(input[placeholder="製造番号"]) .is-static').getAttribute('title') || '').includes('保管庫'));
-  await page.click('#catWin [data-kadd]');
-  await page.locator('#catWin tr[data-kf]:last-child [data-k="label"]').fill('購入日');
-  await page.locator('#catWin tr[data-kf]:last-child [data-k="type"]').selectOption('date');
-  check('変更があると「未保存」と出る', (await page.locator('#catWin [data-kdirty]').textContent()).includes('未保存'));
-  await page.locator('#catWin tr[data-kf]:last-child [data-kmove="-1"]').click();
-  await page.click('#catWin [data-ksave]'); await page.waitForTimeout(300);
-  const kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
-  check('共通項目を足して並べ替え、保存できる', kd[kd.length - 2] === '購入日', kd.join(','));
-  await page.click('#catWin .mlist__item[data-cat="cat-micro"]');
-  check('足した共通項目が分類の画面の共通項目の行に出る', await page.locator('#catWin tr.is-builtin:has(input[placeholder="購入日"])').count() === 1);
-  // 重なる名前は保存できない
-  await page.click('#catWin .mlist__kind[data-kind="measure"]');
-  await page.click('#catWin [data-kadd]');
-  await page.locator('#catWin tr[data-kf]:last-child [data-k="label"]').fill('購入日');
-  check('同じ名前を打つとその場で知らせる', (await page.locator('#catWin tr[data-kf]:last-child .field-error').textContent()).includes('ほかの行'));
-  await page.click('#catWin [data-ksave]'); await page.waitForTimeout(200);
-  check('重なる名前のままでは保存できない', (await toastText()).includes('重なっています'));
-  await page.click('#catWin [data-kreset]');
-  check('変更を取り消すと保存した状態に戻る', await page.locator('#catWin tr[data-kf]:has(input[placeholder="項目名"])').count() === 1);
-  await page.locator('#catWin [data-close]').click();
+  // 測定機器に共通の項目を足す（購入日）。分類の画面と登録の窓に出る
+  await page.click('#setupWin [data-node="kind:measure"]');
+  await page.click('#setupWin [data-kfield="serial"]');
+  check('保管庫での見分け方に使う製造番号は外せず、直す場所が同じ画面にある', (await page.locator('.fpop .why').last().textContent()).includes('保管庫') && await page.locator('#setupWin [data-skey]').count() > 0);
+  await page.keyboard.press('Escape');
+  await page.click('#setupWin [data-kadd]');
+  await page.fill('.fpop [data-d="label"]', '購入日'); await page.selectOption('.fpop [data-p="type"]', 'date');
+  await page.click('.fpop [data-padd]'); await page.waitForTimeout(250);
+  const buyKey = await KK(() => window.KK.kindFields.list('measure').find((f) => f.label === '購入日')?.id);
+  check('共通の項目を足すとすぐに保存される', !!buyKey);
+  // 並べ替えは、チップをつかんで動かす（離すまで保存しない。Esc で取りやめ。Alt+← → でも動かせる）
+  const drag = async (from, to, { esc = false } = {}) => {
+    const a = await page.locator(from).first().boundingBox(); const t = await page.locator(to).first().boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 - 20, a.y + a.height / 2, { steps: 3 });
+    await page.mouse.move(t.x + 6, t.y + t.height / 2, { steps: 12 });
+    if (esc) await page.keyboard.press('Escape');
+    else if (await page.locator('.sort-ghost').count() !== 1) check('つかむと影が付いて動く', false);
+    await page.mouse.up(); await page.waitForTimeout(250);
+  };
+  const kdIds = await KK(() => window.KK.kindFields.list('measure').map((f) => f.id));
+  await drag(`#setupWin [data-kfield="${buyKey}"]`, `#setupWin [data-kfield="${kdIds[kdIds.length - 2]}"]`, { esc: true });
+  check('Esc で取りやめると並びは変わらない', (await KK(() => window.KK.kindFields.list('measure').map((f) => f.id))).join() === kdIds.join());
+  check('つかんで離した後に小窓が開かない', await page.locator('.fpop').count() === 0);
+  await drag(`#setupWin [data-kfield="${buyKey}"]`, `#setupWin [data-kfield="${kdIds[kdIds.length - 2]}"]`);
+  let kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
+  check('共通の項目をつかんで並べ替えられる', kd[kd.length - 2] === '購入日', kd.join(','));
+  check('つかんで離した後に小窓が開かない', await page.locator('.fpop').count() === 0);
+  await page.click('#setupWin [data-node="cat:cat-micro"]');
+  check('足した共通の項目が分類の画面に「測定機器すべてに共通」の札付きで出る', (await page.locator('#setupWin .fchip-g:has(.fchip:has-text("購入日")) .fchip__link').textContent()).includes('測定機器すべてに共通'));
+  await page.click('#setupWin [data-fadd="asset"]');
+  await page.fill('.fpop [data-d="label"]', '購入日'); await page.waitForTimeout(100);
+  check('同じ名前は新しく作れず、すでにある項目として見せる', (await page.locator('.fpop [data-ffind]').textContent()).includes('購入日') && await page.locator('.fpop [data-padd]').isDisabled());
+  await page.keyboard.press('Escape');
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
+  check('「元に戻す」で直前の変更（並べ替え）を取り消せる', kd[kd.length - 1] === '購入日', kd.join(','));
+  await page.click('#setupWin [data-node="kind:measure"]');
+  await page.focus(`#setupWin [data-kfield="${buyKey}"]`); await page.keyboard.press('Alt+ArrowLeft'); await page.waitForTimeout(250);
+  kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
+  check('Alt+← で 1 つ前へ動かせる', kd[kd.length - 2] === '購入日', kd.join(','));
+  await page.keyboard.press('Alt+ArrowRight'); await page.waitForTimeout(250);
+  kd = await KK(() => window.KK.kindFields.list('measure').map((f) => f.label));
+  check('Alt+→ で 1 つ後ろへ動かせる', kd[kd.length - 1] === '購入日', kd.join(','));
 
+  // 日付の表示形式：見本から選ぶ。入れた値は変えず、見せ方だけが変わる
+  await page.click(`#setupWin [data-kfield="${buyKey}"]`);
+  check('日付の項目の小窓に「表示のしかた」の見本が並ぶ', await page.locator('.fpop .dfmt__opt').count() === 10);
+  await page.click('.fpop [data-dpreset="YYYY年M月"]'); await page.waitForTimeout(250);
+  const dfmt = (v, k) => KK(([v, k]) => window.KK.fieldTypes.get('date').format(v, window.KK.kindFields.get('measure', k)), [v, k]);
+  check('表示形式を選ぶと保存され、値の見え方が変わる', await KK((k) => window.KK.kindFields.get('measure', k).dateFmt, buyKey) === 'YYYY年M月' && await dfmt('2026-12-10', buyKey) === '2026年12月');
+  await page.click('.fpop [data-dpreset="FYYYY年度"]'); await page.waitForTimeout(250);
+  check('年度：始まりの月（既定 4 月）で年度が決まる', await dfmt('2027-03-31', buyKey) === '2026年度' && await dfmt('2027-04-01', buyKey) === '2027年度');
+  await page.selectOption('.fpop [data-p="fyStart"]', '1'); await page.waitForTimeout(250);
+  check('年度の始まりを 1 月にすると暦年になる', await dfmt('2027-03-31', buyKey) === '2027年度');
+  // 見本の形を選んでいる間は「書式を自分で決める」は閉じている
+  const openAdv = () => page.evaluate(() => { const d = document.querySelector('.fpop .dfmt__adv'); if (d) d.open = true; });
+  await openAdv(); await page.fill('.fpop [data-p="dateFmt"]', 'GE年M月D日'); await page.press('.fpop [data-p="dateFmt"]', 'Enter'); await page.waitForTimeout(250);
+  check('書式を自分で決められる（和暦）', await dfmt('2026-12-10', buyKey) === '令和8年12月10日' && await dfmt('2019-05-01', buyKey) === '令和元年5月1日');
+  await openAdv(); await page.fill('.fpop [data-p="dateFmt"]', '年月'); await page.press('.fpop [data-p="dateFmt"]', 'Enter'); await page.waitForTimeout(250);
+  check('年・月・日のしるしがない書式は保存されない', await KK((k) => window.KK.kindFields.get('measure', k).dateFmt, buyKey) === 'GE年M月D日');
+  await page.click('.fpop [data-dpreset="YYYY"]'); await page.waitForTimeout(250);
+  check('年だけの形式では、年だけで入力できる（年だけの値も正しい）', await KK((k) => window.KK.fieldTypes.get('date').validate('2026', window.KK.kindFields.get('measure', k)), buyKey) === '');
+  check('年月日の形式に戻すと、年だけの値は「日まで」と指摘される', (await KK(() => window.KK.fieldTypes.get('date').validate('2026', { dateFmt: 'YYYY/MM/DD' }))).includes('年・月・日まで'));
+  await page.click('.fpop [data-dpreset="YYYY-MM-DD"]'); await page.waitForTimeout(250);
+  await page.keyboard.press('Escape');
+
+  // ── 型式の表：その場で列（型式で決める項目）を足し、値を入れる ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-micro' }));
+  await page.click('#setupWin [data-fadd="model"]');
+  check('列を足す小窓は「型式で決める」が選ばれている', await page.getAttribute('.fpop .seg[data-p="place"] [aria-pressed="true"]', 'data-v') === 'model');
+  await page.fill('.fpop [data-d="label"]', '検査区分'); await page.selectOption('.fpop [data-p="type"]', 'select');
+  await page.fill('.fpop [data-opt-new]', 'A'); await page.keyboard.press('Enter'); await page.keyboard.type('B'); await page.keyboard.press('Enter');
+  check('新しい項目でも選択肢を 1 行ずつ足せる（Enter で続けて）', await page.locator('.fpop .optl__row').count() === 2);
+  await page.click('.fpop [data-padd]'); await page.waitForTimeout(250);
+  const kenKey = await KK(() => window.KK.repo.categories.get('cat-micro').fields.find((f) => f.label === '検査区分')?.key);
+  check('型式の表から「型式で決める」項目（列）を足せる', !!kenKey && await page.locator('#setupWin .colhead:has-text("検査区分")').count() === 1);
+  const sm25d = await KK(() => window.KK.repo.models.list().find((m) => m.modelNo === 'SM-25D').id);
+  await page.selectOption(`#setupWin [data-mid="${sm25d}"] [data-prop="${kenKey}"]`, 'A'); await page.waitForTimeout(250);
+  check('型式の値は選んだときに保存される', await KK(([id, k]) => window.KK.repo.models.get(id).props[k], [sm25d, kenKey]) === 'A');
+  check('型式の値は、その型式の機器に引き継ぐ', await KK(([id, k]) => { const a = window.KK.repo.assets.list().find((x) => x.modelId === id); const r = window.KK.inherit.prop(a, k); return r.value === 'A' && r.source === 'model'; }, [sm25d, kenKey]));
+  await page.fill('#setupWin [data-new="modelNo"]', 'SM-25');
+  check('点線の行に打つと、似た型式を表に出して知らせる', (await page.locator('#setupWin [data-draft-hint]').textContent()).includes('似た型式') && await page.locator('#setupWin tr[data-mid]:visible').count() >= 2);
+  await page.fill('#setupWin [data-new="modelNo"]', 'SM-25D');
+  check('同じ型番を打つと「この分類にあります」と知らせる', (await page.locator('#setupWin [data-draft-hint]').textContent()).includes('この分類にあります'));
+  await page.fill('#setupWin [data-new="modelNo"]', 'SC-150D');
+  check('ほかの分類の型式なら、その分類の名前を出す', (await page.locator('#setupWin [data-draft-hint]').textContent()).includes('ノギス'));
+  await page.fill('#setupWin [data-new="modelNo"]', 'SM-75D'); await page.press('#setupWin [data-new="modelNo"]', 'Tab'); await page.waitForTimeout(300);
+  const sm75 = await KK(() => window.KK.repo.models.list().find((m) => m.modelNo === 'SM-75D')?.id);
+  check('点線の行に型番を入れると型式が増え、名称の欄へ進む', !!sm75 && await page.evaluate(() => document.activeElement.dataset.cell) === 'name');
+  await page.fill(`#setupWin [data-mid="${sm75}"] [data-cell="modelNo"]`, 'SM-25A'); await page.press(`#setupWin [data-mid="${sm75}"] [data-cell="modelNo"]`, 'Tab'); await page.waitForTimeout(250);
+  check('同じ型番は保存せず、理由を帯に出す', (await page.locator('#setupWin .setup__status').textContent()).includes('既にあります') && await page.locator(`#setupWin [data-mid="${sm75}"] [data-cell="modelNo"].is-invalid`).count() === 1 &&
+    await KK((id) => window.KK.repo.models.get(id).modelNo, sm75) === 'SM-75D');
+  await page.click(`#setupWin .colhead[data-fkey="${kenKey}"]`);
+  await page.click('.fpop .seg[data-p="scope"] [data-v="kind"]'); await page.waitForTimeout(250);
+  check('項目を「測定機器すべて」に広げられ、入れた値はそのまま', await KK(([id, k]) => !!window.KK.kindFields.get('measure', k) && !window.KK.repo.categories.get('cat-micro').fields.some((f) => f.key === k) && window.KK.repo.models.get(id).props[k] === 'A', [sm25d, kenKey]) &&
+    await page.locator('#setupWin .colhead:has-text("検査区分")').count() === 1);
+  // 型式の表・分類の基本でも「入力値のまま」を選べる
+  const resCell = `#setupWin [data-mid="${sm25d}"] [data-cell="resolution"]`;
+  await page.click(resCell);
+  await page.click(`#setupWin [data-mid="${sm25d}"] .resin .combo__item:has-text("入力値のまま")`); await page.waitForTimeout(250);
+  check('型式の表で「入力値のまま」を選ぶと保存され、その型式の機器は分類の桁を引き継がない', await KK((id) => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.modelId === id && !x.resolution); return K.repo.models.get(id).resolution === 'raw' && K.rules.digits(a) === null; }, sm25d));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと分類の桁に戻る', await KK((id) => window.KK.repo.models.get(id).resolution, sm25d) === null);
+  await page.fill(resCell, 'abc'); await page.press(resCell, 'Tab'); await page.waitForTimeout(250);
+  check('最小表示量に数値でない文字を入れると保存せず、理由を帯に出す', await page.locator(`${resCell}.is-invalid`).count() === 1 && (await page.locator('#setupWin .setup__status').textContent()).includes('入力値のまま') && await KK((id) => window.KK.repo.models.get(id).resolution, sm25d) === null);
+  await page.fill(resCell, ''); await page.press(resCell, 'Tab'); await page.waitForTimeout(150);
+  await page.click('#setupWin [data-c="resolution"]');
+  check('分類の最小表示量には「引き継ぐ」の候補を出さない', !(await page.locator('#setupWin .sv-basic .resin .combo__list').textContent()).includes('引き継ぐ'));
+  await page.click('#setupWin .sv-basic .resin .combo__item:has-text("入力値のまま")'); await page.waitForTimeout(250);
+  check('分類で「入力値のまま」にすると、型式の欄の空欄の説明も変わる', await KK(() => window.KK.repo.categories.get('cat-micro').resolution) === 'raw' &&
+    (await page.getAttribute(resCell, 'placeholder')).includes('入力値のまま'));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('分類の最小表示量も元に戻せる', await KK(() => window.KK.repo.categories.get('cat-micro').resolution) === '0.001');
+  check('新しい分類の最小表示量は「入力値のまま」で始まり、空欄にしても「入力値のまま」になる', await KK(async () => {
+    const K = window.KK; const { id } = await K.setup.createCategory('measure'); const r1 = K.repo.categories.get(id).resolution;
+    await K.setup.updateCategory(id, { resolution: '0.01' }); await K.setup.updateCategory(id, { resolution: '' }); const r2 = K.repo.categories.get(id).resolution;
+    await K.setup.removeCategory(id); return r1 === 'raw' && r2 === 'raw'; }));
+  await shot('12-setup-models');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await KK(async ([k, id]) => { const K = window.KK; await K.setup.removeField('measure', 'cat-micro', k); await K.setup.removeModel(id); }, [kenKey, sm75]);
+
+  await page.click('.locnav__item:has-text("第1加工ライン")');
   await page.click('.locnav__item:has-text("第1加工ライン")');
   await page.click('#cta'); await page.waitForSelector('#assetForm');
   await page.selectOption('[data-field="categoryId"]', 'cat-micro');
@@ -668,31 +1009,142 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('.chip[data-status="all"]');
 
   // ── 見分け方を変える：試験機器に「装置番号」を足して見分ける ──
-  await KK(() => window.KK.masters.openCategories('test'));
-  await page.click('#catWin [data-kadd]');
-  await page.locator('#catWin tr[data-kf]:last-child [data-k="label"]').fill('装置番号');
-  await page.locator('#catWin tr[data-kf]:last-child [data-k="ident"]').check();
-  check('見分ける項目を選ぶと上の欄に出る', (await page.locator('#catWin [data-ident-label]').textContent()) === '装置番号');
-  await page.locator('#catWin tr[data-kf]:last-child [data-k="type"]').selectOption('number');
-  check('文字でなくなると見分ける項目を移して知らせる', (await page.locator('#catWin .notice--info').allTextContents()).join().match(/見分ける項目を「(管理番号|製造番号)」に移しました/),
-    (await page.locator('#catWin .notice--info').allTextContents()).join() + ' / ' + await page.locator('#catWin input[name="kf-ident"]:checked').getAttribute('value'));
-  await page.locator('#catWin tr[data-kf]:last-child [data-k="type"]').selectOption('text');
-  await page.locator('#catWin tr[data-kf]:last-child [data-k="ident"]').check();
-  await page.click('#catWin [data-ksave]'); await page.waitForTimeout(300);
-  check('見分け方を変えると未入力の台数を知らせる', /装置番号が未入力の機器が \d+ 台/.test(await toastText()), await toastText());
+  await KK(() => window.KK.setupUi.open({ kind: 'test' }));
+  await page.click('#setupWin [data-kadd]');
+  await page.fill('.fpop [data-d="label"]', '装置番号'); await page.click('.fpop [data-padd]'); await page.waitForTimeout(250);
+  const devKey = await KK(() => window.KK.kindFields.list('test').find((f) => f.label === '装置番号')?.id);
+  await page.click(`#setupWin [data-ident="${devKey}"]`); await page.waitForTimeout(300);
+  check('見分ける項目を選ぶとすぐに保存し、未入力の台数を知らせる', /装置番号が未入力の機器が \d+ 台/.test(await page.locator('#setupWin .setup__status').textContent()), await page.locator('#setupWin .setup__status').textContent());
   check('表の番号・名称は代わりに製造番号を出す', await page.locator('tr:has(.tag--warn:has-text("装置番号 未入力"))').count() > 0);
-  await page.click('.toast__undo >> nth=-1'); await page.waitForTimeout(300);
-  check('共通項目の保存は元に戻せる', await KK(() => window.KK.kindFields.identity('test').id === 'serial' && !window.KK.kindFields.list('test').some((f) => f.label === '装置番号')));
-  await page.locator('#catWin [data-close]').click();
+  await page.click(`#setupWin [data-kfield="${devKey}"]`);
+  check('見分ける項目は型・入れる場所を変えられず理由が出る', await page.locator('.fpop [data-p="type"]').isDisabled() && (await page.locator('.fpop [data-p="type"]').getAttribute('title')).includes('見分ける'));
+  await page.keyboard.press('Escape');
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250); await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('「元に戻す」で見分け方と足した項目が戻る', await KK(() => window.KK.kindFields.identity('test').id === 'serial' && !window.KK.kindFields.list('test').some((f) => f.label === '装置番号')));
+  await page.keyboard.press('Escape');
 
-  // ── 外した項目：値は残り、戻すと見える ──
-  await KK(async () => { const K = window.KK; const d = K.kindFields.def('measure'); d.fields = d.fields.filter((f) => f.id !== 'maker'); await K.kindFields.save('measure', d); });
-  await KK(() => window.KK.masters.openCategories('measure'));
-  check('外した組み込み項目は「戻す」で戻せる', await page.locator('#catWin [data-kback="maker"]').count() === 1);
-  await page.click('#catWin [data-kback="maker"]'); await page.click('#catWin [data-ksave]'); await page.waitForTimeout(300);
-  check('戻した項目が大分類に入る', await KK(() => !!window.KK.kindFields.get('measure', 'maker')));
-  await page.locator('#catWin [data-close]').click();
+  // ── 古い定義で大分類から外した項目は「使わない」になり、「使う」で戻せる ──
+  await KK(async () => { const K = window.KK; const d = K.kindFields.def('measure'); d.fields = d.fields.filter((f) => f.id !== 'maker'); await K.repo.settings.set('kindDefs', { ...K.repo.settings.get('kindDefs', {}), measure: d }); K.kindFields.reset(); });
+  check('定義に無い組み込み項目は、本来の位置に「使わない」で入る', await KK(() => { const l = window.KK.kindFields.list('measure').map((f) => f.id); return window.KK.kindFields.get('measure', 'maker').off && l.indexOf('maker') === l.indexOf('model') + 1; }));
+  await KK(() => window.KK.setupUi.open({ kind: 'measure' }));
+  check('大分類の画面で「使っていない項目」に点線で出て、つかんで並べ替える対象にはならない', await page.locator('#setupWin .fchip.is-off[data-kfield="maker"]').count() === 1 && await page.locator('#setupWin [data-kback]').count() === 0 &&
+    await page.locator('#setupWin [data-sort-key="maker"]').count() === 0);
+  await page.click('#setupWin [data-kfield="maker"]');
+  check('大分類の画面の小窓は「使う／測定機器すべてで使わない」の 2 つ', await page.locator('.fpop [data-p="usage"] .seg__btn').count() === 2 && await page.getAttribute('.fpop [data-p="usage"] [data-v="kind"]', 'aria-pressed') === 'true');
+  await page.click('.fpop [data-p="usage"] [data-v="on"]'); await page.waitForTimeout(250);
+  check('「使う」で大分類に戻る', await KK(() => !window.KK.kindFields.get('measure', 'maker').off && window.KK.useField(window.KK.repo.categories.get('cat-micro'), 'maker')));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 
+  // ── 校正会社を標準器すべてで使わない（組み込み項目も一律に。分類では戻せない、値は残る） ──
+  const gbStd = await KK(() => window.KK.repo.assets.list().find((a) => a.categoryId === 'cat-gbset' && a.calibratorId)?.id);
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' }));
+  await page.click('#setupWin .fchip[data-fkey="calibrator"]');
+  check('分類の画面の小窓は「使う／この分類で使わない／標準器すべてで使わない」', await page.locator('.fpop [data-p="usage"] .seg__btn').count() === 3 &&
+    (await page.locator('.fpop [data-p="usage"] [data-v="kind"]').textContent()).includes('標準器すべてで使わない'));
+  await page.click('.fpop [data-p="usage"] [data-v="kind"]'); await page.waitForTimeout(250);
+  const stdOff = await KK((id) => { const K = window.KK; const cats = K.repo.categories.list().filter((c) => c.kind === 'standard');
+    return { all: cats.every((c) => !K.useField(c, 'calibrator')), kept: !!K.repo.assets.get(id).calibratorId, measure: K.useField(K.repo.categories.get('cat-micro'), 'calibrator') }; }, gbStd);
+  check('標準器のすべての分類で使わなくなり、値は残り、ほかの大分類は変わらない', stdOff.all && stdOff.kept && stdOff.measure, JSON.stringify(stdOff));
+  check('分類の画面では「標準器すべて」の札付きで使っていない項目に出る', (await page.locator('#setupWin .fchip.is-off[data-fkey="calibrator"]').textContent()).includes('標準器すべて'));
+  check('setUse では分類だけ戻せない（例外を作らない）', await KK(() => window.KK.setup.setUse('cat-gbset', 'calibrator', true).then(() => 'ok', (e) => e.message)).then((m) => m.includes('すべてで使わない')));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await KK((id) => window.KK.state.set({ selectedId: id }), gbStd); await page.waitForTimeout(300);
+  check('詳細に校正会社が出ない', !(await page.locator('#detail').textContent()).includes('校正会社'));
+  await KK((id) => window.KK.assetForm.openEdit(id), gbStd); await page.waitForTimeout(300);
+  check('登録の窓に校正会社の欄が出ない', await page.locator('[data-combo="calibrator"]').count() === 0);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' }));
+  await page.click('#setupWin .fchip[data-fkey="calibrator"]');
+  await page.click('.fpop [data-p="usage"] [data-v="cat"]'); await page.waitForTimeout(250);
+  const partial = await KK(() => { const K = window.KK; return { kindOff: !!K.kindFields.get('standard', 'calibrator').off, gbset: K.useField(K.repo.categories.get('cat-gbset'), 'calibrator'), gb: K.useField(K.repo.categories.get('cat-gb'), 'calibrator') }; });
+  check('「この分類で使わない」は大分類で使うに戻してから、この分類だけ使わない', !partial.kindOff && !partial.gbset && partial.gb && (await page.locator('#setupWin .setup__status').textContent()).includes('だけ使わない'), JSON.stringify(partial));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと標準器すべてで使わないに戻る', await KK(() => !!window.KK.kindFields.get('standard', 'calibrator').off));
+  await KK(async () => { await window.KK.setup.setUsage('standard', 'cat-gbset', 'calibrator', 'on'); });
+  check('「使う」で標準器すべてに戻る', await KK(() => window.KK.repo.categories.list().filter((c) => c.kind === 'standard').every((c) => window.KK.useField(c, 'calibrator'))));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+
+  // ── 分類を共通の項目どおりにする（違いを言葉で出し、1 回でそろえる） ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' }));
+  check('分類の画面に共通の項目と違うところを言葉で出す', (await page.locator('#setupWin .kdiff').textContent()).includes('測定範囲') && await page.locator('#setupWin [data-follow-kind="cat-gbset"]').count() === 1);
+  await page.click('#setupWin [data-follow-kind="cat-gbset"]'); await page.waitForTimeout(250);
+  check('「共通の項目どおりにする」で使わない項目が使うに戻り、どおりですと出る', await KK(() => window.KK.useField(window.KK.repo.categories.get('cat-gbset'), 'range')) &&
+    await page.locator('#setupWin .kdiff.is-same').count() === 1 && (await page.locator('#setupWin .setup__status').textContent()).includes('共通の項目どおり'));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと分類の違いも戻る', await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gbset'), 'range')));
+  await page.click('#setupWin [data-node="kind:standard"]');
+  check('大分類の画面に違う分類の一覧が出て、型式を使うようになる分類には起きることを添える', (await page.locator('#setupWin .kdiff-table').textContent()).includes('ブロックゲージ') &&
+    (await page.locator('#setupWin .kdiff-table tr:has([data-follow-kind="cat-gb"]) .kdiff__note').textContent()).includes('直してほしい機器') && await page.locator('#setupWin .kdiff-table [data-follow-kind="cat-gb"]').count() === 1);
+  await page.click('#setupWin .kdiff-table [data-follow-kind="cat-gb"]'); await page.waitForTimeout(250);
+  check('大分類の画面からも分類ごとにそろえられる', await KK(() => { const c = window.KK.repo.categories.get('cat-gb'); return window.KK.useField(c, 'range') && window.KK.useField(c, 'model') && !window.KK.setup.kindDiffs('cat-gb').length; }) &&
+    await page.locator('#setupWin .kdiff-table [data-follow-kind="cat-gb"]').count() === 0);
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと型式を使わない設定も戻る', await KK(() => !window.KK.useField(window.KK.repo.categories.get('cat-gb'), 'model')));
+  await page.keyboard.press('Escape');
+
+  // ── 選択肢：型式の表の欄から足す・項目の小窓で 1 行ずつ直す ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-caliper' })); await page.waitForSelector('#setupWin');
+  const capRow = page.locator('#setupWin tr[data-mid]:has([data-prop="display"])').first();
+  const capMid = await capRow.getAttribute('data-mid');
+  const capSel = capRow.locator('[data-prop="display"]');
+  check('型式の表の選択肢の欄に「＋ 選択肢を追加…」がある', await capSel.locator('option[value="__addopt"]').count() === 1);
+  await capSel.focus(); await capSel.selectOption('__addopt'); await page.waitForTimeout(150);
+  await page.fill('#setupWin [data-unitadd]', 'レーザー'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('欄の下で名前を入れて Enter を押すと選択肢が足され、その型式に入る', await KK((id) => { const K = window.KK; return K.repo.categories.get('cat-caliper').fields.find((f) => f.key === 'display').options.includes('レーザー') && K.repo.models.get(id).props.display === 'レーザー'; }, capMid));
+  await page.click('#setupWin .colhead[data-fkey="display"]'); await page.waitForSelector('.fpop .optl');
+  const nDig = await KK(() => window.KK.setup.optionUse('measure', 'cat-caliper', 'display', 'デジタル').total);
+  check('小窓に選択肢が 1 行ずつ並び、使っている数が出る', await page.locator('.fpop .optl__row').count() === 4 && nDig > 0 && (await page.locator('.fpop .optl__row[data-opt="デジタル"] .optl__use').textContent()).includes(`${nDig} 件`));
+  await page.fill('.fpop .optl__row[data-opt="デジタル"] [data-opt-name]', 'デジタル式'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('選択肢の名前を直すと、使っている型式・機器の値も一緒に変わる', await KK((n) => { const K = window.KK; return K.setup.optionUse('measure', 'cat-caliper', 'display', 'デジタル').total === 0 && K.setup.optionUse('measure', 'cat-caliper', 'display', 'デジタル式').total === n; }, nDig) &&
+    await page.locator('.fpop .optl__row[data-opt="デジタル式"]').count() === 1);
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(400);
+  check('元に戻すと選択肢も値も戻る', await KK((n) => window.KK.setup.optionUse('measure', 'cat-caliper', 'display', 'デジタル').total === n, nDig));
+  await page.click('#setupWin .colhead[data-fkey="display"]'); await page.waitForSelector('.fpop .optl');
+  await page.click('.fpop .optl__row[data-opt="デジタル"] [data-opt-del]', { force: true }); await page.waitForTimeout(250);
+  check('使っている選択肢は削除せず、件数と理由を帯に出す', (await page.locator('#setupWin .setup__status').textContent()).includes('使っているため削除できません') &&
+    await KK(() => window.KK.repo.categories.get('cat-caliper').fields.find((f) => f.key === 'display').options.includes('デジタル')));
+  await page.fill('.fpop [data-opt-new]', '投影式'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  check('小窓の下の欄で Enter を押すと選択肢が足され、続けて打てる', await page.locator('.fpop .optl__row[data-opt="投影式"]').count() === 1 && await page.evaluate(() => document.activeElement?.matches('[data-opt-new]')));
+  await page.locator('.fpop .optl__row[data-opt="投影式"] [data-opt-name]').focus(); await page.keyboard.press('Alt+ArrowUp'); await page.waitForTimeout(300);
+  const opts1 = await KK(() => window.KK.repo.categories.get('cat-caliper').fields.find((f) => f.key === 'display').options);
+  check('Alt+↑ で選択肢を並べ替えられる', opts1.indexOf('投影式') === opts1.length - 2, JSON.stringify(opts1));
+  await page.click('.fpop .optl__row[data-opt="投影式"] [data-opt-del]'); await page.waitForTimeout(300);
+  check('使っていない選択肢は削除できる', await KK(() => !window.KK.repo.categories.get('cat-caliper').fields.find((f) => f.key === 'display').options.includes('投影式')));
+  await page.keyboard.press('Escape');
+
+  // ── 最小表示量の候補：一覧に無い数を足す・✕で外す ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-micro' })); await page.waitForTimeout(200);
+  const resM = page.locator('#setupWin tr[data-mid] [data-cell="resolution"]').first();
+  await resM.click(); await resM.fill('0.005'); await page.waitForTimeout(150);
+  check('一覧に無い数を打つと「候補に足す」が出る', (await page.locator('#setupWin .resin .combo__list:not([hidden])').textContent()).includes('「0.005」を候補に足す'));
+  await page.locator('#setupWin .resin .combo__item.resin__add').dispatchEvent('mousedown'); await page.waitForTimeout(300);
+  check('足すと候補に入り（大きい順）、欄にも入る', await KK(() => JSON.stringify(window.KK.num.steps())) === JSON.stringify(['1', '0.1', '0.01', '0.005', '0.001', '0.0001', '0.00001']) && await resM.inputValue() === '0.005');
+  await resM.press('ArrowDown'); await page.waitForTimeout(150);
+  await page.locator('#setupWin .resin .combo__list:not([hidden]) [data-res-del="0.00001"]').dispatchEvent('mousedown'); await page.waitForTimeout(250);
+  check('候補の ✕ で一覧から外せる（入れた値はそのまま）', await KK(() => !window.KK.num.steps().includes('0.00001')) && !(await page.locator('#setupWin .resin .combo__list:not([hidden])').textContent()).includes('0.00001'));
+  await page.locator('.toast__undo').last().click(); await page.waitForTimeout(200);
+  check('外した候補は元に戻せる', await KK(() => window.KK.num.steps().includes('0.00001')));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+
+  // ── 分類と型式：中身の分類はセットの画面で決め、左の一覧でセットの下に字下げして出す ──
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gbset' })); await page.waitForSelector('#setupWin');
+  check('左の一覧で中身の分類はセットのすぐ下に字下げして「中身」と出る', await page.evaluate(() => { const a = document.querySelector('#setupWin .snav__cat[data-node="cat:cat-gbset"]'); const b = document.querySelector('#setupWin .snav__cat[data-node="cat:cat-gb"]');
+    return !!a && !!b && b.classList.contains('snav__cat--in') && b.textContent.includes('中身') && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+  check('セットの画面に「中身」の節があり、ブロックゲージが出る', (await page.locator('#setupWin .ccard').first().textContent()).includes('ブロックゲージ'));
+  await page.click('#setupWin [data-contents-add]'); await page.waitForTimeout(300);
+  const madeCat = await KK(() => window.KK.repo.categories.list().find((c) => c.parentCategoryId === "cat-gbset" && c.id !== "cat-gb"));
+  check('「中身の分類を作る」でセットの中に入る分類ができ、名前の欄に移る', !!madeCat && madeCat.kind === "standard" && await page.evaluate(() => document.activeElement?.dataset?.c === "name"), JSON.stringify(madeCat));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと作った中身の分類は消える', await KK(() => window.KK.repo.categories.list().filter((c) => c.parentCategoryId === 'cat-gbset').length === 1));
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-gb' })); await page.waitForTimeout(200);
+  check('中身の分類の画面では「〇〇の中身です」とセットへの道を出す', (await page.locator('#setupWin .cin').textContent()).includes('ブロックゲージセット') && await page.locator('#setupWin .cin [data-contents-detach]').count() === 1);
+  await page.click('#setupWin .cin [data-contents-detach]'); await page.waitForTimeout(250);
+  check('「中身をやめる」で単独の分類に戻る', await KK(() => !window.KK.repo.categories.get('cat-gb').parentCategoryId));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(250);
+  check('元に戻すと中身に戻る', await KK(() => window.KK.repo.categories.get('cat-gb').parentCategoryId === 'cat-gbset'));
+  check('自分を親にする分類は親にできない（輪にしない）', await KK(() => window.KK.setup.updateCategory('cat-gbset', { parentCategoryId: 'cat-gb' }).then(() => 'ok', (e) => e.message)).then((m) => m.includes('親にできません')));
+  await page.keyboard.press('Escape');
   // ── 移し替え：大分類の共通項目（標準器は標準器名、番号のある標準器は管理番号も残す） ──
   await KK(async () => {
     const K = window.KK;
@@ -721,15 +1173,49 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('書き出しに大分類の共通項目が入り、読み込むと戻る', !!JSON.parse(fs.readFileSync(file, 'utf8')).kinds?.standard && await KK(() => window.KK.kindFields.identity('standard').id === 'stdName'));
   await page.click('.rail__btn[data-panel="backup"]');
 
+  // ── 型式と違う値の機器：勝手に直さず、分類と型式の一覧で 1 台ずつ選んで直す ──
+  const odd = await KK(() => window.KK.repo.assets.list().find((x) => x.serial === 'SN25-70412').id);
+  await KK((id) => window.KK.state.set({ selectedId: id }), odd); await page.waitForTimeout(300);
+  check('型式と違う値は詳細に「型式と違う値」の札が出る（値はそのまま）', (await page.locator('.detail').textContent()).includes('型式と違う値') && (await page.locator('.detail').textContent()).includes('3.0 µm'));
+  await KK(() => window.KK.setupUi.open({ categoryId: 'cat-micro' })); await page.waitForSelector('#setupWin');
+  check('直してほしい機器がある分類は、一覧に印が出る', await page.locator('#setupWin [data-node="cat:cat-micro"] .snav__warn').count() === 1);
+  check('直してほしい機器の一覧は閉じた状態で台数を出す', await page.locator('#setupWin .conform:not([open])').count() === 1 && (await page.locator('#setupWin .conform summary').textContent()).includes('1 台'));
+  await page.click('#setupWin .conform summary');
+  const oddRow = `#setupWin .conform tr[data-aid="${odd}"]`;
+  const oddText = await page.locator(oddRow).textContent();
+  check('一覧に機器だけの値と型式の値が並ぶ', oddText.includes('器差許容値') && oddText.includes('型式は 2'), oddText);
+  await page.click(`${oddRow} [data-conform="make"]`); await page.waitForTimeout(300);
+  const made = await KK((id) => { const K = window.KK; const a = K.repo.assets.get(id); const m = K.repo.models.get(a.modelId); return { no: m.modelNo, name: m.name, tol: m.props.tolerance, own: a.props.tolerance, left: K.conform.count('cat-micro') }; }, odd);
+  check('「この値で型式を作る」で型式を写して作り、機器を付け替える', made.tol === '3' && made.own === undefined && made.left === 0 && made.no === '' && made.name.includes('SM-25D') && made.name.includes('の値'), JSON.stringify(made));
+  check('作った型式の行に移り、名称の欄を選ぶ', await page.evaluate(() => document.activeElement.dataset.cell) === 'name' && (await page.locator('#setupWin .setup__status').textContent()).includes('付け替えました'));
+  await page.click('#setupWin [data-undo]'); await page.waitForTimeout(300);
+  check('元に戻すと型式は消え、機器の値も戻る', await KK((id) => { const K = window.KK; const a = K.repo.assets.get(id); return a.props.tolerance === '3' && K.repo.models.get(a.modelId).props.tolerance === '2' && K.conform.count('cat-micro') === 1; }, odd));
+  await page.click(`${oddRow} [data-conform="align"]`); await page.waitForTimeout(300);
+  check('「型式の値にそろえる」で機器の値を消し、一覧が消える', await KK((id) => window.KK.repo.assets.get(id).props.tolerance === undefined, odd) && await page.locator('#setupWin .conform').count() === 0);
+  // 型式のない機器（古いデータ）：この値で型式を作れる
+  await KK(async () => {
+    const K = window.KK; const src = K.repo.assets.list().find((x) => x.mgmtNo === 'M-077');
+    await K.repo.commit([K.repo.put('assets', { ...src, id: 'nomodel1', mgmtNo: 'M-901', modelId: null, model: 'OLD-25', range: { min: '0', max: '25', unit: null }, unit: null, resolution: '0.01', props: {} })], 'assets');
+  });
+  await page.waitForTimeout(300);
+  check('型式のない機器は「型式なし」として一覧に出る', (await page.locator('#setupWin .conform summary').textContent()).includes('1 台') && await page.locator('#setupWin .conform tr[data-aid="nomodel1"] .tag--warn').count() === 1);
+  check('一覧を開いたままにしておける（描き直しても閉じない）', await page.locator('#setupWin .conform[open]').count() === 1);
+  await page.click('#setupWin .conform tr[data-aid="nomodel1"] [data-conform="make"]'); await page.waitForTimeout(300);
+  check('型式のない機器の値で型式を作れる（型番は旧い記述から）', await KK(() => { const K = window.KK; const a = K.repo.assets.get('nomodel1'); const m = K.repo.models.get(a.modelId); return m.modelNo === 'OLD-25' && m.resolution === '0.01' && m.range.max === '25' && a.resolution === null && a.range === null && K.rules.digits(a) === 2; }));
+  await page.click('#setupWin [data-close]');
+
   // ── サンプルだけを消す（利用者のデータは残る） ──
   await page.click('.rail__btn[data-panel="sample"]');
   await page.click('[data-clear-sample]');
   await page.waitForTimeout(300);
   const left = await KK(() => window.KK.repo.assets.list().map((a) => a.serial || a.mgmtNo || a.props?.stdName));
-  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 6 && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
+  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 9 && left.includes('BS-198812') && left.includes('M-901') && left.includes('M-078') && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
+  check('サンプルの写真・書類は消え、自分で付けた写真・書類は残る', await KK(async () => { const K = window.KK; const all = []; for (const a of K.repo.assets.list()) all.push(...await K.repo.attachments.forAsset(a.id));
+    return all.length === 4 && !all.some((x) => x.sample) && K.repo.attachments.summary(K.repo.assets.list().find((a) => a.serial === 'BS-198812').id).n === 4; }));
   check('自分の機器が使う型式・会社はサンプルを消しても残る', await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.mgmtNo === 'M-009'); return !!K.repo.models.get(a.modelId) && K.inherit.makerName(a) === 'サンプル精機'; }));
   check('使われていないサンプルの会社は消える', await KK(() => !window.KK.repo.companies.list().some((c) => c.name === 'サンプルゲージ')));
-  check('サンプルのセットに入れた子は親が外れて残る', await KK(() => window.KK.repo.assets.list().every((a) => !a.parentId)));
+  check('自分の子が入っているサンプルのセットは自分のデータとして残り、子は親のまま（親のない子を作らない）', await KK(() => { const K = window.KK; const set = K.repo.assets.list().find((a) => a.serial === 'BS-198812');
+    return set && !set.sample && K.repo.assets.list().filter((a) => a.categoryId === 'cat-gb').every((a) => a.parentId === set.id); }) && (await toastText()).includes('自分のデータとして残しました'));
   check('利用者の個体がある設置先は残る', await KK(() => window.KK.repo.locations.list().some((l) => l.name === '第2加工ライン')));
   await shot('05-after-clear');
 
@@ -753,6 +1239,27 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('.rail__btn[data-panel="view"]'); await page.click('[data-density="compact"]'); await page.waitForTimeout(300);
   await page.reload(); await page.waitForSelector('body.is-ready');
   check('表示密度が次に開いたときも戻る', await page.evaluate(() => document.documentElement.dataset.density) === 'compact');
+  // 移し替え v9：型式と同じ値を機器が持っているだけなら見た目を変えずに消し、違う値は残して知らせる
+  await KK(async () => {
+    const K = window.KK; const src = K.repo.assets.list().find((x) => x.mgmtNo === 'M-077'); const m = K.repo.models.get(src.modelId);
+    await K.repo.commit([
+      K.repo.put('assets', { ...src, id: 'v9a', mgmtNo: 'M-902', makerId: m.makerId, resolution: '0.01', props: { tolerance: m.props.tolerance } }),
+      K.repo.put('assets', { ...src, id: 'v9b', mgmtNo: 'M-903', resolution: '0.001', props: {} })
+    ], 'test');
+    await K.repo.settings.set('schemaVersion', 8);
+  });
+  await page.reload(); await page.waitForSelector('body.is-ready'); await page.waitForTimeout(300);
+  const v9 = await KK(() => { const K = window.KK; const a = K.repo.assets.get('v9a'); const b = K.repo.assets.get('v9b'); return { a: [a.makerId, a.resolution, a.props.tolerance], b: b.resolution, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' ') }; });
+  check('移し替え v9：型式と同じ値は消し、違う値は残して知らせる', v9.a.every((x) => x == null) && v9.b === '0.001' && v9.toasts.includes('型式と違う値'), JSON.stringify(v9));
+  // 移し替え v10：既定の「ブロックゲージ」はセットの中に入れる。親のないゲージは数えて知らせる
+  await KK(async () => {
+    const K = window.KK; const gb = K.repo.categories.get('cat-gb'); const { parentCategoryId, ...rest } = gb;
+    await K.repo.commit([K.repo.put('categories', rest), K.repo.put('assets', { id: 'orph1', categoryId: 'cat-gb', locationId: K.repo.locations.list()[0].id, parentId: null, state: 'active', props: { stdName: '親なしゲージ' }, sample: false })], 'test');
+    await K.repo.settings.set('schemaVersion', 9);
+  });
+  await page.reload(); await page.waitForSelector('body.is-ready'); await page.waitForTimeout(300);
+  const v10 = await KK(() => ({ pc: window.KK.repo.categories.get('cat-gb').parentCategoryId, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' ') }));
+  check('移し替え v10：ブロックゲージはセットの中に入れ、親のないゲージの台数を知らせる', v10.pc === 'cat-gbset' && v10.toasts.includes('親（ブロックゲージセット）が選ばれていないゲージが 1 台'), JSON.stringify(v10));
 
   check('コンソールにエラーが出ていない', errors.length === 0, errors.join(' / '));
   await browser.close();
@@ -761,4 +1268,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   results.forEach((r) => console.log(`${r.ok ? '✔' : '✘'} ${r.name}${r.info ? `  [${r.info}]` : ''}`));
   console.log(`\n${results.length - ng.length} / ${results.length} 合格`);
   process.exit(ng.length ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(1); });
+})().catch((e) => {
+  results.filter((r) => !r.ok).forEach((r) => console.log(`✘ ${r.name}${r.info ? `  [${r.info}]` : ''}`));
+  console.error(e); process.exit(1);
+});
