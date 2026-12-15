@@ -12,8 +12,11 @@
   const meta = new Map();
   let childIndex = null; // parentId → [asset]
   let eventIndex = null; // assetId → [event]（新しい順）
+  const attMeta = new Map(); // 添付の見出し（本体なし）：id → { id, assetId, kind, type, eventId, main }。台帳の印に使う
+  const metaOf = (x) => ({ id: x.id, assetId: x.assetId, kind: x.kind, type: x.type, eventId: x.eventId, main: x.main });
 
-  const changed = (what) => { childIndex = null; eventIndex = null; KK.bus.emit('data:changed', { what }); };
+  let attIndex = null; // assetId → { n, photo }
+  const changed = (what) => { childIndex = null; eventIndex = null; attIndex = null; KK.bus.emit('data:changed', { what }); };
 
   async function load() {
     await db.open();
@@ -21,6 +24,7 @@
     CACHED.forEach((s, i) => { cache[s] = new Map(lists[i].map((x) => [x.id, x])); });
     const metas = await db.getAll('meta');
     meta.clear(); metas.forEach((m) => meta.set(m.key, m.value));
+    attMeta.clear(); (await db.getAll('attachments')).forEach((x) => attMeta.set(x.id, metaOf(x)));
     childIndex = null; eventIndex = null;
   }
 
@@ -28,6 +32,9 @@
   async function commit(ops, what) {
     await db.write(ops);
     ops.forEach((o) => {
+      if (o.store === 'attachments') {
+        if (o.type === 'put') attMeta.set(o.value.id, metaOf(o.value)); else if (o.type === 'del') attMeta.delete(o.key); else if (o.type === 'clear') attMeta.clear();
+      }
       const c = cache[o.store];
       if (!c) return;
       if (o.type === 'put') c.set(o.value.id, o.value);
@@ -109,8 +116,32 @@
       const all = await db.getAll('attachments');
       return all.filter((x) => x.assetId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
-    add: (att) => db.write([db.put('attachments', att)]).then(() => changed('attachments')),
-    remove: (id) => db.write([db.del('attachments', id)]).then(() => changed('attachments'))
+    async get(id) { return (await db.getAll('attachments')).find((x) => x.id === id) || null; },
+    add: (att) => commit([db.put('attachments', att)], 'attachments'),
+    remove: (id) => commit([db.del('attachments', id)], 'attachments'),
+    /** 種類・校正日・代表などを直す（本体はそのまま） */
+    async update(id, patch) {
+      const x = await attachments.get(id); if (!x) throw new Error('写真・書類が見つかりません');
+      await commit([db.put('attachments', { ...x, ...patch })], 'attachments');
+    },
+    /** 代表の外観写真を決める（同じ機器のほかの写真は代表を外す） */
+    async setMain(assetId, id) {
+      const list = await attachments.forAsset(assetId);
+      const ops = list.filter((x) => !!x.main !== (x.id === id)).map((x) => db.put('attachments', { ...x, main: x.id === id }));
+      if (ops.length) await commit(ops, 'attachments');
+    },
+    /** 台帳の印：{ n: 件数, photo: 外観写真があるか }（本体を読まずに返す） */
+    summary(assetId) {
+      if (!attIndex) {
+        attIndex = new Map();
+        attMeta.forEach((x) => {
+          const s = attIndex.get(x.assetId) || { n: 0, photo: false };
+          s.n++; if (KK.attach.kindOf(x) === KK.attach.PHOTO && KK.attach.isImage(x)) s.photo = true;
+          attIndex.set(x.assetId, s);
+        });
+      }
+      return attIndex.get(assetId) || { n: 0, photo: false };
+    }
   };
 
   // ── 設定など ──

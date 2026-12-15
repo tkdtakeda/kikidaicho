@@ -5,6 +5,11 @@
   const KK = window.KK;
   const { esc, norm } = KK.util;
   const R = KK.rules;
+  /** 写真・書類の印：外観写真があればカメラ、書類だけならクリップ（件数つき） */
+  const attMark = (a) => {
+    const m = KK.repo.attachments.summary(a.id); if (!m.n) return '';
+    return ` <span class="attmark" title="写真・書類 ${m.n} 件${m.photo ? '（外観写真あり）' : ''}"><i class="fa-solid ${m.photo ? 'fa-camera' : 'fa-paperclip'}"></i>${m.n}</span>`;
+  };
 
   // ── 列の登録簿 ──
   KK.columns = KK.createRegistry('columns');
@@ -18,7 +23,7 @@
         const due = d && ['overdue', 'soon', 'nocal'].includes(d.key) ? ` ${KK.badge(d)}` : '';
         return KK.badge(c.status) + due + (f ? ` ${KK.badge(KK.calRecord.failBadge(f))}` : '');
       } },
-    { id: 'identity', label: '番号・名称', fixed: true, sortVal: (a) => R.identity(a), cell: (a, c) => `${c.indent}${c.toggle}<b class="ident" title="${esc(R.idSpec(a).label)}">${esc(R.identity(a))}</b>${R.missingIdentity(a) ? ` <span class="tag tag--warn" title="${esc(R.idSpec(a).label)}が未入力のため、代わりの番号を出しています">${esc(R.idSpec(a).label)} 未入力</span>` : ''}${c.kids ? ` <span class="sub">（${c.kids}）</span>` : ''}${a.sample ? ' <span class="tag tag--sample">サンプル</span>' : ''}` },
+    { id: 'identity', label: '番号・名称', fixed: true, sortVal: (a) => R.identity(a), cell: (a, c) => `${c.indent}${c.toggle}<b class="ident" title="${esc(R.idSpec(a).label)}">${esc(R.identity(a))}</b>${R.missingIdentity(a) ? ` <span class="tag tag--warn" title="${esc(R.idSpec(a).label)}が未入力のため、代わりの番号を出しています">${esc(R.idSpec(a).label)} 未入力</span>` : ''}${c.kids ? ` <span class="sub">（${c.kids}）</span>` : ''}${attMark(a)}${a.sample ? ' <span class="tag tag--sample">サンプル</span>' : ''}` },
     { id: 'category', label: '分類', sortVal: (a) => R.category(a).name, cell: (a) => `${KK.kindTag(a)} ${esc(R.category(a).name)}` },
     { id: 'model', label: '型式', max: 260, sortVal: (a) => KK.inherit.modelText(a), cell: (a) => esc(KK.inherit.modelText(a)) || dash },
     { id: 'range', label: '測定範囲', sortVal: (a) => Number(KK.inherit.range(a).value?.max) || 0, cell: (a) => esc(KK.inherit.rangeText(a)) || dash },

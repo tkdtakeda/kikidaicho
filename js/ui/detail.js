@@ -8,7 +8,6 @@
 
   let root = null;
   let shownId = null;
-  const urls = [];
 
   const propRow = (k, v) => `<dt>${esc(k)}</dt><dd>${v === '' || v == null ? '<span class="sub">—</span>' : v}</dd>`;
 
@@ -131,12 +130,14 @@
     const usages = T.isStandard(a) || KK.repo.assets.descendants(a.id).some(T.isStandard) ? T.usages(a.id) : [];
     const bad = usages.filter((u) => u.status.some((s) => s.key === 'overdue'));
     const LIMIT = 30;
-    const usageHtml = T.isStandard(a) ? `<div class="trace__label">この標準器で校正した機器（${usages.length} 件）</div>
+    // 一覧は長くなるので、5 件を超えたら閉じて件数だけ出す（警告はいつも出す）
+    const fold = usages.length > 5;
+    const usageHtml = T.isStandard(a) ? `${fold ? '<details class="trace__fold"><summary class="trace__label">' : '<div class="trace__label">'}この標準器で校正した機器（${usages.length} 件）${fold ? '<span class="sub">　押すと一覧を開きます</span></summary>' : '</div>'}
       ${bad.length ? `<div class="notice notice--warn"><i class="fa-solid fa-triangle-exclamation"></i><span>期限切れの期間に校正した記録が ${bad.length} 件あります（${bad.filter((u) => u.latest).length} 件は現在の校正）。再校正を検討してください。</span></div>` : ''}
       ${usages.length ? `<ul class="trace-list">${usages.slice(0, LIMIT).map((u) => `<li><span class="timeline__date">${esc(u.event.date)}</span>
           <button class="tree-link" data-goto="${u.asset.id}">${esc(T.label(u.asset))}</button><span class="sub">${esc(KK.repo.locations.get(u.asset.locationId)?.name || '')}</span>
           ${u.status.some((s) => s.key === 'overdue') ? KK.badge(u.status.find((s) => s.key === 'overdue')) : ''}${u.latest ? '<span class="tag">現在の校正</span>' : ''}</li>`).join('')}</ul>
-        ${usages.length > LIMIT ? `<div class="sub">ほか ${usages.length - LIMIT} 件</div>` : ''}` : '<div class="sub">まだありません</div>'}` : '';
+        ${usages.length > LIMIT ? `<div class="sub">ほか ${usages.length - LIMIT} 件</div>` : ''}` : '<div class="sub">まだありません</div>'}${fold ? '</details>' : ''}` : '';
     if (!usedHtml && !usageHtml) return '';
     return `<section class="detail__section"><h4><i class="fa-solid fa-link"></i>トレーサビリティ</h4>${usedHtml}${usageHtml}</section>`;
   }
@@ -165,17 +166,20 @@
           <div class="detail__meta">${esc(KK.inherit.modelText(a))}　<i class="fa-solid fa-location-dot"></i> ${esc(KK.repo.locations.path(a.locationId))}</div>
         </header>
         <div class="detail__body">
+          <div class="detail__hero"><div class="hero-photo" data-hero aria-label="代表の外観写真"></div>
           <section class="due-card due-card--${st.cls}">
             <div><div class="due-card__label">次回期限</div><div class="due-card__date">${esc(R.dueDate(a) || '—')}</div></div>
             <div>${KK.badge(st)}${roll.viaChild ? `<div class="sub" style="margin-top:4px">構成の中に ${KK.badge(roll)} があります</div>` : ''}</div>
             <dl class="props props--compact">${propRow('前回校正', calInfo)}${propRow('校正周期', `${R.interval(a)} か月${a.intervalMonths ? '' : KK.inherit.tag('category')}`)}</dl>
             <div class="due-card__actions"><button class="btn" data-cal-record title="定期校正・精度確認（突発の外部校正など）の結果を記録"><i class="fa-solid fa-file-circle-check"></i>校正を記録</button></div>
-          </section>
+          </section></div>
           ${failHtml(a)}
           ${R.missingIdentity(a) ? `<section class="notice notice--warn ident-card"><i class="fa-solid fa-circle-exclamation"></i><span><b>${esc(R.idSpec(a).label)}が未入力です。</b>表では代わりに${a.serial ? '製造番号' : a.mgmtNo ? '管理番号' : '「番号なし」'}を出しています。次に編集するときは必須です。</span>
             <button class="btn btn--small" data-edit><i class="fa-solid fa-pen"></i>入れる</button></section>` : ''}
           ${KK.storage.isIn(a) ? `<section class="notice notice--info store-card"><i class="fa-solid fa-box-archive"></i><span>保管庫にあります（ラインに割り当てる前）。${a.parentId ? '構成の親と一緒に割り当てます。' : ''}</span>
             ${!KK.storage.movable(a) ? '<button class="btn btn--primary btn--small" data-assign-one><i class="fa-solid fa-truck-arrow-right"></i>ラインに割り当てる</button>' : ''}</section>` : ''}
+          <section class="detail__section"><h4><i class="fa-solid fa-camera"></i>写真・書類 <span class="sub">外観写真・校正証明書など。Ctrl+V で貼り付け／ドロップ／選ぶ</span></h4>
+            <div data-att-host><span class="sub">読み込み中…</span></div></section>
           <section class="detail__section"><h4><i class="fa-solid fa-list"></i>項目</h4>
             <dl class="props">
               ${propRow('分類', `${esc(cat.name)}（${esc(R.kind(a).label)}）`)}
@@ -189,45 +193,54 @@
           ${traceHtml(a)}
           ${hasTree ? `<section class="detail__section"><h4><i class="fa-solid fa-sitemap"></i>構成（一緒に持ち運ぶ単位）
               <button class="btn btn--ghost btn--small" data-add-child><i class="fa-solid fa-plus"></i>${KK.contentsTable.has(R.category(top)) ? '中身を入れる' : '子を追加'}</button></h4>${treeHtml(top, a.id)}</section>` : ''}
-          <section class="detail__section"><h4><i class="fa-solid fa-paperclip"></i>写真・書類</h4>
-            <div class="attach" data-attach tabindex="0" aria-label="写真・書類（Ctrl+V で貼り付け、ドラッグ＆ドロップ、ファイル選択）">
-              <div class="attach__list"><span class="sub">読み込み中…</span></div>
-              <label class="drop"><i class="fa-solid fa-image"></i> Ctrl+V で貼り付け／ドラッグ＆ドロップ／<u>ファイルを選ぶ</u><input type="file" multiple hidden accept="image/*,application/pdf"></label>
-            </div></section>
           <section class="detail__section"><h4><i class="fa-solid fa-clock-rotate-left"></i>記録</h4>${historyHtml(a)}</section>
         </div>
       </div>`;
     if (shownId !== a.id) root.querySelector('.detail__body').scrollTop = 0;
     shownId = a.id;
-    renderAttachments(a.id);
+    mountAttachments(a.id);
   }
 
-  async function renderAttachments(assetId) {
-    const list = await KK.repo.attachments.forAsset(assetId);
-    if (KK.state.get().selectedId !== assetId) return;
-    const host = root.querySelector('.attach__list'); if (!host) return;
-    urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
-    host.innerHTML = list.length ? list.map((x) => {
-      const u = URL.createObjectURL(x.blob); urls.push(u);
-      const isImg = (x.type || '').startsWith('image/');
-      return `<figure class="thumb"><a href="${u}" target="_blank" rel="noopener" title="${esc(x.name)}">${isImg ? `<img src="${u}" alt="${esc(x.name)}">` : '<i class="fa-solid fa-file-pdf thumb__file"></i>'}</a>
-        <figcaption>${x.eventId ? `<span class="tag" title="校正の記録に付けた成績書">成績書 ${esc(KK.repo.events.get(x.eventId)?.date || '')}</span>` : ''}${esc(x.name)}<span class="sub">${KK.util.formatBytes(x.size || 0)}</span></figcaption>
-        <button class="btn btn--ghost btn--icon thumb__del" data-del-att="${x.id}" title="削除"><i class="fa-solid fa-trash-can"></i></button></figure>`;
-    }).join('') : '<span class="sub">まだありません</span>';
+  // ── 写真・書類（すぐ保存する） ──
+  let strip = null;
+  function detailSource(assetId) {
+    return {
+      asset: () => KK.repo.assets.get(assetId),
+      list: () => KK.repo.attachments.forAsset(assetId),
+      async add(files) {
+        const a = KK.repo.assets.get(assetId);
+        const recs = files.map((f) => KK.attach.make(a, f));
+        for (const r of recs) await KK.repo.attachments.add(r);
+        const by = new Map(); recs.forEach((r) => by.set(r.kind, (by.get(r.kind) || 0) + 1));
+        KK.toast(`${[...by].map(([k, n]) => `${k} ${n} 件`).join('・')}を追加しました（種類は札で直せます）`);
+        return recs.map((r) => r.id);
+      },
+      async remove(id) {
+        const snap = await KK.repo.attachments.get(id);
+        await KK.repo.attachments.remove(id);
+        KK.toast(`「${snap?.name}」を削除しました`, { kind: 'warn', undo: async () => { await KK.repo.attachments.add(snap); strip?.refresh(snap.id); } });
+      },
+      update: (id, patch) => KK.repo.attachments.update(id, patch),
+      setMain: (id) => KK.repo.attachments.setMain(assetId, id)
+    };
   }
-
-  async function addFiles(files) {
-    const id = KK.state.get().selectedId; if (!id) return;
-    const ok = [...files].filter((f) => f.type.startsWith('image/') || f.type === 'application/pdf');
-    if (!ok.length) { KK.toast('画像または PDF を選んでください', { kind: 'warn' }); return; }
-    const big = ok.find((f) => f.size > 10 * 1024 * 1024);
-    if (big) { KK.toast(`「${big.name}」は 10 MB を超えるため追加できません`, { kind: 'warn' }); return; }
-    for (const f of ok) {
-      await KK.repo.attachments.add({ id: KK.util.uid('f'), assetId: id, name: f.name || `貼り付け_${KK.util.today()}.png`, type: f.type, size: f.size, blob: f, createdAt: KK.util.nowIso() });
+  /** 代表の外観写真（なければ「外観写真を追加」の枠） */
+  function renderHero(items) {
+    const host = root.querySelector('[data-hero]'); if (!host) return;
+    const main = KK.attach.mainPhoto(items);
+    if (heroUrl) { URL.revokeObjectURL(heroUrl); heroUrl = ''; }
+    if (main) {
+      heroUrl = URL.createObjectURL(main.blob);
+      host.innerHTML = `<button type="button" class="hero-photo__img" data-hero-view title="外観写真を大きく見る"><img src="${heroUrl}" alt="外観写真：${esc(main.name)}"></button>`;
+    } else {
+      host.innerHTML = `<label class="hero-photo__empty" title="外観写真を追加（Ctrl+V で貼り付け／ドラッグ＆ドロップ／ファイルを選ぶ）"><i class="fa-solid fa-camera"></i><span>外観写真<br>を追加</span>
+        <input type="file" hidden accept="image/*" data-hero-file></label>`;
     }
-    KK.toast(`${ok.length} 件を追加しました`);
-    await renderAttachments(id);
-    KK.flash(root.querySelector('.attach'));
+  }
+  let heroUrl = '';
+  function mountAttachments(assetId) {
+    const host = root.querySelector('[data-att-host]'); if (!host) return;
+    strip = KK.attachStrip.mount(host, detailSource(assetId), { onRender: renderHero });
   }
 
   function moreMenu(anchor) {
@@ -283,32 +296,27 @@
       else if (t.closest('[data-open-company]')) KK.directoryUi.openCard(t.closest('[data-open-company]').dataset.openCompany);
       else if (t.closest('[data-open-model]')) KK.setupUi.open({ modelId: t.closest('[data-open-model]').dataset.openModel });
       else if (t.closest('[data-goto]')) KK.ledger.select(t.closest('[data-goto]').dataset.goto, { scroll: true });
-      else if (t.closest('[data-del-att]')) {
-        const id = t.closest('[data-del-att]').dataset.delAtt;
-        const all = await KK.repo.attachments.forAsset(KK.state.get().selectedId);
-        const snap = all.find((x) => x.id === id);
-        await KK.repo.attachments.remove(id);
-        renderAttachments(KK.state.get().selectedId);
-        KK.toast(`「${snap?.name}」を削除しました`, { kind: 'warn', undo: async () => { await KK.repo.attachments.add(snap); renderAttachments(KK.state.get().selectedId); } });
-      }
+      else if (t.closest('[data-hero-view]')) { const items = strip?.items() || []; const main = KK.attach.mainPhoto(items); KK.viewer.open(items, items.indexOf(main)); }
     });
-    root.addEventListener('change', (e) => { if (e.target.type === 'file') { addFiles(e.target.files); e.target.value = ''; } });
-    root.addEventListener('dragover', (e) => { if (e.target.closest('[data-attach]')) { e.preventDefault(); e.target.closest('[data-attach]').classList.add('is-over'); } });
-    root.addEventListener('dragleave', (e) => { e.target.closest('[data-attach]')?.classList.remove('is-over'); });
-    root.addEventListener('drop', (e) => { const z = e.target.closest('[data-attach]'); if (!z) return; e.preventDefault(); z.classList.remove('is-over'); addFiles(e.dataTransfer.files); });
+    // 外観写真の枠：選ぶ・落とすと外観写真として付ける
+    root.addEventListener('change', (e) => { if (e.target.matches('[data-hero-file]')) { strip?.add(e.target.files); e.target.value = ''; } });
+    root.addEventListener('dragover', (e) => { const h = e.target.closest('[data-hero]'); if (h) { e.preventDefault(); h.classList.add('is-over'); } });
+    root.addEventListener('dragleave', (e) => { e.target.closest('[data-hero]')?.classList.remove('is-over'); });
+    root.addEventListener('drop', (e) => { const h = e.target.closest('[data-hero]'); if (!h) return; e.preventDefault(); h.classList.remove('is-over'); strip?.add(e.dataTransfer.files); });
     // Ctrl+V：詳細を開いていて、入力欄や登録の窓にいないときは添付として受け取る
     document.addEventListener('paste', (e) => {
       if (!KK.state.get().selectedId || e.target.closest('input, textarea, .floating')) return;
       const files = [...(e.clipboardData?.files || [])];
-      if (files.length) { e.preventDefault(); addFiles(files); }
+      if (files.length && !KK.viewer.isOpen()) { e.preventDefault(); strip?.add(files); }
     });
     KK.bus.on('state:changed', ({ keys }) => { if (keys.includes('selectedId')) render(); });
     KK.bus.on('data:changed', ({ what }) => {
-      if (what === 'attachments') return;
+      // 写真・書類だけが変わったときは、その並びだけ描き直す（校正の記録で証明書を付けたときなど）
+      if (what === 'attachments') { strip?.refresh(); return; }
       if (KK.state.get().selectedId && !KK.repo.assets.get(KK.state.get().selectedId)) KK.state.set({ selectedId: null }); else render();
     });
     render();
   }
 
-  KK.detail = { mount, render, addFiles };
+  KK.detail = { mount, render, addFiles: (files) => strip?.add(files) };
 })();

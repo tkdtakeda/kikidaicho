@@ -8,7 +8,7 @@
   const R = KK.rules;
 
   let win = null;
-  let ctx = null; // { mode: 'new'|'edit', id, pending: [File] }
+  let ctx = null; // { mode: 'new'|'edit', id, att: 写真・書類の下書き }
 
   // ── 選択肢 ──
   function categoryOptions(sel) {
@@ -221,9 +221,7 @@
           ${KK.fieldTypes.get(f.type)?.input(f, v.props?.[f.key] ?? '', ctxAsset(v)) || ''}</div>`).join('')}
         ${KK.contentsTable.html(setCtx(v), ctx.ctSnap)}
         <div class="field span-6"><label>備考</label><textarea class="input input--area" data-field="note" rows="2">${esc(v.note)}</textarea></div>
-        ${ctx.mode === 'new' ? `<div class="field span-6"><label>写真・書類</label>
-          <label class="drop" data-form-drop><i class="fa-solid fa-image"></i> Ctrl+V で貼り付け／ドラッグ＆ドロップ／<u>ファイルを選ぶ</u><input type="file" multiple hidden accept="image/*,application/pdf"></label>
-          <div class="pending">${ctx.pending.map((f, i) => `<span class="pending__item"><i class="fa-solid fa-paperclip"></i>${esc(f.name)}<button type="button" class="btn btn--ghost btn--icon" data-unpend="${i}" title="外す"><i class="fa-solid fa-xmark"></i></button></span>`).join('')}</div></div>` : ''}
+        <div class="field span-6"><label>写真・書類 <span class="sub">外観写真・校正証明書など。「${ctx.mode === 'new' ? '登録する' : '保存する'}」で保存し、閉じれば取りやめます</span></label><div data-att-host></div></div>
       </form>`;
   }
 
@@ -295,6 +293,7 @@
     win.querySelector('.floating__body').innerHTML = bodyHtml(v);
     ctx.ctSnap = null;
     mountStd();
+    mountAtt();
     applyPlaceholders(v);
     win.querySelectorAll('[data-num]').forEach(formatNum);
     renderSuggest();
@@ -312,6 +311,34 @@
       const text = f.type === 'number' ? KK.num.format(r.value, KK.num.fieldDigits(f, ctxAsset(v))).text : r.value;
       el.placeholder = I.inheritLabel(r.source, text);
     });
+  }
+
+  // ── 写真・書類：窓の中では下書きに持ち、「登録する／保存する」でまとめて書く ──
+  const emptyAtt = () => ({ loaded: [], added: [], removed: new Set(), patches: new Map() });
+  let attCtl = null;
+  function formSource() {
+    const P = ctx.att;
+    const src = {
+      asset: () => ({ ...(ctx.id ? KK.repo.assets.get(ctx.id) : {}), lastCalDate: win ? KK.readDateInput(win.querySelector('[data-field="lastCalDate"]')) : '' }),
+      list: async () => [...P.loaded.filter((x) => !P.removed.has(x.id)), ...P.added].map((x) => ({ ...x, ...(P.patches.get(x.id) || {}) })),
+      async add(files) { const a = src.asset(); const recs = files.map((f) => KK.attach.make(a, f)); P.added.push(...recs); return recs.map((r) => r.id); },
+      async remove(id) { const i = P.added.findIndex((x) => x.id === id); if (i >= 0) P.added.splice(i, 1); else P.removed.add(id); },
+      async update(id, patch) { P.patches.set(id, { ...(P.patches.get(id) || {}), ...patch }); },
+      async setMain(id) { (await src.list()).forEach((x) => src.update(x.id, { main: x.id === id })); }
+    };
+    return src;
+  }
+  function mountAtt() {
+    const host = win.querySelector('[data-att-host]');
+    attCtl = host ? KK.attachStrip.mount(host, formSource()) : null;
+  }
+  /** 下書きを書く。書いた件数を返す */
+  async function saveAttachments(assetId) {
+    const P = ctx.att; let n = 0;
+    for (const x of P.added) { await KK.repo.attachments.add({ ...x, ...(P.patches.get(x.id) || {}), assetId }); n++; }
+    for (const id of P.removed) { await KK.repo.attachments.remove(id); n++; }
+    for (const x of P.loaded) { const p = P.patches.get(x.id); if (p && !P.removed.has(x.id)) { await KK.repo.attachments.update(x.id, p); n++; } }
+    return n;
   }
 
   let stdCtl = null;
@@ -333,9 +360,7 @@
     if (first) { (first.querySelector?.('input') || first).focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
     try {
       const saved = await KK.assetService.save(v, ctx.id);
-      for (const f of ctx.pending) {
-        await KK.repo.attachments.add({ id: KK.util.uid('f'), assetId: saved.id, name: f.name || '貼り付け.png', type: f.type, size: f.size, blob: f, createdAt: KK.util.nowIso() });
-      }
+      await saveAttachments(saved.id);
       const ct = await KK.contentsTable.save(win, saved);
       const ctText = ct.added || ct.updated ? `（中身 ${[ct.added ? `${ct.added} 個を追加` : '', ct.updated ? `${ct.updated} 個を更新` : ''].filter(Boolean).join('・')}）` : '';
       const label = `${R.category(saved).name} ${R.identity(saved)}${ctText}`;
@@ -345,7 +370,7 @@
       KK.ledger.render();
       if (ctx.mode === 'new' && ctx.cont) {
         KK.toast(`${label} を登録しました（続けて入力できます）`);
-        ctx.pending = [];
+        ctx.att = emptyAtt();
         rerender({ ...v, mgmtNo: '', serial: '', props: {}, note: '' }, { freshContents: true });
         KK.flash(win.querySelector('.floating__head'));
         win.querySelector(KK.fieldSelector(specOf(saved).fid))?.focus();
@@ -360,12 +385,14 @@
   }
 
   function open(v, mode, id, title, standards = [], { focusContents = false } = {}) {
-    ctx = { mode, id: id || null, pending: [], cont: ctx?.cont || false, lastLoc: v.locationId, std: { selected: standards.slice(), open: false, query: '', error: '' } };
+    ctx = { mode, id: id || null, att: emptyAtt(), cont: ctx?.cont || false, lastLoc: v.locationId, std: { selected: standards.slice(), open: false, query: '', error: '' } };
     // 中身の表がある分類（セット）は、表が収まる幅で開く
     const wide = KK.contentsTable.has(KK.repo.categories.get(v.categoryId));
     win = KK.floating({ id: 'assetForm', title, icon: mode === 'new' ? 'fa-plus' : 'fa-pen', width: wide ? 760 : 600, body: '', foot: footHtml() });
     win.querySelector('.floating__body').innerHTML = bodyHtml(v);
     mountStd();
+    mountAtt();
+    if (id) { const my = ctx; KK.repo.attachments.forAsset(id).then((list) => { if (ctx !== my) return; my.att.loaded = list; attCtl?.refresh(); }); }
     applyPlaceholders(v);
     renderSuggest();
     KK.wireFormAssist(win);
@@ -443,12 +470,10 @@
       }
       if (e.target.matches('[data-continue]')) ctx.cont = e.target.checked;
       if (e.target.closest('[data-field="lastCalDate"]')) stdCtl && stdCtl.redraw();
-      if (e.target.type === 'file') { addPending(e.target.files); e.target.value = ''; }
     });
     win.addEventListener('click', (e) => {
       if (e.target.closest('[data-submit]')) submit();
       else if (e.target.closest('[data-close-form]')) win.close();
-      else if (e.target.closest('[data-unpend]')) { ctx.pending.splice(Number(e.target.closest('[data-unpend]').dataset.unpend), 1); rerender(read()); }
       else if (e.target.closest('[data-edit-model]')) KK.setupUi.open({ modelId: read().modelId });
       else if (e.target.closest('[data-fix-conform]')) KK.setupUi.open({ categoryId: read().categoryId, goto: 'conform' });
       else if (e.target.closest('[data-goto-res]')) KK.setupUi.open({ categoryId: read().categoryId, goto: 'basic:resolution' });
@@ -456,10 +481,8 @@
     win.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(); } });
     win.addEventListener('paste', (e) => {
       const files = [...(e.clipboardData?.files || [])];
-      if (files.length && ctx.mode === 'new') { e.preventDefault(); addPending(files); }
+      if (files.length) { e.preventDefault(); attCtl?.add(files); KK.flash(win.querySelector('[data-att-host]')); }
     });
-    win.addEventListener('dragover', (e) => { if (e.target.closest('[data-form-drop]')) e.preventDefault(); });
-    win.addEventListener('drop', (e) => { if (e.target.closest('[data-form-drop]')) { e.preventDefault(); addPending(e.dataTransfer.files); } });
   }
   /** 打つたびに確かめる欄：見分ける項目と、英数字の項目 */
   function liveFields(v) {
@@ -514,14 +537,6 @@
     if (r.text !== input.value) { input.value = r.text; KK.flash(input); }
     if (r.excess) field.insertAdjacentHTML('beforeend', `<span class="field-warn"><i class="fa-solid fa-triangle-exclamation"></i>${esc(KK.num.excessText(d))}</span>`);
   }
-  function addPending(files) {
-    const ok = [...files].filter((f) => f.type.startsWith('image/') || f.type === 'application/pdf');
-    if (!ok.length) { KK.toast('画像または PDF を選んでください', { kind: 'warn' }); return; }
-    ctx.pending.push(...ok);
-    rerender(read());
-    KK.flash(win.querySelector('.pending'));
-  }
-
   /**
    * 型式の表・会社・単位が変わったら、型式で決まる値の一覧を描き直す（入力中の欄は触らない）。
    * 分類の設定（型式を使う・使わない など）が変わったら、打っている途中でなければ全体を描き直す

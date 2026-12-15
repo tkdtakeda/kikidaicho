@@ -163,6 +163,63 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
     return K.repo.assets.children(set.id).map((a) => ({ n: a.props.stdName, s: a.serial, loc: a.locationId === set.locationId, c: a.categoryId })); });
   check('保存するとセットのあとに中身 3 個を足す（親・設置先はセットに合わせる）', saved.length === 6 && ['ブロックゲージ②-9', 'ブロックゲージ②-20', 'ブロックゲージ②-25'].every((n) => saved.some((x) => x.n === n && x.loc && x.c === 'cat-gb')) &&
     saved.some((x) => x.s === 'BS-198812-20') && (await toastText()).includes('中身 3 個を追加'), JSON.stringify(saved));
+  // ── 写真・書類：外観写真を詳細の上に出し、校正証明書などと一緒に台帳の中で見る ──
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF');
+  await page.click('.locnav__item--all');
+  check('外観写真のある機器は、台帳の行にカメラの印と件数が出る', (await page.locator('tr:has(b.ident:text-is("ブロックゲージ①")) .attmark').textContent()).trim() === '2' &&
+    await page.locator('tr:has(b.ident:text-is("ブロックゲージ①")) .attmark .fa-camera').count() === 1);
+  await page.locator('tr:has(b.ident:text-is("ブロックゲージ①"))').click(); await page.waitForTimeout(400);
+  check('詳細の上に代表の外観写真が出て、写真・書類が次回期限のすぐ下に並ぶ', await page.locator('#detail [data-hero] img').count() === 1 && await page.locator('#detail .att').count() === 2 &&
+    await page.evaluate(() => { const h = document.querySelector('#detail [data-att-host]'); const p = [...document.querySelectorAll('#detail .detail__section h4')].find((x) => x.textContent.includes('項目')); return !!(h.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+  const set1Cal = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-210455').lastCalDate);
+  check('校正証明書には校正日が付いている', await page.inputValue('#detail .att:has(option:checked:text-is("校正証明書")) [data-att-date]') === set1Cal);
+  await page.click('#detail [data-hero-view]'); await page.waitForSelector('.viewer');
+  check('外観写真を押すと台帳の中で大きく見られる（1 / 2）', await page.locator('.viewer .viewer__img').count() === 1 && (await page.locator('.viewer__bar').textContent()).includes('1 / 2'));
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
+  check('→ で次の書類（PDF）へ移り、その場に出す（保存・別のタブも付く）', await page.locator('.viewer .viewer__pdf').count() === 1 && (await page.locator('.viewer__bar').textContent()).includes('2 / 2') &&
+    await page.locator('.viewer a[download]').count() === 1 && await page.locator('.viewer a[target="_blank"]').count() === 1);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  check('Esc で見るのを閉じ、詳細は開いたまま', await page.locator('.viewer').count() === 0 && await page.locator('#detail .detail__name').count() === 1);
+  // 写真のない機器：外観写真の枠から付ける
+  await page.locator('tr:has(b.ident:text-is("ブロックゲージ②"))').click(); await page.waitForTimeout(400);
+  check('外観写真がなければ「外観写真を追加」の枠を出す', (await page.locator('#detail [data-hero]').textContent()).includes('外観写真'));
+  await page.setInputFiles('#detail [data-hero-file]', { name: '外観.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(400);
+  const set2 = await KK(() => window.KK.repo.assets.list().find((a) => a.serial === 'BS-198812'));
+  check('枠から選ぶと外観写真として付き、詳細の上に出る', await page.locator('#detail [data-hero] img').count() === 1 &&
+    await KK(async (id) => { const l = await window.KK.repo.attachments.forAsset(id); return l.length === 1 && l[0].kind === '外観写真'; }, set2.id));
+  await page.setInputFiles('#detail .atts__add input', { name: '証明書.pdf', mimeType: 'application/pdf', buffer: PDF }); await page.waitForTimeout(400);
+  const pdfAtt = await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).find((x) => x.type === 'application/pdf'), set2.id);
+  check('PDF は校正証明書として付き、校正日は前回校正日が入る（直せる）', pdfAtt.kind === '校正証明書' && pdfAtt.date === set2.lastCalDate);
+  await page.selectOption(`#detail [data-att="${pdfAtt.id}"] [data-att-kind]`, '取扱説明書'); await page.waitForTimeout(300);
+  check('札の種類を変えると保存され、校正日の欄は消える', await KK(async (id) => (await window.KK.repo.attachments.get(id)).kind, pdfAtt.id) === '取扱説明書' && await page.locator(`#detail [data-att="${pdfAtt.id}"] [data-att-date]`).count() === 0);
+  await page.selectOption(`#detail [data-att="${pdfAtt.id}"] [data-att-kind]`, '__addkind'); await page.waitForTimeout(150);
+  await page.fill('#detail [data-unitadd]', '点検記録'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('「＋ 種類を追加…」で種類を足して、その札に付けられる', await KK(() => window.KK.attach.kinds().includes('点検記録')) && await KK(async (id) => (await window.KK.repo.attachments.get(id)).kind, pdfAtt.id) === '点検記録');
+  await page.setInputFiles('#detail .atts__add input', { name: '外観2.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(400);
+  const photo2 = await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).find((x) => x.name === '外観2.png').id, set2.id);
+  await page.click(`#detail [data-att="${photo2}"] [data-att-main]`); await page.waitForTimeout(300);
+  check('★で代表の外観写真を選べる（ほかの写真は代表でなくなる）', await page.getAttribute(`#detail [data-att="${photo2}"] [data-att-main]`, 'aria-pressed') === 'true' &&
+    await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).filter((x) => x.main).length === 1, set2.id));
+  await page.click(`#detail [data-att="${photo2}"] [data-att-del]`); await page.waitForTimeout(300);
+  const afterDel2 = await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).length, set2.id);
+  await page.locator('.toast__undo').last().click(); await page.waitForTimeout(300);
+  check('削除は元に戻せる', afterDel2 === 2 && await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).length, set2.id) === 3);
+  check('10 MB を超えるファイル・画像と PDF 以外は付けない（理由を出す）', await KK(() => { const A = window.KK.attach;
+    return A.pick([{ name: 'big.pdf', type: 'application/pdf', size: 11 * 1024 * 1024 }]).msg.includes('10 MB') && A.pick([{ name: 'a.txt', type: 'text/plain', size: 1 }]).msg.includes('画像または PDF'); }));
+  // 編集の窓：下書きに持ち、「保存する」で書く。閉じれば取りやめ
+  await page.click('[data-edit]'); await page.waitForSelector('#assetForm'); await page.waitForTimeout(300);
+  check('編集の窓にも写真・書類が並ぶ', await page.locator('#assetForm .att').count() === 3);
+  await page.setInputFiles('#assetForm .atts__add input', { name: '編集で追加.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(300);
+  await page.locator('#assetForm .att').first().locator('[data-att-del]').click(); await page.waitForTimeout(200);
+  await page.click('[data-close-form]'); await page.waitForTimeout(200);
+  check('閉じれば写真・書類の変更は取りやめになる', await KK(async (id) => { const l = await window.KK.repo.attachments.forAsset(id); return l.length === 3 && !l.some((x) => x.name === '編集で追加.png'); }, set2.id));
+  await page.click('[data-edit]'); await page.waitForSelector('#assetForm'); await page.waitForTimeout(300);
+  await page.setInputFiles('#assetForm .atts__add input', { name: '編集で追加.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(300);
+  await page.click('[data-submit]'); await page.waitForSelector('#assetForm', { state: 'detached' }); await page.waitForTimeout(300);
+  check('「保存する」で写真・書類も保存され、詳細に出る', await KK(async (id) => (await window.KK.repo.attachments.forAsset(id)).some((x) => x.name === '編集で追加.png' && x.kind === '外観写真'), set2.id) &&
+    await page.locator('#detail .att').count() === 4);
+
   // ── 廃棄と取り消し ──
   await page.locator('tr:has(b.ident:text-is("校正用すきまゲージ①"))').click();
   await page.click('[data-more]'); await page.click('.menu__item:has-text("廃棄にする")'); await page.waitForTimeout(200);
@@ -1084,6 +1141,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.waitForTimeout(300);
   const left = await KK(() => window.KK.repo.assets.list().map((a) => a.serial || a.mgmtNo || a.props?.stdName));
   check('サンプルだけが消え、自分で登録した個体は残る', left.length === 9 && left.includes('BS-198812') && left.includes('M-901') && left.includes('M-078') && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
+  check('サンプルの写真・書類は消え、自分で付けた写真・書類は残る', await KK(async () => { const K = window.KK; const all = []; for (const a of K.repo.assets.list()) all.push(...await K.repo.attachments.forAsset(a.id));
+    return all.length === 4 && !all.some((x) => x.sample) && K.repo.attachments.summary(K.repo.assets.list().find((a) => a.serial === 'BS-198812').id).n === 4; }));
   check('自分の機器が使う型式・会社はサンプルを消しても残る', await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.mgmtNo === 'M-009'); return !!K.repo.models.get(a.modelId) && K.inherit.makerName(a) === 'サンプル精機'; }));
   check('使われていないサンプルの会社は消える', await KK(() => !window.KK.repo.companies.list().some((c) => c.name === 'サンプルゲージ')));
   check('自分の子が入っているサンプルのセットは自分のデータとして残り、子は親のまま（親のない子を作らない）', await KK(() => { const K = window.KK; const set = K.repo.assets.list().find((a) => a.serial === 'BS-198812');

@@ -20,7 +20,7 @@
 | アイコン列 | 絞り込み・表示・分類と型式／会社／設置先・サンプルデータ・バックアップ・取扱説明書。パネルは最初は閉じている |
 | 設置先 | 部 › 課 › ライン の木。配下を含む個体数、期限切れ・期限間近の件数 |
 | 台帳 | 状態の件数ボタン（押すと絞り込み）、構成を開閉できる表 |
-| 詳細 | 表に重ねて開く（1600px 以上の画面では並べる）。期限・項目・構成・写真・記録 |
+| 詳細 | 表に重ねて開く（1600px 以上の画面では並べる）。期限と代表の外観写真・写真と書類・項目・構成・記録 |
 
 レイアウト 5 案の比較と採用理由は `mockups/評価.md`、各案のモックは `mockups/index.html`。
 
@@ -104,10 +104,10 @@
 | `categories` | 分類（kind, intervalMonths, storageKey, unit, resolution, builtins{項目id: {use}}, fields[]。数値の項目は unit・digits を持つ） |
 | `assets` | 個体（categoryId, locationId, parentId, mgmtNo, serial, model, maker, lastCalDate, intervalMonths, unit, resolution, modelId, makerId, calType, calibratorId, range, state, props{}, note。null は引き継ぎ） |
 | `events` | 記録（assetId, type, date, text, by。校正なら standards[], standardLabels[]。記録の入力で作ったものは source:'record', purpose, calType, calibratorId, calibratorLabel, result, certNo, note, updatesDue, prevLastCalDate） |
-| `attachments` | 写真・書類（assetId, name, type, blob。成績書は eventId） |
+| `attachments` | 写真・書類（assetId, name, type, size, blob, kind（種類）, date（校正証明書の校正日）, main（代表の外観写真）。成績書は eventId。kind のない古い記録は、成績書 → 校正証明書・画像 → 外観写真・PDF → 校正証明書 と読む） |
 | `models` | 型式（categoryId, modelNo, name, makerId, range{min,max}, unit, resolution, props{}） |
 | `companies` | 会社（name, short, phone, address, url, accreditation, contacts[], props{}） |
-| `meta` | 設定（画面の状態、前回の書き出し日、単位の選択肢 `units`、最小表示量の候補 `resSteps`、大分類の共通項目 `kindDefs` など） |
+| `meta` | 設定（画面の状態、前回の書き出し日、単位の選択肢 `units`、最小表示量の候補 `resSteps`、写真・書類の種類 `attachKinds`、大分類の共通項目 `kindDefs` など） |
 
 サンプルの記録には `sample: true` が付き、これを手がかりにサンプルだけを消す。
 
@@ -136,6 +136,7 @@ js/domain/rules.js   期限・状態・入力検査・保存の手続き（記�
 js/domain/trace.js   トレーサビリティ（選べる標準器・同時に使えない組合せ・校正時点の有効性・逆引き）
 js/domain/storage.js 保管庫（固定の設置先・まとめての割り当て・保管庫へ戻す）
 js/domain/calrec.js  校正の記録（定期校正・精度確認、期限の扱い、不合格の札）
+js/domain/attach.js  写真・書類の決まり（種類・見当づけ・校正日・代表の外観写真・付けられるファイル）
 js/domain/setup.js   分類と型式の設定の保存手続き（分類・項目・見分け方・型式。取り消し用の関数を返す）
 js/domain/field-guide.js 項目の案内（つながり先・値の出どころ・すでにある項目の検索）
 js/domain/conform.js 型式とずれている機器（一覧・型式の値にそろえる・この値で型式を作る）
@@ -145,6 +146,8 @@ js/ui/combo.js       打ちながら探せる選択欄（型式・会社。一�
 js/ui/master-directory.js 会社の画面と、会社の小窓
 js/ui/masters.js     設置先の窓・使っていない単位の整理・単位の欄でのその場の追加
 js/ui/contents-table.js セットの登録の窓の「中身」の表（自動の名前・Excel 貼り付け・全行の検査・セットのあとに保存）
+js/ui/attach-strip.js 写真・書類の札の並び（詳細はすぐ保存、登録の窓は下書き。保存のしかたは source に任せる）
+js/ui/viewer.js      写真・書類を台帳の中で大きく見る（写真・PDF、← →、保存・別のタブ）
 js/ui/res-input.js   最小表示量の欄（数値を打つか、引き継ぐ・入力値のまま・桁の候補から選ぶ）
 js/ui/sortable.js    つかんで並べ替える部品（影・よける動き・自動スクロール・Esc・Alt+← →。窓に 1 回だけ付ける）
 js/ui/setup/window.js       分類と型式の窓（一覧・行き来・保存の帯と元に戻す）
@@ -216,6 +219,9 @@ CDN に届かない環境では、`FA_DIR` に `@fortawesome/fontawesome-free` �
 | 単位を足す場所 | decided | 設定の単位の欄（分類の基本・型式の表・数値の項目）の「＋ 単位を追加…」だけ。足した単位はそのまま選ばれる。単位の窓は使っていない単位を消すだけ。登録の窓では足さない |
 | 選択肢の足し引き | decided | ハードコードをやめ、利用者が変える。型式の表の選択肢の欄の「＋ 選択肢を追加…」で足して、その型式に入れる。項目の小窓では 1 行 1 つで名前を直す（使っている型式・機器の値も一緒に変え、元に戻せる）・↑↓／Alt+↑↓で並べ替える・使っている数を出し、使っている選択肢は削除しない（理由を帯に出す） |
 | 最小表示量の候補 | decided | 設定 `resSteps`（既定 1〜0.00001）。欄に一覧に無い数を打つと「＋「0.005」を候補に足す」が出る（大きい順に並べる）。候補の ✕ で外す（入れた値はそのまま・元に戻せる）。書き出しに含める |
+| 写真・書類（外観写真・校正証明書など） | decided | 機器ごとに画像・PDF を付ける（1 件 10 MB まで）。種類は「外観写真・校正証明書・取扱説明書・その他」（画像 → 外観写真、PDF → 校正証明書と自動で決め、札で直す。種類は札から足せる）。校正証明書は校正日を持つ（最初は前回校正日）。詳細の上（次回期限の左）に代表の外観写真（★で選ぶ。無ければ最初の外観写真）を出し、無ければ「外観写真を追加」の枠。並びは次回期限のすぐ下。台帳の行にカメラ／クリップの印と件数。押すと台帳の中で大きく見る（PDF はブラウザの表示機能）。登録・編集の窓でも扱い、「保存する」でまとめて書く（閉じれば取りやめ）。トレーサビリティの「校正した機器」の一覧は 5 件を超えたら閉じて件数だけ出す。サンプルに外観写真・校正証明書・取扱説明書を入れ、サンプルだけを消すと一緒に消える |
+| 型式ごとの外観写真 | separate | 同じ型式の機器は見た目が同じなので、型式に写真を持たせて機器に引き継ぐ案。今は機器ごと。要望が出たら作る |
+| 種類の名前の変更・削除 | separate | 今は足すだけ。要望が出たら選択肢と同じ小窓で直せるようにする |
 | 既定の「ブロックゲージ」（セットの中の 1 個ずつ） | decided | 型式を使わない（型式はセットの側）。既存のデータは、型式を選んだ機器が無いときだけ schemaVersion 9 で切り替える |
 | 「外す」と「使わない」 | decided | 「使わない」に統一し、範囲を「この分類」「大分類すべて」の 2 つにした（小窓の 1 列で選ぶ）。以前は大分類から「外す」と分類で「使わない」が混ざり、外せない項目（校正会社など）も多かった。見分け方に使う項目以外は、組み込み項目もすべて大分類すべてで使わないにできる。入れた値はどちらでも残る |
 | 大分類すべてで使わない項目の例外 | decided | 作らない。分類では戻せず、切り替えは大分類の 1 か所。一部の分類だけで使うときは大分類で使い、要らない分類で「この分類で使わない」にする |
