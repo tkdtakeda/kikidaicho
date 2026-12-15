@@ -228,7 +228,7 @@
     const all = CV.items(cat);
     return `<section class="sv-sec" data-cv-sec>
       <div class="sv-sec__head"><h4><span class="sv-num">3</span>詳細と編集の窓に出すもの</h4>
-        <span class="sub">出すものに印を付けます。外したものは、詳細では隠し、中身の編集の窓では「${esc(p?.name || 'セット')}と同じ項目」に畳みます（押せば開いて変えられます）。中身だけ違う値を持つときは、外していても出します</span></div>
+        <span class="sub">出すものに印を付けます。外したものは、詳細では隠し、中身の編集の窓では「${esc(p?.name || 'セット')}と同じ項目」に畳みます（押せば開いて変えられます）。項目の印は${esc(p?.name || 'セット')}の登録の窓の「中身」の表の列にも効きます（${esc(p?.name || 'セット')}名などの見分ける項目・必須の項目はいつも出します）。中身だけ違う値を持つときは、外していても出します</span></div>
       <div class="cvgrp"><span class="cvgrp__label">区画</span>${all.filter((x) => x.group === 'sec').map(chip).join('')}</div>
       <div class="cvgrp"><span class="cvgrp__label">項目</span>${all.filter((x) => x.group === 'field').map(chip).join('')}</div>
     </section>`;
@@ -240,7 +240,7 @@
     const adoptable = KK.repo.categories.list().filter((c) => c.id !== cat.id && c.kind === cat.kind && !c.parentCategoryId && !contentsOf(c).length && c.id !== cat.parentCategoryId);
     const cardHtml = (c) => {
       // 中身の表の列（セットの窓で 1 行ずつ入れるもの）。メーカー・校正区分などはセット・分類の値に従う
-      const fields = KK.contentsTable.columns(c, null).cols.map((x) => esc(x.label));
+      const fields = KK.contentsTable.columns(c, null).cols.filter((x) => !x.opt).map((x) => esc(x.label));
       return `<div class="ccard"><div class="ccard__head"><i class="fa-solid fa-box-open"></i><button type="button" class="tree-link" data-node="cat:${esc(c.id)}">${esc(c.name)}</button>
           <span class="sub">${KK.repo.categories.usage(c.id)} 個</span><span class="spacer"></span>
           <button type="button" class="btn btn--ghost btn--small" data-contents-detach="${esc(c.id)}" title="${esc(c.name)}を中身でなくします（機器の親子はそのまま）">中身をやめる</button></div>

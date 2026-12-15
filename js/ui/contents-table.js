@@ -4,6 +4,8 @@
    ・Enter で次の欄、↑↓で上下の行、Excel からの貼り付け（タブ・改行区切り）で行と列をまとめて埋める
    ・最後の行はいつも空。打つと次の空の行が出る
    ・保存はセットのあと（新しいセットにも中身を入れられる）。保存の前に全行を確かめ、1 つでも誤りがあれば書かない
+   ・列は中身の分類の「③ 詳細と編集の窓に出すもの」に従う。外した列は畳んで隠し（値は持ったまま）、
+     見分ける項目・必須の項目・自動の名前に使う数値の項目はいつも出す。［ほかの列も出す］で一時的に全部出せる
    表の状態は DOM が持つ（描き直すときは snapshot() で拾って html() に戻す）。 */
 (function () {
   'use strict';
@@ -13,6 +15,8 @@
 
   /** 中身の分類（セットの分類を親にする分類） */
   const contentCats = (cat) => (cat ? KK.setupCatView.contentsOf(cat) : []);
+  /** ［ほかの列も出す］を押した中身の分類（窓を描き直しても保つ） */
+  const showAll = new Set();
 
   /**
    * 列：見分ける項目を先頭に、番号・名称と大分類の共通項目、分類だけの項目（型式で決める項目は除く）
@@ -24,12 +28,16 @@
     const sp = R.idSpec({ categoryId: ccat.id, locationId });
     const kindCols = KK.kindFields.list(ccat.kind)
       .filter((f) => (f.textual || !f.builtin) && KK.useField(ccat, f.id) && !(viaModel && f.place === 'model'))
-      .map((f) => (f.builtin ? { id: f.id, label: KK.fieldLabel(ccat, f.id), builtin: true, alnum: f.format === 'alnum' }
-        : { id: f.id, label: KK.fieldLabel(ccat, f.id), def: cf.find((x) => x.key === f.id), alnum: f.format === 'alnum' }));
-    const own = (ccat.fields || []).filter((f) => !(viaModel && f.place === 'model')).map((f) => ({ id: f.key, label: f.label, def: f }));
+      .map((f) => (f.builtin ? { id: f.id, cv: `f:${f.id}`, label: KK.fieldLabel(ccat, f.id), builtin: true, alnum: f.format === 'alnum' }
+        : { id: f.id, cv: `f:${f.id}`, label: KK.fieldLabel(ccat, f.id), def: cf.find((x) => x.key === f.id), alnum: f.format === 'alnum' }));
+    const own = (ccat.fields || []).filter((f) => !(viaModel && f.place === 'model')).map((f) => ({ id: f.key, cv: `f:p:${f.key}`, label: f.label, def: f }));
     const cols = [...kindCols, ...own].filter((c) => c.builtin || c.def);
     cols.sort((x, y) => (y.id === sp.fid) - (x.id === sp.fid));
-    return { cols, fid: sp.fid, key: own.find((c) => c.def.type === 'number')?.id || null };
+    const key = own.find((c) => c.def.type === 'number')?.id || null;
+    // ③ で外した列は畳む。見分ける項目・必須・自動の名前に使う項目は、入れないと保存できない／名前が付かないので出す
+    const hidden = KK.childView.isContents(ccat) ? KK.childView.hidden(ccat) : new Set();
+    cols.forEach((c) => { c.opt = hidden.has(c.cv) && c.id !== sp.fid && c.id !== key && !c.def?.required; });
+    return { cols, fid: sp.fid, key };
   }
 
   /** 自動で付ける名前：「セット名-呼び寸法」。セットと中身の見分ける項目が同じときだけ */
@@ -57,11 +65,19 @@
     return `<input class="input ctab__in" ${a} value="${esc(val)}"${c.alnum ? ' data-alnum' : ''}${ph}>`;
   }
 
+  /** 列の class：見分ける項目の欄・畳んだ列 */
+  const colCls = (c, spec) => {
+    const k = [c.id === spec.fid ? 'ctab__id' : '', c.opt ? 'ctab__opt' : ''].filter(Boolean).join(' ');
+    return k ? ` class="${k}"` : '';
+  };
+  /** 今見えている列（貼り付けの並びに使う） */
+  const visibleCols = (spec, box) => spec.cols.filter((c) => !c.opt || box.classList.contains('is-all'));
+
   function rowHtml(ccat, spec, row, n, ctxA) {
     const isNew = !row.id;
     return `<tr data-ct-row data-id="${esc(row.id || '')}" data-auto="${row.auto ? 1 : 0}">
       <td class="ctab__no">${isNew ? '<i class="fa-solid fa-plus" title="新しく足す行"></i>' : n}</td>
-      ${spec.cols.map((c) => `<td${c.id === spec.fid ? ' class="ctab__id"' : ''}>${cellHtml(c, row.vals[c.id] ?? '', ctxA)}</td>`).join('')}
+      ${spec.cols.map((c) => `<td${colCls(c, spec)}>${cellHtml(c, row.vals[c.id] ?? '', ctxA)}</td>`).join('')}
       <td class="ctab__act">${isNew ? '<button type="button" class="btn btn--ghost btn--icon" data-ct-del title="この行を外す"><i class="fa-solid fa-xmark"></i></button>'
         : `<button type="button" class="btn btn--ghost btn--icon" data-ct-open="${esc(row.id)}" title="この中身の詳細を開く"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>`}</td></tr>`;
   }
@@ -89,14 +105,19 @@
       if (!rows.length || rows[rows.length - 1].id || Object.values(rows[rows.length - 1].vals).some((x) => x)) rows.push(blank());
       const keyLabel = spec.key ? spec.cols.find((c) => c.id === spec.key).label : '';
       const fidLabel = spec.cols.find((c) => c.id === spec.fid)?.label || '';
-      return `<div class="field span-6 ctab" data-ct-cat="${esc(ccat.id)}">
-        <label><i class="fa-solid fa-boxes-stacked"></i> 中身（${esc(ccat.name)}） <span class="sub">${rows.filter((r) => r.id).length} 個登録済み</span></label>
+      const opts = spec.cols.filter((c) => c.opt);
+      const all = showAll.has(ccat.id);
+      const toggle = opts.length ? `<button type="button" class="btn btn--ghost btn--small ctab__all" data-ct-all title="${esc(opts.map((c) => c.label).join('・'))}">${all
+        ? '<i class="fa-solid fa-compress"></i>選んだ列だけにする' : `<i class="fa-solid fa-table-columns"></i>ほかの列も出す（${opts.length}）`}</button>` : '';
+      return `<div class="field span-6 ctab${all ? ' is-all' : ''}" data-ct-cat="${esc(ccat.id)}">
+        <div class="ctab__head"><label><i class="fa-solid fa-boxes-stacked"></i> 中身（${esc(ccat.name)}） <span class="sub">${rows.filter((r) => r.id).length} 個登録済み</span></label>${toggle}</div>
         <div class="ctab__wrap"><table class="ctab__table"><thead><tr><th class="ctab__no">#</th>
-          ${spec.cols.map((c) => `<th>${esc(c.label)}${c.id === spec.fid ? '<span class="req">*</span>' : ''}${c.def?.unit ? `<span class="sub"> ${esc(c.def.unit)}</span>` : ''}</th>`).join('')}<th></th></tr></thead>
+          ${spec.cols.map((c) => `<th${colCls(c, spec)}>${esc(c.label)}${c.id === spec.fid ? '<span class="req">*</span>' : ''}${c.def?.unit ? `<span class="sub"> ${esc(c.def.unit)}</span>` : ''}</th>`).join('')}<th></th></tr></thead>
           <tbody>${rows.map((r, i) => rowHtml(ccat, spec, r, i + 1, ctxOf(ccat, set))).join('')}</tbody></table></div>
         <span class="hint">1 行が 1 個です。Enter で次の欄、↑↓で上下の行、Excel の表を貼り付けると行と列をまとめて埋めます。
           ${spec.key && fidLabel ? `${esc(fidLabel)}は「セットの${esc(fidLabel)}-${esc(keyLabel)}」を自動で入れます（打てば直せます）。` : ''}
-          設置先・状態はセットに合わせ、メーカー・校正区分・校正会社はセットから引き継ぎます</span>
+          設置先・状態はセットに合わせ、メーカー・校正区分・校正会社はセットから引き継ぎます。
+          ${opts.length ? `列は「${esc(ccat.name)}」の ③ 詳細と編集の窓に出すもので選べます（畳んだ列の値はそのまま残ります）` : ''}</span>
         <ul class="ctab__errs" data-ct-errs></ul></div>`;
     }).join('');
   }
@@ -170,6 +191,15 @@
       if (r.valid && r.text !== el.value) { el.value = r.text; KK.flash(el); }
     });
     root.addEventListener('click', (e) => {
+      const tg = e.target.closest('[data-ct-all]');
+      if (tg) {
+        const box = tg.closest('[data-ct-cat]'); const id = box.dataset.ctCat;
+        if (showAll.has(id)) showAll.delete(id); else showAll.add(id);
+        const n = KK.contentsTable.columns(KK.repo.categories.get(id), getSet().locationId).cols.filter((c) => c.opt).length;
+        box.classList.toggle('is-all', showAll.has(id));
+        tg.innerHTML = showAll.has(id) ? '<i class="fa-solid fa-compress"></i>選んだ列だけにする' : `<i class="fa-solid fa-table-columns"></i>ほかの列も出す（${n}）`;
+        return;
+      }
       const del = e.target.closest('[data-ct-del]');
       if (del) {
         const tr = del.closest('[data-ct-row]'); const box = tr.closest('[data-ct-cat]');
@@ -201,12 +231,13 @@
       const box = el.closest('[data-ct-cat]'); const set = getSet();
       const ccat = KK.repo.categories.get(box.dataset.ctCat);
       const spec = columns(ccat, set.locationId);
-      const c0 = spec.cols.findIndex((c) => c.id === el.dataset.ct);
+      const vis = visibleCols(spec, box);
+      const c0 = vis.findIndex((c) => c.id === el.dataset.ct);
       let tr = el.closest('[data-ct-row]');
       lines.forEach((cells, i) => {
         if (i > 0) { ensureBlank(box, set); tr = tr.nextElementSibling || rowEls(box).pop(); }
         cells.forEach((v, j) => {
-          const c = spec.cols[c0 + j]; if (!c) return;
+          const c = vis[c0 + j]; if (!c) return;
           const cell = tr.querySelector(`[data-ct="${CSS.escape(c.id)}"]`); if (!cell) return;
           const val = v.trim();
           if (cell.tagName === 'SELECT') { if ([...cell.options].some((o) => o.value === val)) cell.value = val; } else cell.value = val;
@@ -262,6 +293,7 @@
           const id = k.startsWith('prop:') ? k.slice(5) : k;
           const cell = tr.querySelector(`[data-ct="${CSS.escape(id)}"]`) || tr.querySelector('[data-ct]');
           cell.classList.add('is-invalid'); cell.title = err[k];
+          if (cell.closest('.ctab__opt')) { box.classList.add('is-all'); showAll.add(ccat.id); } // 畳んだ列の誤りは見えるように開く
           first = first || cell;
           const label = spec.cols.find((c) => c.id === id)?.label;
           msgs.push(`${i + 1} 行目${label ? `の${label}` : ''}：${err[k]}`);

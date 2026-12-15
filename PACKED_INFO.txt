@@ -1,0 +1,9 @@
+Project  : 機器台帳
+Version  : (not found)
+Build id : 3b09306e16   (hash of the packed files)
+Packed   : 2026-12-15 16:31:19 on NLM-NGY-250796
+Files    : 66 (926 KB before compression)
+Version numbers found:
+WARNING: no version number found (program\app\version).
+WARNING: same version () as the last pack, but the files changed. Raise VER in build.bat, build, then pack.
+Not packed: dist, releases, data, target, exe/dll/zip/db/log, tests\out
