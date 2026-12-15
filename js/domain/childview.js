@@ -1,4 +1,5 @@
-/* ── 中身（セットの中の物）の詳細に出すもの ──
+/* ── 中身（セットの中の物）の詳細と編集の窓に出すもの ──
+   詳細では隠し、編集の窓（中身を 1 個ずつ直す窓）では「セットと同じ項目」に畳む（押せば開いて変えられる）。
    セットの中身は、校正日・校正区分・メーカー・登録の記録などがセット（親）と同じことが多い。
    同じものを 1 個ずつ見せると、中身だけが持つ値（呼び寸法・寸法差など）が埋もれるので、
    中身の分類ごとに「詳細に出すもの」を選べるようにする。
@@ -20,9 +21,10 @@
     { key: 'att', label: '写真・書類', hint: '代わりにセットの校正証明書を開く入口を出します' },
     { key: 'trace', label: 'トレーサビリティ', hint: '校正に使った標準器・この標準器で校正した機器' }
   ];
-  const SPEC = ['model', 'maker', 'range', 'resolution', 'calType', 'calibrator'];
+  const SPEC = ['model', 'maker', 'range', 'unit', 'resolution', 'calType', 'calibrator'];
   /** 親の値を引き継ぐ項目：中身が自分の値を持つかどうか */
   const OWN = {
+    'f:unit': (a) => KK.inherit.unit(a).source === 'asset',
     'f:maker': (a) => KK.inherit.maker(a).source === 'asset',
     'f:calType': (a) => KK.inherit.calType(a).source === 'asset',
     'f:calibrator': (a) => KK.inherit.calibrator(a).source === 'asset',

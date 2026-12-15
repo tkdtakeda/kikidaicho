@@ -273,6 +273,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('#setupWin [data-undo]'); await page.waitForTimeout(300);
   check('元に戻すで隠す設定に戻る', await KK(() => window.KK.childView.hidden(window.KK.repo.categories.get('cat-gb')).has('history')) && await page.locator('#detail .detail__section h4:has-text("記録")').count() === 0);
   await page.click('#setupWin [data-close]'); await page.waitForTimeout(200);
+  // 中身の編集の窓：外したもの（セットと同じ値）は「セットと同じ項目」に畳み、押せば開いて変えられる
+  await page.click('#detail [data-edit]'); await page.waitForSelector('#assetForm');
+  const inFold = (sel) => page.locator(`#assetForm [data-form-fold] ${sel}`).count().then((n) => n > 0);
+  check('中身の編集の窓では、セットと同じ値（前回校正日・校正区分など）を畳んで閉じておく', await page.getAttribute('#assetForm [data-form-fold]', 'open') === null &&
+    await inFold('[data-field="lastCalDate"]') && await inFold('[data-field="calType"]') && !(await inFold('[data-prop="nominal"]')) && (await page.locator('#assetForm [data-form-fold] summary').textContent()).includes('と同じ項目'));
+  await page.click('#assetForm [data-form-fold] summary'); await page.waitForTimeout(150);
+  check('押せば開いて、この中身だけ変えられる', await page.locator('#assetForm [data-field="calType"]').isVisible());
+  await page.click('#assetForm [data-close]'); await page.waitForTimeout(200);
+  await KK(() => window.KK.childView.set('cat-gb', 'f:state', false));
+  await KK(() => window.KK.assetForm.openEdit(window.KK.repo.assets.list().find((a) => a.serial === 'BS-198812-08').id)); await page.waitForSelector('#assetForm');
+  check('③ で外した項目は編集の窓にも反映され、中身だけ違う値の欄（校正区分の上書き）は畳まない', await inFold('[data-field="state"]') && !(await inFold('[data-field="calType"]')));
+  await page.click('#assetForm [data-close]'); await page.waitForTimeout(200);
+  await KK(() => window.KK.childView.set('cat-gb', 'f:state', true));
 
   // ── 廃棄と取り消し ──
   await page.locator('tr:has(b.ident:text-is("校正用すきまゲージ①"))').click();

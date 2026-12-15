@@ -91,35 +91,35 @@
     const use = (id) => KK.useField(cat, id);
     const L = (id) => esc(KK.fieldLabel(cat, id));
     const parts = [];
-    const calTypeHtml = use('calType') ? `<div class="field span-2"><label>${L('calType')}</label><select class="input" data-field="calType" data-next>
+    const calTypeHtml = use('calType') ? `<div class="field span-2" data-cvk="f:calType"><label>${L('calType')}</label><select class="input" data-field="calType" data-next>
           <option value="">${esc(I.inheritLabel(ct.source, KK.calTypes[ct.value].label))}</option>
           ${Object.entries(KK.calTypes).map(([k, t]) => `<option value="${k}"${v.calType === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></div>` : '';
     if (KK.conform.usesModel(cat)) {
       const model = KK.repo.models.get(v.modelId);
-      parts.push(`<div class="field span-4"><label>${L('model')}<span class="req" title="型式で決まる値を引き継ぐため必須">*</span> <span class="sub">（「${esc(cat.name)}」の型式の表から選ぶ）</span></label>
+      parts.push(`<div class="field span-4" data-cvk="f:model"><label>${L('model')}<span class="req" title="型式で決まる値を引き継ぐため必須">*</span> <span class="sub">（「${esc(cat.name)}」の型式の表から選ぶ）</span></label>
           ${KK.combo.html({ name: 'model', field: 'modelId', id: v.modelId, label: I.modelLabel(model), placeholder: '型番・名称・メーカーで探す' })}
           ${!model && v.model ? `<span class="hint">旧い記述：${esc(v.model)}</span>` : ''}</div>`);
       parts.push(calTypeHtml);
-      parts.push(`<div class="field span-6" data-model-panel>${modelPanelHtml(v, cat)}</div>`);
+      parts.push(`<div class="field span-6" data-model-panel data-cvk="f:model">${modelPanelHtml(v, cat)}</div>`);
     } else {
-      if (use('maker')) parts.push(`<div class="field span-2"><label>${L('maker')}</label>
+      if (use('maker')) parts.push(`<div class="field span-2" data-cvk="f:maker"><label>${L('maker')}</label>
           ${KK.combo.html({ name: 'maker', field: 'makerId', id: v.makerId, label: I.companyName(v.makerId), placeholder: fromText(mk, I.companyName(mk.value)) || '会社名で探す' })}
           ${mk.value ? `<span class="hint">空欄なら${esc(fromText(mk, I.companyName(mk.value)))}</span>` : ''}</div>`);
-      if (use('range')) parts.push(`<div class="field span-2"><label>${L('range')}</label><div class="range-row">
+      if (use('range')) parts.push(`<div class="field span-2" data-cvk="f:range"><label>${L('range')}</label><div class="range-row">
           <input class="input" data-field="rangeMin" inputmode="decimal" value="${esc(v.range?.min ?? '')}" placeholder="下限" data-next><span>〜</span>
           <input class="input" data-field="rangeMax" inputmode="decimal" value="${esc(v.range?.max ?? '')}" placeholder="上限" data-next><span class="unit">${esc(unitLabel === KK.units.NONE_LABEL ? '' : unitLabel)}</span></div>
           <span class="hint">${r.value ? `空欄なら${esc(I.inheritLabel(r.source, I.rangeText(inh)))}` : '例：0〜25、0.01〜0.5'}</span></div>`);
-      if (use('unit')) parts.push(`<div class="field span-2"><label>${L('unit')}</label><select class="input" data-field="unit" data-next>${KK.units.options(v.unit ?? null, { inherit: I.inheritLabel(un.source, KK.units.label(un.value)) })}</select></div>`);
+      if (use('unit')) parts.push(`<div class="field span-2" data-cvk="f:unit"><label>${L('unit')}</label><select class="input" data-field="unit" data-next>${KK.units.options(v.unit ?? null, { inherit: I.inheritLabel(un.source, KK.units.label(un.value)) })}</select></div>`);
       if (use('resolution')) {
         // 最小表示量は分類の基本で決める（機器ごとには入れない）
         const res = I.resolution(own);
-        parts.push(`<div class="field span-2"><label>${L('resolution')}</label>
+        parts.push(`<div class="field span-2" data-cvk="f:resolution"><label>${L('resolution')}</label>
           <div class="roval"><span>${esc(KK.num.resLabel(res.value))}</span><button type="button" class="roval__go" data-goto-res title="分類と型式の「${esc(cat.name)}」で変えます">分類で決める<i class="fa-solid fa-arrow-right"></i></button></div>
           <span class="hint" data-res-sample>${res.source === 'asset' ? '<i class="fa-solid fa-triangle-exclamation"></i> この機器だけ違う値です（分類と型式で直せます）' : resSample(v)}</span></div>`);
       }
       parts.push(calTypeHtml);
     }
-    if (use('calibrator')) parts.push(`<div class="field span-4"><label>${L('calibrator')} ${external ? '' : '<span class="sub">（社内校正のため不要）</span>'}</label>
+    if (use('calibrator')) parts.push(`<div class="field span-4" data-cvk="f:calibrator"><label>${L('calibrator')} ${external ? '' : '<span class="sub">（社内校正のため不要）</span>'}</label>
           ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: v.calibratorId, label: I.companyName(v.calibratorId), disabled: !external,
             placeholder: external ? (fromText(cal, I.companyName(cal.value)) || '会社名で探す') : '社内校正' })}</div>`);
     return parts.join('');
@@ -173,11 +173,11 @@
       const fmt = f.format === 'alnum' ? '<span class="sub" title="半角の英数字と記号（全角は半角に直します）"> 英数字</span>' : '';
       const extra = isId ? '<div class="suggest-host" data-suggest-host aria-live="polite"></div>' : '';
       if (f.builtin) {
-        return `<div class="field ${isId ? 'span-3' : 'span-2'}"><label>${esc(KK.fieldLabel(cat, f.id))}${req}${fmt}</label><input class="input" data-field="${f.id}" value="${esc(v[f.id] ?? '')}"${f.format === 'alnum' ? ' data-alnum' : ''} data-next>${extra}</div>`;
+        return `<div class="field ${isId ? 'span-3' : 'span-2'}"${isId ? '' : ` data-cvk="f:${esc(f.id)}"`}><label>${esc(KK.fieldLabel(cat, f.id))}${req}${fmt}</label><input class="input" data-field="${f.id}" value="${esc(v[f.id] ?? '')}"${f.format === 'alnum' ? ' data-alnum' : ''} data-next>${extra}</div>`;
       }
       const fd = cf.find((x) => x.key === f.key);
       const span = isId ? 'span-3' : (fd.type === 'longtext' ? 'span-6' : 'span-2');
-      return `<div class="field ${span}"><label>${esc(fd.label)}${req || (fd.required ? '<span class="req">*</span>' : '')}${fmt}</label>
+      return `<div class="field ${span}"${isId ? '' : ` data-cvk="f:${esc(f.id)}"`}><label>${esc(fd.label)}${req || (fd.required ? '<span class="req">*</span>' : '')}${fmt}</label>
         ${KK.fieldTypes.get(fd.type)?.input(fd, v.props?.[fd.key] ?? '', ctxAsset(v)) || ''}${extra}</div>`;
     }).join('');
   }
@@ -197,7 +197,7 @@
     const defInterval = cat?.intervalMonths || 12;
     return `
       <form class="form-grid" novalidate autocomplete="off">
-        <div class="field span-3"><label>分類<span class="req">*</span></label><select class="input" data-field="categoryId" data-next>${categoryOptions(v.categoryId)}</select>
+        <div class="field span-3" data-cvk="f:category"><label>分類<span class="req">*</span></label><select class="input" data-field="categoryId" data-next>${categoryOptions(v.categoryId)}</select>
           <span class="hint">${sp ? `見分け方：${esc(sp.label)}（${SCOPE_TEXT[sp.scope]}）` : ''}</span></div>
         ${needParent ? parentFieldHtml(v, cat, parent, ctx.id) : ''}
         <div class="field span-3"><label>設置先<span class="req">*</span></label>
@@ -209,20 +209,43 @@
         ${commonHtml(v, cat, sp)}
         ${needParent ? '' : parentFieldHtml(v, cat, parent, ctx.id)}
         ${modelSectionHtml(v, cat)}
-        <div class="field span-3"><label>前回校正日</label>${KK.dateInputHtml('lastCalDate', v.lastCalDate)}
+        <div class="field span-3" data-cvk="due"><label>前回校正日</label>${KK.dateInputHtml('lastCalDate', v.lastCalDate)}
           <span class="hint">${parent ? '空欄なら親の校正日を引き継ぎます' : '空欄なら「校正日なし」として表示します'}</span></div>
-        <div class="field span-1"><label>周期</label><div class="unit-input"><input class="input" data-field="intervalMonths" inputmode="numeric" value="${esc(v.intervalMonths ?? '')}" placeholder="${defInterval}" data-next><span class="unit">か月</span></div></div>
-        <div class="field span-2"><label>状態</label><select class="input" data-field="state" data-next>${Object.entries(KK.assetStates).map(([k, s]) => `<option value="${k}"${k === (v.state || 'active') ? ' selected' : ''}>${s.label}</option>`).join('')}</select></div>
+        <div class="field span-1" data-cvk="due"><label>周期</label><div class="unit-input"><input class="input" data-field="intervalMonths" inputmode="numeric" value="${esc(v.intervalMonths ?? '')}" placeholder="${defInterval}" data-next><span class="unit">か月</span></div></div>
+        <div class="field span-2" data-cvk="f:state"><label>状態</label><select class="input" data-field="state" data-next>${Object.entries(KK.assetStates).map(([k, s]) => `<option value="${k}"${k === (v.state || 'active') ? ' selected' : ''}>${s.label}</option>`).join('')}</select></div>
         ${I.calType(ctxAsset(v)).value === 'external'
-          ? '<div class="field span-6"><label>校正に使った標準器</label><span class="hint"><i class="fa-solid fa-truck-fast"></i> 外部校正のため、標準器は記録しません（校正会社の成績書を「写真・書類」に添付してください）</span></div>'
-          : '<div class="field span-6"><label>校正に使った標準器 <span class="sub">（前回校正日の校正で使ったもの）</span></label><div data-std-host></div></div>'}
+          ? '<div class="field span-6" data-cvk="due"><label>校正に使った標準器</label><span class="hint"><i class="fa-solid fa-truck-fast"></i> 外部校正のため、標準器は記録しません（校正会社の成績書を「写真・書類」に添付してください）</span></div>'
+          : '<div class="field span-6" data-cvk="due"><label>校正に使った標準器 <span class="sub">（前回校正日の校正で使ったもの）</span></label><div data-std-host></div></div>'}
         ${ownFields(cat).length ? `<div class="form-sep">${esc(cat.name)} の項目</div>` : ''}
-        ${ownFields(cat).map((f) => `<div class="field ${f.type === 'longtext' ? 'span-6' : 'span-2'}"><label>${esc(f.label)}${f.required ? '<span class="req">*</span>' : ''}</label>
+        ${ownFields(cat).map((f) => `<div class="field ${f.type === 'longtext' ? 'span-6' : 'span-2'}" data-cvk="f:p:${esc(f.key)}"><label>${esc(f.label)}${f.required ? '<span class="req">*</span>' : ''}</label>
           ${KK.fieldTypes.get(f.type)?.input(f, v.props?.[f.key] ?? '', ctxAsset(v)) || ''}</div>`).join('')}
         ${KK.contentsTable.html(setCtx(v), ctx.ctSnap)}
-        <div class="field span-6"><label>備考</label><textarea class="input input--area" data-field="note" rows="2">${esc(v.note)}</textarea></div>
-        <div class="field span-6"><label>写真・書類 <span class="sub">外観写真・校正証明書など。「${ctx.mode === 'new' ? '登録する' : '保存する'}」で保存し、閉じれば取りやめます</span></label><div data-att-host></div></div>
+        <div class="field span-6" data-cvk="f:note"><label>備考</label><textarea class="input input--area" data-field="note" rows="2">${esc(v.note)}</textarea></div>
+        <div class="field span-6" data-cvk="att"><label>写真・書類 <span class="sub">外観写真・校正証明書など。「${ctx.mode === 'new' ? '登録する' : '保存する'}」で保存し、閉じれば取りやめます</span></label><div data-att-host></div></div>
       </form>`;
+  }
+
+  /**
+   * 中身（セットの中の物）の窓：分類の「詳細に出すもの」で外したもの（セットと同じ値）を、窓の下の 1 か所に畳む。
+   * 押せば開いて、この中身だけ変えられる。中身が自分の値を持つ欄は畳まない（childview.js と同じ決まり）
+   */
+  function foldInherited(v) {
+    const cat = KK.repo.categories.get(v.categoryId);
+    const stored = ctx.id ? KK.repo.assets.get(ctx.id) : null;
+    const a = { ...(stored || {}), id: ctx.id, categoryId: v.categoryId, parentId: v.parentId || null };
+    if (!cat || !KK.childView.applies(a)) return;
+    const form = win.querySelector('.form-grid');
+    const els = [...form.querySelectorAll(':scope > [data-cvk]')].filter((el) => !KK.childView.shows(a, el.dataset.cvk));
+    if (!els.length) return;
+    const names = { due: '前回校正日・周期', att: '写真・書類' };
+    const labels = [...new Set(els.map((el) => names[el.dataset.cvk] || el.querySelector('label')?.childNodes[0]?.textContent.trim() || ''))].filter(Boolean);
+    const set = KK.repo.assets.get(v.parentId);
+    const fold = KK.util.el(`<details class="form-fold span-6" data-form-fold${ctx.foldOpen ? ' open' : ''}>
+      <summary><i class="fa-solid fa-box-open"></i>${esc(set ? R.identity(set) : 'セット')}と同じ項目<span class="sub">（${esc(labels.join('・'))}）押すと開いて、この中身だけ変えられます</span></summary>
+      <div class="form-grid"></div></details>`);
+    els.forEach((el) => fold.querySelector('.form-grid').appendChild(el));
+    form.insertBefore(fold, form.querySelector(':scope > [data-cvk="f:note"], :scope > [data-cvk="att"]') || null);
+    fold.addEventListener('toggle', () => { ctx.foldOpen = fold.open; });
   }
 
   /** 中身の表に渡すセットの値（入力中の値で決める） */
@@ -280,6 +303,7 @@
       let el = win.querySelector(sel); if (!el) return;
       if (el.type === 'hidden') el = el.closest('.combo')?.querySelector('[data-combo-input]') || el;
       el.classList.add('is-invalid');
+      const fold = el.closest('[data-form-fold]'); if (fold) fold.open = true;
       el.closest('.field').insertAdjacentHTML('beforeend', `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(msg)}</span>`);
     });
     const first = win.querySelector('.is-invalid') || (err.calStandards ? win.querySelector('[data-std-toggle]') : null);
@@ -291,6 +315,7 @@
     const focusKey = document.activeElement?.dataset?.field;
     ctx.ctSnap = freshContents ? null : KK.contentsTable.snapshot(win);
     win.querySelector('.floating__body').innerHTML = bodyHtml(v);
+    foldInherited(v);
     ctx.ctSnap = null;
     mountStd();
     mountAtt();
@@ -390,6 +415,7 @@
     const wide = KK.contentsTable.has(KK.repo.categories.get(v.categoryId));
     win = KK.floating({ id: 'assetForm', title, icon: mode === 'new' ? 'fa-plus' : 'fa-pen', width: wide ? 760 : 600, body: '', foot: footHtml() });
     win.querySelector('.floating__body').innerHTML = bodyHtml(v);
+    foldInherited(v);
     mountStd();
     mountAtt();
     if (id) { const my = ctx; KK.repo.attachments.forAsset(id).then((list) => { if (ctx !== my) return; my.att.loaded = list; attCtl?.refresh(); }); }

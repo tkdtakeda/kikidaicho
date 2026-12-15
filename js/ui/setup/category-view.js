@@ -227,8 +227,8 @@
     const chip = (x) => `<label class="cvchip${hidden.has(x.key) ? '' : ' is-on'}"${x.hint ? ` title="${esc(x.hint)}"` : ''}><input type="checkbox" data-cv="${esc(x.key)}"${hidden.has(x.key) ? '' : ' checked'}>${esc(x.label)}</label>`;
     const all = CV.items(cat);
     return `<section class="sv-sec" data-cv-sec>
-      <div class="sv-sec__head"><h4><span class="sv-num">3</span>詳細に出すもの</h4>
-        <span class="sub">中身の詳細で出すものに印を付けます。外したものは隠します（${esc(p?.name || 'セット')}と同じ値を 1 個ずつ見せないため）。中身だけ違う値を持つときは、外していても出します</span></div>
+      <div class="sv-sec__head"><h4><span class="sv-num">3</span>詳細と編集の窓に出すもの</h4>
+        <span class="sub">出すものに印を付けます。外したものは、詳細では隠し、中身の編集の窓では「${esc(p?.name || 'セット')}と同じ項目」に畳みます（押せば開いて変えられます）。中身だけ違う値を持つときは、外していても出します</span></div>
       <div class="cvgrp"><span class="cvgrp__label">区画</span>${all.filter((x) => x.group === 'sec').map(chip).join('')}</div>
       <div class="cvgrp"><span class="cvgrp__label">項目</span>${all.filter((x) => x.group === 'field').map(chip).join('')}</div>
     </section>`;
