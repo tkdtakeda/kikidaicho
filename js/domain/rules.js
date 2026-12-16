@@ -16,36 +16,82 @@
 
     /**
      * 見分け方：どの項目で、どの範囲の重複を調べるか。
-     * { fid, label, scope: 'location'|'global'|'category', storage }
+     * { fid, label, scope: 'location'|'global'|'category'|'none', storage, none }
      * 設置先ごとの大分類で、保管庫に置く機器は分類の「保管庫での見分け方」に従う（同じ分類の中で重複不可）。
+     * 保管庫での見分け方が「番号なし」の分類は、保管庫では見分けない（fid: null・必須なし・重複を調べない。台数で数える）。
      */
     idSpec(a) {
       const cat = rules.category(a);
       const idn = KK.kindFields.identity(cat.kind);
       if (idn.scope === 'location' && KK.storage?.isLoc(a.locationId)) {
         const sf = KK.storageKeyOf(cat);
+        if (sf === KK.STORE_NONE) return { fid: null, label: '番号なし', scope: 'none', storage: true, none: true, kind: cat.kind };
         if (sf !== idn.id) return { fid: sf, label: KK.fieldLabel(cat, sf), scope: 'category', storage: true, kind: cat.kind };
       }
       return { fid: idn.id, label: KK.fieldLabel(cat, idn.id), scope: idn.scope, storage: false, kind: cat.kind };
     },
-    /** 見分けに使う値。空なら製造番号・管理番号の順に代わりを出す */
+    /**
+     * 中身（セットの中の物）の名前は親（セット）と同じ。ただし見分ける項目が「標準器名」のような名前の項目のときだけ
+     * （製造番号・管理番号のような組み込みの番号は、1 個ずつ違うので引き継がない）。
+     * 中身ごとに違うのは、呼び寸法・製造番号などの項目。
+     */
+    nameFromParent(cat, fid) {
+      return !!cat?.parentCategoryId && !!fid && KK.kindFields.get(cat.kind, fid)?.builtin === false;
+    },
+    /** 中身を見分ける先頭の項目（呼び寸法など）：分類の項目のうち、この機器に入れる最初の数値・文字の項目 */
+    contentLead(cat) {
+      const viaModel = !!cat && !!KK.conform && KK.conform.usesModel(cat);
+      return (cat?.fields || []).find((f) => ['number', 'text'].includes(f.type || 'text') && !(viaModel && f.place === 'model')) || null;
+    },
+    /** 親と同じ名前の中身だけ、名前の後ろに付ける見分け（例：「10 mm」）。呼び寸法がなければ製造番号。それ以外は '' */
+    contentTail(a, sp = rules.idSpec(a)) {
+      if (!sp.fid) return '';
+      const cat = rules.category(a);
+      const parent = a.parentId ? R().assets.get(a.parentId) : null;
+      if (!parent || !rules.nameFromParent(cat, sp.fid)) return '';
+      const mine = KK.util.norm(String(KK.fieldValue(a, sp.fid) || '').trim());
+      if (!mine || mine !== KK.util.norm(String(KK.fieldValue(parent, sp.fid) || '').trim())) return '';
+      const lead = rules.contentLead(cat);
+      const raw = lead ? String(a.props?.[lead.key] ?? '').trim() : '';
+      if (!raw) return String(a.serial || '').trim();
+      const n = KK.num.clean(raw);
+      if (n == null) return raw; // 数値でない文字はそのまま
+      // 表示桁の 0（1.0000）は付けない
+      return `${n.includes('.') ? n.replace(/0+$/, '').replace(/\.$/, '') : n}${lead.unit ? ' ' + lead.unit : ''}`;
+    },
+    /** 見分けに使う値。空なら製造番号・管理番号の順に代わりを出す。親と同じ名前の中身は、後ろに呼び寸法などを付ける。
+     * 保管庫で番号なしの分類は「番号なし」（未入力ではなく、決まったとおりの状態） */
     identity(a) {
       const sp = rules.idSpec(a);
-      return String(KK.fieldValue(a, sp.fid) || KK.fieldValue(a, KK.kindFields.identity(sp.kind).id) || a.serial || a.mgmtNo || '').trim() || '（番号なし）';
+      const base = String((sp.fid ? KK.fieldValue(a, sp.fid) : '') || KK.fieldValue(a, KK.kindFields.identity(sp.kind).id) || a.serial || a.mgmtNo || '').trim() || (sp.none ? '番号なし' : '（番号なし）');
+      const tail = rules.contentTail(a, sp);
+      return tail ? `${base} ${tail}` : base;
     },
-    /** 見分け方の項目が空か（標準器名の未入力など）。保管庫で別の項目で見分けている機器は対象外 */
+    /** 見分け方の項目が空か（標準器名の未入力など）。保管庫で別の項目で見分けている機器は対象外。名前を親から引き継ぐ中身は空でよい */
     missingIdentity(a) {
       if (a.state === 'retired') return false;
       const sp = rules.idSpec(a);
+      if (sp.none) return false;
+      if (a.parentId && rules.nameFromParent(rules.category(a), sp.fid)) return false;
       return !String(KK.fieldValue(a, sp.fid) || '').trim();
     },
-    /** 同じ範囲で重なる機器（廃棄済みは対象外） */
+    /**
+     * 同じ範囲で重なる機器（廃棄済みは対象外）。
+     * セットと中身は同じ名前でよいので、同じ名前の「セット・同じセットの中身」とは重ならないものとして数える
+     */
     identityDuplicate(input, selfId) {
       const sp = rules.idSpec(input);
+      if (!sp.fid) return null;
       const v = KK.util.norm(String(KK.fieldValue(input, sp.fid) || '').trim());
       if (!v) return null;
+      const parent = input.parentId ? R().assets.get(input.parentId) : null;
+      const sameName = !!parent && rules.nameFromParent(rules.category(input), sp.fid)
+        && KK.util.norm(String(KK.fieldValue(parent, sp.fid) || '').trim()) === v;
+      const sameSet = (a) => (selfId && a.parentId === selfId && rules.nameFromParent(rules.category(a), sp.fid))
+        || (sameName && (a.id === parent.id || (a.parentId === parent.id && rules.nameFromParent(rules.category(a), sp.fid))));
       return R().assets.list().find((a) => {
         if (a.id === selfId || a.state === 'retired') return false;
+        if (sameSet(a)) return false;
         if (KK.util.norm(String(KK.fieldValue(a, sp.fid) || '').trim()) !== v) return false;
         if (sp.scope === 'category') return a.categoryId === input.categoryId && rules.idSpec(a).fid === sp.fid;
         if (rules.category(a).kind !== sp.kind) return false;
@@ -56,6 +102,7 @@
     /** 次の番号の候補を探す範囲の値（同じ大分類・同じ範囲。廃棄を除く） */
     identityPeers(input, selfId) {
       const sp = rules.idSpec(input);
+      if (!sp.fid) return [];
       return R().assets.list().filter((a) => a.id !== selfId && a.state !== 'retired' && rules.category(a).kind === sp.kind &&
         (sp.scope === 'global' || (sp.scope === 'category' ? a.categoryId === input.categoryId : a.locationId === input.locationId)))
         .map((a) => String(KK.fieldValue(a, sp.fid) || '')).filter(Boolean);
@@ -129,8 +176,11 @@
       if (!cat) err.categoryId = '分類を選んでください';
       if (!input.locationId) err.locationId = '設置先を選んでください';
       const sp = cat ? rules.idSpec(input) : null;
-      const idErr = sp ? KK.fieldErrKey(sp.fid) : '';
-      if (sp && !String(KK.fieldValue(input, sp.fid) || '').trim()) err[idErr] = `${sp.storage ? '保管庫では' : ''}${sp.label}で見分けるため必須です`;
+      const idErr = sp?.fid ? KK.fieldErrKey(sp.fid) : '';
+      // 中身の名前は空でよい（保存のときに親（セット）の名前を入れる）
+      const fromParent = !!sp && !!input.parentId && rules.nameFromParent(cat, sp.fid);
+      // 保管庫で番号なしの分類は、見分ける項目を求めない
+      if (sp?.fid && !fromParent && !String(KK.fieldValue(input, sp.fid) || '').trim()) err[idErr] = `${sp.storage ? '保管庫では' : ''}${sp.label}で見分けるため必須です`;
       // 書式：英数字の項目にかな・漢字が入っていないか
       if (cat) KK.kindFields.list(cat.kind).forEach((f) => {
         if (f.format !== 'alnum' || !KK.useField(cat, f.id)) return;
@@ -143,7 +193,7 @@
       if (input.resolution && KK.num.parseRes(input.resolution) === null) err.resolution = '0.001 のような正の数か「入力値のまま」で入力してください';
 
       // 見分け方の重複（廃棄済みは対象外）
-      if (sp && input.state !== 'retired' && !err[idErr]) {
+      if (sp?.fid && input.state !== 'retired' && !err[idErr]) {
         const dup = rules.identityDuplicate(input, selfId);
         if (dup) {
           const v = String(KK.fieldValue(input, sp.fid)).trim();
@@ -224,6 +274,13 @@
         sample: before ? before.sample : !!input.sample,
         updatedAt: U.nowIso()
       };
+      // 中身の名前が空なら、親（セット）の名前を入れる（すでに名前があるものは変えない）
+      if (parent) {
+        const sp = rules.idSpec(a);
+        if (sp.fid && rules.nameFromParent(rules.category(a), sp.fid) && !String(KK.fieldValue(a, sp.fid) || '').trim()) {
+          Object.assign(a, KK.withFieldValue(a, sp.fid, String(KK.fieldValue(parent, sp.fid) || '').trim()));
+        }
+      }
       // 英数字の項目：全角を半角にそろえる
       KK.kindFields.list(rules.category(a).kind).forEach((f) => {
         if (f.format !== 'alnum') return;

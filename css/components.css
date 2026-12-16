@@ -335,6 +335,14 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .grid th.pick, .grid td.pick { width: 34px; min-width: 34px; text-align: center; padding-left: 4px; padding-right: 4px; }
 .grid td.pick input, .grid th.pick input { width: 16px; height: 16px; cursor: pointer; }
 .grid tr.is-picked td { background: var(--color-primary-soft); }
+/* 保管庫：番号なしの物を 1 行にまとめた行（台数と、割り当てる台数の欄） */
+.grid tr.is-group { cursor: pointer; }
+.gcount { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 10px; background: var(--color-surface-sub); color: var(--color-text-mid); font-size: var(--font-size-small); line-height: 18px; white-space: nowrap; }
+.gpick { display: inline-flex; align-items: center; gap: 4px; margin-left: var(--space-2); font-size: var(--font-size-small); white-space: nowrap; cursor: default; }
+.gpick label { display: inline-flex; align-items: center; gap: 4px; }
+.assign-fill { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.assign-fill:empty { display: none; }
+.gpick .input { width: 64px; height: calc(var(--control-height) - 6px); text-align: right; }
 .loc-row--store { border-bottom: 1px solid var(--color-border); padding-bottom: 4px; margin-bottom: 4px; }
 .loc-row__fixed { white-space: nowrap; width: 136px; text-align: center; }
 .store-card { align-items: center; }
@@ -419,12 +427,35 @@ table.grid { border-collapse: separate; border-spacing: 0; width: max-content; m
 .ctab__in--num { text-align: right; }
 .ctab__id .ctab__in { min-width: 150px; }
 tr[data-auto="1"] .ctab__id .ctab__in { color: var(--color-text-mid); font-style: italic; }
-.ctab__no { width: 28px; text-align: center; color: var(--color-text-sub); }
+.ctab__no { width: 28px; text-align: center; color: var(--color-text-sub); white-space: nowrap; }
 .ctab__no .fa-plus { color: var(--color-primary); }
 .ctab__act { width: 32px; text-align: center; }
 tr.is-err { background: var(--color-danger-soft); }
 .ctab__errs { margin: 4px 0 0; padding: 0; list-style: none; color: var(--color-danger); font-size: var(--font-size-small); }
 .ctab__errs i { margin-right: 4px; }
+.ctab__new { margin-left: var(--space-2); color: var(--color-ok); font-weight: 600; font-size: var(--font-size-small); }
+.ctab__new[hidden] { display: none; }
+/* 名前の帯：中身の名前はセットと同じ（1 行ずつ入れない）ことを、表の上で 1 回だけ見せる */
+.ctab__name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); margin: var(--space-2) 0; padding: 6px var(--space-3); border: 1px solid var(--color-primary-line); border-left: 4px solid var(--color-primary); border-radius: var(--radius-s); background: var(--color-surface); }
+.ctab__name__main { display: inline-flex; align-items: baseline; gap: 4px; }
+.ctab__name__main > i { color: var(--color-primary); align-self: center; margin-right: 2px; }
+.ctab__setname { padding: 0 6px; border-radius: var(--radius-s); background: var(--color-primary-soft); color: var(--color-primary-hover); word-break: break-all; }
+.ctab__name.is-empty { border-left-color: var(--color-border-strong); color: var(--color-text-sub); }
+.ctab__name.is-empty .ctab__name__main > i { color: var(--color-text-sub); }
+.ctab__name__sub { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); font-size: var(--font-size-small); }
+.ctab__legacy { color: var(--color-warn); }
+.ctab__legacy.is-on { color: var(--color-ok); }
+.ctab__legacy i { margin-right: 4px; }
+/* 中身を見分ける列（呼び寸法・製造番号）と、旧い名前の行の印 */
+.ctab__table th.ctab__idc { box-shadow: inset 0 -2px 0 var(--color-primary); }
+.ctab__old { display: none; margin-left: 3px; color: var(--color-warn); font-size: 0.85em; }
+tr[data-legacy="1"][data-auto="0"] .ctab__old { display: inline; }
+/* 表の下の案内：やることを 1 行目に、補足を薄く */
+.ctab__guide { display: grid; gap: 2px; margin-top: var(--space-2); font-size: var(--font-size-small); color: var(--color-text-mid); }
+.ctab__guide i { margin-right: 6px; color: var(--color-primary); }
+.ctab__guide .sub i { color: var(--color-text-sub); }
+.ctab__must { color: var(--color-text); }
+.ctab__key { display: inline-block; margin: 0 2px 0 6px; padding: 0 5px; border: 1px solid var(--color-border-strong); border-bottom-width: 2px; border-radius: var(--radius-s); background: var(--color-surface); font-size: 11px; line-height: 16px; }
 .resin .combo__item { position: relative; padding-right: 28px; }
 .resin__x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--color-text-sub); padding: 2px 5px; border-radius: var(--radius-s); cursor: pointer; opacity: 0; }
 .resin .combo__item:hover .resin__x, .resin .combo__item.is-active .resin__x { opacity: 1; }

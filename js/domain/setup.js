@@ -381,7 +381,10 @@
       await saveKind(kind, def);
       return undo;
     },
+    /** 分類の保管庫での見分け方。id は見分けに使える項目の id か KK.STORE_NONE（番号なし：保管庫では台数で数える） */
     async setStorageKey(catId, id) {
+      const cat0 = repo().categories.get(catId); if (!cat0) fail('分類が見つかりません');
+      if (id !== KK.STORE_NONE && !KF().candidates(cat0.kind).some((f) => f.id === id)) fail('この項目では見分けられません（機器ごとに入れる「文字」の項目を選んでください）');
       const undo = snapshot(null, [catId]);
       const cat = clone(repo().categories.get(catId));
       cat.storageKey = id;
@@ -395,7 +398,7 @@
       const missing = list.filter((a) => KK.rules.missingIdentity(a)).length;
       const groups = new Map();
       list.forEach((a) => {
-        const sp = KK.rules.idSpec(a); const v = U.norm(String(KK.fieldValue(a, sp.fid) || '').trim()); if (!v) return;
+        const sp = KK.rules.idSpec(a); if (!sp.fid) return; const v = U.norm(String(KK.fieldValue(a, sp.fid) || '').trim()); if (!v) return;
         const k = `${sp.scope === 'location' ? a.locationId : sp.scope === 'category' ? a.categoryId : ''}|${sp.fid}|${v}`;
         groups.set(k, (groups.get(k) || 0) + 1);
       });

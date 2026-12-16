@@ -108,12 +108,48 @@
     });
     root.addEventListener('mouseup', (e) => { if (e.target === justFocused) e.preventDefault(); justFocused = null; });
     root.addEventListener('keydown', () => { justFocused = null; }, true);
+    // 日付の年・月・日：桁がそろったら次の欄へ移る。
+    // 月・日は「1 文字目で桁が決まる」ときも移る（月は 2〜9、日は 4〜9。2 月だけは日の 3 も）。5 と打てば 05 になって日へ進む
+    const digitsOf = (t) => t.value.normalize('NFKC').replace(/\D/g, '');
+    const settled = (t, s) => {
+      const n = Number(s);
+      if (t.dataset.dt === 'm') return n >= 2;
+      if (t.dataset.dt !== 'd') return false;
+      const m = t.closest('[data-date]')?.querySelector('[data-dt="m"]');
+      return n >= 4 || (n === 3 && !!m && Number(digitsOf(m)) === 2);
+    };
+    const flow = (t, typing) => {
+      const len = Number(t.dataset.len || 0);
+      if (!len) return;
+      const s = digitsOf(t);
+      let v = null;
+      if (s.length >= len) v = s.slice(0, len);
+      else if (typing && s.length === 1 && t.dataset.dt && settled(t, s)) v = s.padStart(len, '0');
+      if (v === null) return;
+      t.value = v;
+      const f = fields(); f[f.indexOf(t) + 1]?.focus();
+    };
     root.addEventListener('input', (e) => {
-      const len = Number(e.target.dataset.len || 0);
-      if (len && e.target.value.normalize('NFKC').replace(/\D/g, '').length >= len) {
-        e.target.value = e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, len);
-        const f = fields(); f[f.indexOf(e.target) + 1]?.focus();
-      }
+      if (e.isComposing) return; // 変換中は動かさない（確定したあとに compositionend で見る）
+      // 消す操作では進めない（1 桁に減らしただけで移らないように）
+      flow(e.target, !e.inputType || e.inputType.startsWith('insert'));
+    });
+    root.addEventListener('compositionend', (e) => flow(e.target, true));
+    // 年・月のあとの / - . スペースで次の欄へ（1 月の 1、1 日の 1 のように 1 桁で進めたいとき）
+    root.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (!t.dataset || !t.dataset.dt || t.dataset.dt === 'd' || e.isComposing || e.keyCode === 229) return;
+      if (!['/', '-', '.', ' ', '／', '－', '．'].includes(e.key) || e.ctrlKey || e.altKey || e.metaKey) return;
+      e.preventDefault();
+      const s = digitsOf(t); if (!s) return;
+      if (t.dataset.dt === 'm') t.value = s.padStart(2, '0');
+      const f = fields(); f[f.indexOf(t) + 1]?.focus();
+    });
+    // 月・日が 1 桁のまま欄を出たら 0 を補って見せる（値は読むときにも補うので、見た目をそろえるだけ）
+    root.addEventListener('focusout', (e) => {
+      const t = e.target;
+      if (!t.dataset || (t.dataset.dt !== 'm' && t.dataset.dt !== 'd')) return;
+      const s = digitsOf(t); if (s.length === 1) t.value = '0' + s;
     });
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;

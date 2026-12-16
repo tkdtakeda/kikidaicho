@@ -223,7 +223,7 @@
     const missing = list.filter((a) => KK.rules.missingIdentity(a)).length;
     const groups = new Map();
     list.forEach((a) => {
-      const sp = KK.rules.idSpec(a); const v = KK.util.norm(String(KK.fieldValue(a, sp.fid) || '').trim()); if (!v) return;
+      const sp = KK.rules.idSpec(a); if (!sp.fid) return; const v = KK.util.norm(String(KK.fieldValue(a, sp.fid) || '').trim()); if (!v) return;
       const key = `${sp.scope === 'location' ? a.locationId : sp.scope === 'category' ? a.categoryId : ''}|${sp.fid}|${v}`;
       groups.set(key, (groups.get(key) || 0) + 1);
     });

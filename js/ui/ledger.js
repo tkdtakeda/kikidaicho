@@ -52,6 +52,29 @@
 
   let root = null;
   let rowOrder = []; // 表示中の行 ID（キーボード移動用）
+  let pickOrder = []; // 保管庫：表示中で選べる機器の ID（まとめた行の中身を含む。「すべて選ぶ」用）
+  let groupOf = new Map(); // 保管庫：まとめた行の ID → 中身の機器 ID（古い順）
+
+  /**
+   * 保管庫で番号なしの機器は、同じ物（分類・型式・メーカー・校正日・周期・備考・状態が同じ）を 1 行にまとめ、台数で見せる。
+   * 構成の親・子、2 台に満たないものはまとめない。行の ID は 'g:' ＋ 先頭の機器 ID。
+   */
+  const groupKey = (a, today) => [a.categoryId, KK.inherit.modelText(a), KK.inherit.makerName(a), R.calDate(a), R.interval(a), String(a.note || '').trim(), R.rollup(a, today).key, a.sample ? 1 : 0].join('\u0001');
+  const groupable = (a) => a.state === 'stored' && !a.parentId && R.idSpec(a).none && !KK.repo.assets.children(a.id).length;
+  function groupTops(tops, today) {
+    const buckets = new Map();
+    tops.forEach((a) => { if (!groupable(a)) return; const k = groupKey(a, today); buckets.set(k, [...(buckets.get(k) || []), a]); });
+    const out = []; const done = new Set();
+    tops.forEach((a) => {
+      if (done.has(a.id)) return;
+      const list = groupable(a) ? buckets.get(groupKey(a, today)) : null;
+      if (!list || list.length < 2) { out.push(a); return; }
+      const members = list.slice().sort((x, y) => String(x.createdAt || '').localeCompare(String(y.createdAt || '')));
+      members.forEach((m) => done.add(m.id));
+      out.push({ group: true, id: `g:${members[0].id}`, members });
+    });
+    return out;
+  }
 
   // ── 絞り込み ──
   const hay = (a) => norm([a.mgmtNo, a.serial, KK.inherit.modelText(a), KK.inherit.makerName(a), KK.inherit.calibratorName(a), a.note, R.category(a).name, KK.repo.locations.path(a.locationId),
@@ -146,7 +169,7 @@
     const picked = KK.state.get().picked.filter((id) => pickable(KK.repo.assets.get(id) || {}));
     const n = picked.length;
     return `<div class="store-bar"><i class="fa-solid fa-box-archive"></i>
-      <span>ラインに割り当てる前の機器です。管理番号なしで登録でき、<b>チェックしてまとめて割り当て</b>ます。</span><span class="spacer"></span>
+      <span>ラインに割り当てる前の機器です。管理番号なしで登録でき、<b>チェック（番号なしの物は台数）で選んでまとめて割り当て</b>ます。</span><span class="spacer"></span>
       ${n ? `<span class="store-bar__n"><b>${n}</b> 台を選択中</span><button class="btn btn--ghost" data-pick-clear>選択を外す</button>` : ''}
       <button class="btn btn--primary" data-assign ${n ? '' : 'disabled'} title="${n ? '' : '左端のチェックで機器を選んでください'}"><i class="fa-solid fa-truck-arrow-right"></i>${n ? `選んだ ${n} 台をラインに割り当てる` : 'ラインに割り当てる'}</button></div>`;
   }
@@ -158,8 +181,8 @@
     const storeView = KK.storage.isLoc(st.locationId);
     const picked = new Set(st.picked);
     const baseDepth = st.locationId === 'ALL' ? 0 : repo.locations.path(st.locationId).split(' › ').length;
-    rowOrder = [];
-    const row = (a, depth) => {
+    rowOrder = []; pickOrder = []; groupOf = new Map();
+    const row = (a, depth, inGroup = false) => {
       const context = view.show.get(a.id) === true;
       const kidList = repo.assets.children(a.id).filter((k) => st.showRetired || k.state !== 'retired');
       const visibleKids = view.filtering ? kidList.filter((k) => view.show.has(k.id)) : kidList;
@@ -173,22 +196,44 @@
         locText: repo.locations.path(a.locationId).split(' › ').slice(baseDepth).join(' › ') || '（この設置先）'
       };
       rowOrder.push(a.id);
-      const cls = [a.id === st.selectedId ? 'is-selected' : '', a.state === 'retired' ? 'is-retired' : '', context ? 'is-context' : ''].join(' ');
-      const pick = !storeView ? '' : `<td class="pick">${depth === 0 && pickable(a) ? `<input type="checkbox" data-pick="${a.id}" ${picked.has(a.id) ? 'checked' : ''} aria-label="${esc(R.identity(a))} を選ぶ">` : ''}</td>`;
+      if (storeView && (depth === 0 || inGroup) && pickable(a)) pickOrder.push(a.id);
+      const cls = [a.id === st.selectedId ? 'is-selected' : '', a.state === 'retired' ? 'is-retired' : '', context ? 'is-context' : '', inGroup ? 'is-grouped' : ''].join(' ');
+      const pick = !storeView ? '' : `<td class="pick">${(depth === 0 || inGroup) && pickable(a) ? `<input type="checkbox" data-pick="${a.id}" ${picked.has(a.id) ? 'checked' : ''} aria-label="${esc(R.identity(a))} を選ぶ">` : ''}</td>`;
       return `<tr data-id="${a.id}" class="${cls}${picked.has(a.id) && storeView ? ' is-picked' : ''}" aria-selected="${a.id === st.selectedId}">${pick}${cols.map((col) =>
         `<td class="${col.num ? 'num' : ''}"${col.max ? ` style="max-width:${col.max}px" title="${esc(String(col.sortVal(a, c) ?? ''))}"` : ''}>${col.cell(a, c)}</td>`).join('')}</tr>` +
         (open ? visibleKids.map((k) => row(k, depth + 1)).join('') : '');
     };
-    const tops = sortList(view.tops, view.today);
+    /** まとめた行：台数と、割り当てる台数の欄。押すと中身の行を開く */
+    const groupRow = (g) => {
+      const ids = g.members.map((m) => m.id);
+      groupOf.set(g.id, ids);
+      const lead = g.members[0];
+      const n = ids.length; const k = ids.filter((id) => picked.has(id)).length;
+      const open = expanded.has(g.id);
+      ids.forEach((id) => { if (pickable(KK.repo.assets.get(id))) pickOrder.push(id); });
+      const c = {
+        status: R.rollup(lead, view.today), indent: '', kids: 0,
+        toggle: `<button class="tree-toggle" data-toggle="${g.id}" aria-label="${n} 台を${open ? '閉じる' : '1 台ずつ見る'}" tabindex="-1"><i class="fa-solid fa-caret-${open ? 'down' : 'right'}"></i></button>`,
+        locText: repo.locations.path(lead.locationId).split(' › ').slice(baseDepth).join(' › ') || '（この設置先）'
+      };
+      const identCell = `${c.toggle}<b class="ident">番号なし</b> <span class="gcount" title="同じ物を 1 行にまとめています（▸ で 1 台ずつ見る）"><i class="fa-solid fa-boxes-stacked"></i>${n} 台</span>
+        <span class="gpick"><label>割り当てる<input class="input" type="number" min="0" max="${n}" step="1" value="${k}" data-pick-n="${g.id}" aria-label="割り当てる台数（${n} 台のうち）"></label><span class="sub">/ ${n}</span></span>${lead.sample ? ' <span class="tag tag--sample">サンプル</span>' : ''}`;
+      const box = `<td class="pick"><input type="checkbox" data-pick-group="${g.id}" ${k === n ? 'checked' : ''} data-partial="${k > 0 && k < n ? 1 : 0}" aria-label="番号なし ${n} 台をすべて選ぶ"></td>`;
+      return `<tr data-group="${g.id}" class="is-group${k ? ' is-picked' : ''}">${box}${cols.map((col) =>
+        `<td class="${col.num ? 'num' : ''}"${col.max ? ` style="max-width:${col.max}px"` : ''}>${col.id === 'identity' ? identCell : col.cell(lead, c)}</td>`).join('')}</tr>` +
+        (open ? g.members.map((m) => row(m, 1, true)).join('') : '');
+    };
+    const sorted = sortList(view.tops, view.today);
+    const tops = storeView ? groupTops(sorted, view.today) : sorted;
     const head = cols.map((c) => {
       const sorted = st.sort.key === c.id;
       return `<th class="${c.num ? 'num' : ''}" data-col="${c.id}"><button class="th-sort" data-sort="${c.id}" title="並べ替え">${c.label}${sorted ? `<i class="fa-solid fa-arrow-${c.id === 'status' || st.sort.dir === 'desc' ? 'down' : 'up'}"></i>` : ''}</button>
         <span class="col-resize${st.columnWidths[c.id] ? ' is-set' : ''}" data-resize="${c.id}" title="ドラッグで幅を変える／ダブルクリックで自動の幅に戻す"></span></th>`;
     }).join('');
-    const pickable0 = storeView ? tops.filter(pickable) : [];
-    const allOn = pickable0.length && pickable0.every((a) => picked.has(a.id));
-    const pickHead = storeView ? `<th class="pick"><input type="checkbox" data-pick-all ${allOn ? 'checked' : ''} ${pickable0.length ? '' : 'disabled'} aria-label="表示中の機器をすべて選ぶ" title="表示中の機器をすべて選ぶ／外す"></th>` : '';
-    return { html: `<table class="grid${storeView ? ' grid--pick' : ''}"><thead><tr>${pickHead}${head}</tr></thead><tbody>${tops.map((a) => row(a, 0)).join('')}</tbody></table>`, cols, empty: !tops.length };
+    const body = tops.map((a) => (a.group ? groupRow(a) : row(a, 0))).join('');
+    const allOn = pickOrder.length && pickOrder.every((id) => picked.has(id));
+    const pickHead = storeView ? `<th class="pick"><input type="checkbox" data-pick-all ${allOn ? 'checked' : ''} ${pickOrder.length ? '' : 'disabled'} aria-label="表示中の機器をすべて選ぶ" title="表示中の機器をすべて選ぶ／外す"></th>` : '';
+    return { html: `<table class="grid${storeView ? ' grid--pick' : ''}"><thead><tr>${pickHead}${head}</tr></thead><tbody>${body}</tbody></table>`, cols, empty: !tops.length };
   }
 
   function emptyHtml(view) {
@@ -205,7 +250,7 @@
     }
     if (KK.storage.isLoc(st.locationId) && !view.filtering) {
       return `<div class="empty"><i class="fa-solid fa-box-archive empty__icon"></i><p>保管庫に機器はありません。</p>
-        <p class="sub">ここに登録すると管理番号なしで登録でき（マイクロメータ・ノギスは製造番号で見分けます）、後でまとめてラインに割り当てられます。</p>
+        <p class="sub">ここに登録すると管理番号なしで登録でき（製造番号で見分ける分類は製造番号を入れます。製造番号の無い物は「番号なし」で台数をまとめて登録できます）、後でまとめてラインに割り当てられます。</p>
         <button class="btn btn--primary" data-cta><i class="fa-solid fa-plus"></i>保管庫に登録する</button></div>`;
     }
     if (view.filtering) return `<div class="empty"><i class="fa-solid fa-filter-circle-xmark empty__icon"></i><p>条件に一致する機器は 0 件です。</p><button class="btn" data-clear-filters><i class="fa-solid fa-xmark"></i>条件を解除</button></div>`;
@@ -249,10 +294,20 @@
     const wrap = root.querySelector('.ledger__table');
     const scroll = wrap.scrollTop;
     wrap.innerHTML = t.empty ? emptyHtml(view) : t.html;
+    wrap.querySelectorAll('[data-partial="1"]').forEach((x) => { x.indeterminate = true; });
     wrap.scrollTop = scroll;
     root.querySelector('.ledger__foot').innerHTML = `表示 <b>${rowOrder.length.toLocaleString()}</b> 行（一致 ${view.match.length.toLocaleString()} 個体）`;
     if (flashId) { KK.flash(wrap.querySelector(`tr[data-id="${flashId}"]`)); flashId = null; }
     KK.bus.emit('ledger:rendered', view);
+  }
+
+  /** まとめた行で n 台を選ぶ（古いものから。Infinity で全台、0 で外す） */
+  function setGroupPick(gid, n) {
+    const ids = (groupOf.get(gid) || []).filter((id) => pickable(KK.repo.assets.get(id) || {}));
+    const k = Math.max(0, Math.min(ids.length, n));
+    const set = new Set(KK.state.get().picked);
+    ids.forEach((id, i) => (i < k ? set.add(id) : set.delete(id)));
+    KK.state.set({ picked: [...set] });
   }
 
   function select(id, opt = {}) {
@@ -274,9 +329,12 @@
       if (t.closest('[data-resize]')) return;
       const pk = t.closest('[data-pick]');
       if (pk) { const set = new Set(KK.state.get().picked); pk.checked ? set.add(pk.dataset.pick) : set.delete(pk.dataset.pick); KK.state.set({ picked: [...set] }); return; }
+      const pg = t.closest('[data-pick-group]');
+      if (pg) { setGroupPick(pg.dataset.pickGroup, pg.checked ? Infinity : 0); return; }
+      if (t.closest('[data-pick-n]') || t.closest('.gpick')) return;
       const pa = t.closest('[data-pick-all]');
       if (pa) {
-        const ids = KK.ledger.rows().filter((id) => pickable(KK.repo.assets.get(id) || {}));
+        const ids = pickOrder.filter((id) => pickable(KK.repo.assets.get(id) || {}));
         const set = new Set(KK.state.get().picked);
         ids.forEach((id) => (pa.checked ? set.add(id) : set.delete(id)));
         KK.state.set({ picked: [...set] }); return;
@@ -298,8 +356,19 @@
         return;
       }
       const tg = t.closest('[data-toggle]'); if (tg) { KK.state.toggleExpanded(tg.dataset.toggle); return; }
+      const gr = t.closest('tr[data-group]'); if (gr) { KK.state.toggleExpanded(gr.dataset.group); return; }
       const tr = t.closest('tr[data-id]'); if (tr) select(tr.dataset.id);
     });
+    // まとめた行の「割り当てる台数」：古いものから n 台を選ぶ
+    root.addEventListener('change', (e) => {
+      const el = e.target.closest('[data-pick-n]'); if (!el) return;
+      const n = Math.floor(Number(String(el.value).normalize('NFKC')));
+      const gid = el.dataset.pickN;
+      setGroupPick(gid, Number.isFinite(n) ? n : 0);
+      // 描き直したあとも同じ欄で続けて増減できるようにする
+      root.querySelector(`[data-pick-n="${CSS.escape(gid)}"]`)?.focus();
+    });
+    root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-pick-n]')) { e.preventDefault(); e.target.blur(); } });
     root.querySelector('.ledger__table').addEventListener('keydown', (e) => {
       const st = KK.state.get(); const i = rowOrder.indexOf(st.selectedId);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

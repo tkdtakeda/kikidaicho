@@ -76,9 +76,9 @@
     const lab = (name, rank) => (KK.dateFmt.RANK[need] < rank ? `${name}（省略できます）` : name);
     const why = KK.dateFmt.RANK[need] < 3 ? ` title="${need === 'year' ? '年が必須です。月・日は省略できます（入れれば残ります）' : '年と月が必須です。日は省略できます（入れれば残ります）'}"` : '';
     return `<div class="date-row" ${a} data-date${why}>
-      <input class="input" data-len="4" maxlength="4" inputmode="numeric" value="${esc(y)}" placeholder="年" aria-label="年">
-      <span>/</span><input class="input${opt(2)}" data-len="2" maxlength="2" inputmode="numeric" value="${esc(m)}" placeholder="月" aria-label="${lab('月', 2)}"${opt(2) ? ' title="省略できます"' : ''}>
-      <span>/</span><input class="input${opt(3)}" data-len="2" maxlength="2" inputmode="numeric" value="${esc(d)}" placeholder="日" aria-label="${lab('日', 3)}"${opt(3) ? ' title="省略できます"' : ''}>
+      <input class="input" data-dt="y" data-len="4" maxlength="4" inputmode="numeric" value="${esc(y)}" placeholder="年" aria-label="年">
+      <span>/</span><input class="input${opt(2)}" data-dt="m" data-len="2" maxlength="2" inputmode="numeric" value="${esc(m)}" placeholder="月" aria-label="${lab('月', 2)}"${opt(2) ? ' title="省略できます"' : ''}>
+      <span>/</span><input class="input${opt(3)}" data-dt="d" data-len="2" maxlength="2" inputmode="numeric" value="${esc(d)}" placeholder="日" aria-label="${lab('日', 3)}"${opt(3) ? ' title="省略できます"' : ''}>
       <button type="button" class="btn btn--ghost btn--icon" data-today title="今日"><i class="fa-solid fa-calendar-day"></i></button>
     </div>`;
   };
@@ -170,14 +170,22 @@
     return { use: locked ? true : own.use !== false, label: def.label, locked, def, kindOff: false };
   };
   KK.useField = (cat, id) => KK.builtin(cat, id).use;
-  /** 保管庫（ラインに割り当てる前）で見分ける項目の id。重複を全社で調べる大分類は見分け方と同じ */
+  /**
+   * 保管庫での見分け方「番号なし」：保管庫では番号で見分けず、台数で数える（コンベックスルールなど、製造番号の無い物）。
+   * ラインに割り当てるときに、ラインで見分ける項目（管理番号など）を付ける。分類の storageKey にこの値を入れる。
+   */
+  KK.STORE_NONE = '__none';
+  /** 保管庫（ラインに割り当てる前）で見分ける項目の id（番号なしなら KK.STORE_NONE）。重複を全社で調べる大分類は見分け方と同じ */
   KK.storageKeyOf = (cat) => {
     const kind = cat?.kind || 'measure';
     const idn = KK.kindFields.identity(kind);
     if (idn.scope !== 'location') return idn.id;
     const want = cat?.storageKey;
+    if (want === KK.STORE_NONE) return KK.STORE_NONE;
     return want && KK.kindFields.candidates(kind).some((f) => f.id === want) ? want : idn.id;
   };
+  /** 保管庫では番号なしで置く分類か */
+  KK.storeNone = (cat) => KK.storageKeyOf(cat) === KK.STORE_NONE;
   KK.fieldLabel = (cat, id) => KK.builtin(cat, id).label;
   /** 分類の機器が持つ「値を props に入れる項目」：大分類で足した共通項目（使うもの）＋分類の項目 */
   KK.catFields = (cat) => {
@@ -185,6 +193,27 @@
     const common = KK.kindFields.custom(cat.kind).filter((f) => KK.useField(cat, f.key))
       .map((f) => ({ ...f, label: KK.fieldLabel(cat, f.key), common: true }));
     return [...common, ...(cat.fields || [])];
+  };
+
+  /**
+   * 前回校正日と同じ意味の追加項目（日付の「校正日」「校正年月日」など）。
+   * 前回校正日の欄とは別に入れさせない：登録・編集の窓には出さず、保存のときに前回校正日の値を持たせる。
+   * 前回校正日が空で、この項目にだけ日付が入っている古い機器は、窓を開くと前回校正日の欄にその日付を入れる。
+   */
+  const CAL_NAMES = ['校正日', '校正年月日', '校正実施日', '前回校正日', '前回校正年月日', '最終校正日'];
+  KK.calAlias = {
+    NAMES: CAL_NAMES,
+    is: (f) => !!f && (f.type || 'text') === 'date' && !f.builtin
+      && CAL_NAMES.includes(String(f.label || '').normalize('NFKC').replace(/\s/g, '')),
+    /** 分類の項目のうち該当するもの（共通項目・分類の項目の両方） */
+    fields(cat) { return KK.catFields(cat).filter((f) => KK.calAlias.is(f)); },
+    /** 古い機器：この項目にだけ入っている日付（前回校正日が空のとき、窓の前回校正日に入れる） */
+    legacyValue(v, cat) {
+      for (const f of KK.calAlias.fields(cat)) { const x = v?.props?.[f.key]; if (x) return String(x); }
+      return '';
+    },
+    /** 詳細で同じ日付を 2 回出さない：値が空、または前回校正日と同じ項目 */
+    redundant(a, f) { return KK.calAlias.is(f) && (!a?.props?.[f.key] || a.props[f.key] === a.lastCalDate); }
   };
 
   /** 項目名の重なり：共通項目（元の名前・付け替えた名前）と、ほかの分類の項目 */

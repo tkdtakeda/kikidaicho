@@ -139,29 +139,33 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   const ctRows = () => page.locator(`${ct} [data-ct-row]`);
   check('「中身を入れる」はセットの編集の窓を開き、今の中身 3 個と空の行を出す', await page.inputValue('[data-field="categoryId"]') === 'cat-gbset' && await ctRows().count() === 4 &&
     await page.evaluate(() => !!document.activeElement.closest('[data-ct-row]') && document.activeElement.closest('[data-ct-row]').dataset.id === ''));
-  check('今の中身の名前は「セット名-呼び寸法」なので自動の行になる', await page.locator(`${ct} [data-ct-row][data-auto="1"]`).count() === 4);
+  check('中身の名前はセットと同じなので、名前の欄は出さず、表の上の帯に「セットと同じ：ブロックゲージ②」と出す', await page.locator(`${ct} [data-ct="stdName"]`).count() === 0 &&
+    (await page.locator(`${ct} [data-ct-setname]`).textContent()) === 'ブロックゲージ②' && (await page.locator(`${ct} thead`).textContent()).includes('呼び寸法'));
+  check('旧い名前（セット名-呼び寸法）の中身は勝手に変えず、帯に 3 個あると知らせる', await page.locator(`${ct} [data-ct-row][data-legacy="1"]`).count() === 3 &&
+    (await page.locator(`${ct} [data-ct-name]`).textContent()).includes('名前が違う中身が 3 個'));
   const last = () => ctRows().last();
   await last().locator('[data-ct="nominal"]').fill('9');
-  check('呼び寸法を入れると名前が「ブロックゲージ②-9」と自動で入り、次の空の行が出る', await ctRows().nth(3).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ②-9' && await ctRows().count() === 5);
+  check('呼び寸法を入れると次の空の行が出て、表の上に「＋1 個を追加します」と出る', await ctRows().count() === 5 && (await page.locator(`${ct} [data-ct-new]`).textContent()).includes('＋1 個'));
   await last().locator('[data-ct="serial"]').focus();
   await page.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData('text/plain', 'BS-198812-20\t20\r\nBS-198812-25\t25\r\n');
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
-  const pasted = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-ct-row]`)].map((tr) => [tr.querySelector('[data-ct="stdName"]').value, tr.querySelector('[data-ct="serial"]').value, tr.querySelector('[data-ct="nominal"]').value]), ct);
-  check('Excel の 2 行を貼ると、製造番号と呼び寸法が埋まり、名前も自動で入る', pasted[4][0] === 'ブロックゲージ②-20' && pasted[4][1] === 'BS-198812-20' && pasted[5][0] === 'ブロックゲージ②-25' && pasted.length === 7, JSON.stringify(pasted));
-  await ctRows().nth(6).locator('[data-ct="stdName"]').fill('ブロックゲージ②-9');
-  check('名前を自分で打った行は自動をやめ、次の空の行が出る', await ctRows().nth(6).getAttribute('data-auto') === '0' && await ctRows().count() === 8);
+  const pasted = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-ct-row]`)].map((tr) => [tr.querySelector('[data-ct="serial"]').value, tr.querySelector('[data-ct="nominal"]').value]), ct);
+  check('Excel の 2 行を貼ると、製造番号と呼び寸法が埋まる', pasted[4][0] === 'BS-198812-20' && pasted[4][1] === '20' && pasted[5][0] === 'BS-198812-25' && pasted[5][1] === '25' && pasted.length === 7, JSON.stringify(pasted));
+  await ctRows().nth(6).locator('[data-ct="nominal"]').fill('9');
+  check('4 行目と同じ呼び寸法（製造番号なし）を入れても、次の空の行が出る', await ctRows().count() === 8);
   await page.click('[data-submit]'); await page.waitForTimeout(250);
-  check('表の中で名前が重なると保存せず、行と理由を出す', await page.locator('#assetForm').count() === 1 && (await page.locator(`${ct} [data-ct-errs]`).textContent()).includes('7 行目の標準器名：4 行目と同じです') &&
+  check('表の中で呼び寸法・製造番号が重なると保存せず、行と理由を出す', await page.locator('#assetForm').count() === 1 && (await page.locator(`${ct} [data-ct-errs]`).textContent()).includes('7 行目の呼び寸法：4 行目と同じです') &&
     await KK(() => !window.KK.repo.assets.list().some((a) => a.serial === 'BS-198812-20')));
   await ctRows().nth(6).locator('[data-ct-del]').click();
-  check('新しい行は ✕ で外せる（最後に空の行が残る）', await ctRows().count() === 7 && await last().locator('[data-ct="stdName"]').inputValue() === '');
+  check('新しい行は ✕ で外せる（最後に空の行が残る）', await ctRows().count() === 7 && await last().locator('[data-ct="nominal"]').inputValue() === '');
   await page.fill('#assetForm [data-prop="stdName"]', 'ブロックゲージ③'); await page.waitForTimeout(100);
-  check('セットの名前を変えると、自動の行の名前も付け直す', await ctRows().nth(0).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ③-1' && await ctRows().nth(4).locator('[data-ct="stdName"]').inputValue() === 'ブロックゲージ③-20');
+  check('セットの名前を変えると、帯の名前も変わる', (await page.locator(`${ct} [data-ct-setname]`).textContent()) === 'ブロックゲージ③');
   await page.fill('#assetForm [data-prop="stdName"]', 'ブロックゲージ②'); await page.waitForTimeout(100);
   await page.click('[data-submit]'); await page.waitForSelector('#assetForm', { state: 'detached' });
   const saved = await KK(() => { const K = window.KK; const set = K.repo.assets.list().find((a) => a.serial === 'BS-198812');
     return K.repo.assets.children(set.id).map((a) => ({ n: a.props.stdName, s: a.serial, loc: a.locationId === set.locationId, c: a.categoryId })); });
-  check('保存するとセットのあとに中身 3 個を足す（親・設置先はセットに合わせる）', saved.length === 6 && ['ブロックゲージ②-9', 'ブロックゲージ②-20', 'ブロックゲージ②-25'].every((n) => saved.some((x) => x.n === n && x.loc && x.c === 'cat-gb')) &&
+  check('保存するとセットのあとに中身 3 個を足す（名前はセットと同じ・親・設置先はセットに合わせる。旧い名前の 3 個はそのまま）', saved.length === 6 && saved.filter((x) => x.n === 'ブロックゲージ②' && x.loc && x.c === 'cat-gb').length === 3 &&
+    saved.filter((x) => /^ブロックゲージ②-/.test(x.n)).length === 3 &&
     saved.some((x) => x.s === 'BS-198812-20') && (await toastText()).includes('中身 3 個を追加'), JSON.stringify(saved));
   // ── 写真・書類：外観写真を詳細の上に出し、校正証明書などと一緒に台帳の中で見る ──
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');

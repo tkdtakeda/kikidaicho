@@ -70,13 +70,46 @@
       </div>
       ${overdue ? `<div class="notice notice--warn"><i class="fa-solid fa-triangle-exclamation"></i><span>期限切れ・校正日なしの機器が ${overdue} 台あります。使い始める前に校正してください（割り当てはできます）。</span></div>` : ''}
       <table class="mini-grid assign-grid"><thead><tr><th>分類</th><th>製造番号・型式</th><th>校正（使い始めた場合）</th><th>${esc(noHead(assets))}</th></tr></thead>
-        <tbody>${assets.map((a) => rowHtml(a)).join('')}</tbody></table>`;
+        <tbody>${assets.map((a) => rowHtml(a)).join('')}</tbody></table>
+      <div class="assign-fill" data-fill-host></div>`;
     update();
     if (focusId) { const el = win.querySelector(`[data-no="${focusId}"]`); if (el) { el.focus(); el.select(); } }
   }
 
+  /**
+   * 空欄に続きの番号を入れる案内。番号を入れた行があり、空欄の行が残っているときだけ出す
+   * （番号なしの物をまとめて割り当てるとき、1 台目を打てば残りを続きの番号で埋められる）
+   */
+  function fillPlan() {
+    const rows = ctx.ids.map((id) => KK.repo.assets.get(id)).filter((a) => a && lineField(a));
+    const val = (a) => String(ctx.nos[a.id] ?? curValue(a)).trim();
+    const empty = rows.filter((a) => !val(a));
+    const last = [...rows].reverse().find((a) => val(a));
+    if (!ctx.loc || !last || !empty.length) return null;
+    const lf = lineField(last);
+    const kind = R.category(last).kind;
+    const taken = KK.repo.assets.list().filter((a) => a.locationId === ctx.loc && a.state !== 'retired' && R.category(a).kind === kind)
+      .map((a) => String(KK.fieldValue(a, lf.id) || '')).filter(Boolean);
+    const used = [...taken, ...rows.map(val).filter(Boolean)];
+    const plan = [];
+    empty.forEach((a) => {
+      if (lineField(a).id !== lf.id) return;
+      const s = KK.nextNumber(used, val(last), '', 'digits');
+      if (!s) return;
+      used.push(s.value); plan.push({ id: a.id, value: s.value });
+    });
+    return plan.length ? plan : null;
+  }
+  function renderFill() {
+    const host = win.querySelector('[data-fill-host]'); if (!host) return;
+    const plan = fillPlan();
+    host.innerHTML = plan ? `<button type="button" class="btn btn--small" data-fill><i class="fa-solid fa-wand-magic-sparkles"></i>空欄の ${plan.length} 台に続きの番号を入れる</button>
+      <span class="sub">${esc(plan[0].value)}${plan.length > 1 ? ` 〜 ${esc(plan[plan.length - 1].value)}` : ''}（割り当て先の番号と重ならない番号）</span>` : '';
+  }
+
   /** 行の理由・ボタン・件数だけを書き換える（入力中の欄は描き直さない） */
   function update() {
+    renderFill();
     const { err, shown } = evaluate();
     const ok = ctx.loc ? ctx.ids.filter((id) => !err[id]).length : 0;
     win.querySelectorAll('tr[data-aid]').forEach((tr) => {
@@ -127,6 +160,10 @@
     const live = KK.util.debounce(() => { if (win) update(); }, 200);
     win.addEventListener('input', (e) => { const n = e.target.closest('[data-no]'); if (n) { ctx.nos[n.dataset.no] = n.value; live(); } });
     win.addEventListener('click', (e) => {
+      if (e.target.closest('[data-fill]')) {
+        (fillPlan() || []).forEach((p) => { ctx.nos[p.id] = p.value; const el = win.querySelector(`[data-no="${p.id}"]`); if (el) { el.value = p.value; KK.flash(el); } });
+        update(); return;
+      }
       if (e.target.closest('[data-do-assign]')) submit();
       else if (e.target.closest('[data-close-assign]')) win.close();
     });

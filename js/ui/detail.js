@@ -110,7 +110,7 @@
   function commonRows(a, cat, show) {
     const sp = R.idSpec(a);
     const idn = KK.kindFields.identity(cat.kind).id;
-    return KK.kindFields.list(cat.kind).filter((f) => (f.textual || !f.builtin) && KK.useField(cat, f.id) && (f.id === idn || f.id === sp.fid || show(`f:${f.id}`))).map((f) => {
+    return KK.kindFields.list(cat.kind).filter((f) => (f.textual || !f.builtin) && KK.useField(cat, f.id) && !KK.calAlias.redundant(a, f) && (f.id === idn || f.id === sp.fid || show(`f:${f.id}`))).map((f) => {
       const mark = f.id === sp.fid ? ' <span class="tag" title="この項目で見分けます">見分ける</span>' : '';
       if (f.builtin) return propRow(KK.fieldLabel(cat, f.id), esc(KK.fieldValue(a, f.id)) + (KK.fieldValue(a, f.id) ? mark : ''));
       const row = propFieldRow(a, { ...KK.catFields(cat).find((x) => x.key === f.key) });
@@ -120,6 +120,7 @@
   /** 「管理番号（設置先ごとに重複不可）」のような見分け方の説明 */
   function idText(a) {
     const sp = R.idSpec(a);
+    if (sp.none) return '保管庫では番号なし（台数で数え、ラインに割り当てるときに番号を付ける）';
     const scope = sp.scope === 'location' ? '設置先ごとに重複不可' : sp.scope === 'category' ? '保管庫では分類の中で重複不可' : '全社で重複不可';
     return `${sp.label}（${scope}）`;
   }
@@ -198,7 +199,7 @@
           ${failHtml(a)}
           ${R.missingIdentity(a) ? `<section class="notice notice--warn ident-card"><i class="fa-solid fa-circle-exclamation"></i><span><b>${esc(R.idSpec(a).label)}が未入力です。</b>表では代わりに${a.serial ? '製造番号' : a.mgmtNo ? '管理番号' : '「番号なし」'}を出しています。次に編集するときは必須です。</span>
             <button class="btn btn--small" data-edit><i class="fa-solid fa-pen"></i>入れる</button></section>` : ''}
-          ${KK.storage.isIn(a) ? `<section class="notice notice--info store-card"><i class="fa-solid fa-box-archive"></i><span>保管庫にあります（ラインに割り当てる前）。${a.parentId ? '構成の親と一緒に割り当てます。' : ''}</span>
+          ${KK.storage.isIn(a) ? `<section class="notice notice--info store-card"><i class="fa-solid fa-box-archive"></i><span>保管庫にあります（ラインに割り当てる前）。${R.idSpec(a).none ? `番号なしで置き、ラインに割り当てるときに${esc(KK.storage.lineField(a)?.label || '番号')}を付けます。` : ''}${a.parentId ? '構成の親と一緒に割り当てます。' : ''}</span>
             ${!KK.storage.movable(a) ? '<button class="btn btn--primary btn--small" data-assign-one><i class="fa-solid fa-truck-arrow-right"></i>ラインに割り当てる</button>' : ''}</section>` : ''}
           <section class="detail__section" data-att-sec><h4><i class="fa-solid fa-camera"></i>写真・書類 <span class="sub">${attShown ? '外観写真・校正証明書など。Ctrl+V で貼り付け／ドロップ／選ぶ' : 'セットのものを使います'}</span>
               ${attShown ? '' : '<button class="btn btn--ghost btn--small" data-att-own title="この中身だけの写真・書類を付ける"><i class="fa-solid fa-plus"></i>この中身に付ける</button>'}</h4>
@@ -208,7 +209,7 @@
               ${show('f:category') ? propRow('分類', `${esc(cat.name)}（${esc(R.kind(a).label)}）`) : ''}
               ${commonRows(a, cat, show)}
               ${specRows(a, show)}
-              ${(cat.fields || []).filter((f) => show(`f:p:${f.key}`)).map((f) => propFieldRow(a, f)).join('')}
+              ${(cat.fields || []).filter((f) => show(`f:p:${f.key}`) && !KK.calAlias.redundant(a, f)).map((f) => propFieldRow(a, f)).join('')}
               ${show('f:state') ? propRow('状態', esc(KK.assetStates[a.state]?.label)) : ''}
               ${show('f:idText') ? propRow('見分け方', `<span class="sub">${esc(idText(a))}</span>`) : ''}
               ${a.note && show('f:note') ? propRow('備考', esc(a.note).replace(/\n/g, '<br>')) : ''}

@@ -1,7 +1,9 @@
 /* ── 保管庫：ラインに割り当てる前・使い終わった測定機器の置き場所 ──
    全社で 1 か所の固定の設置先（id: loc-storage）。削除・付け替え・下への追加はできない。
    設置先ごとに見分ける大分類（測定機器）は、保管庫では分類の「保管庫での見分け方」（製造番号など）で見分け、
-   ラインで見分ける項目（管理番号など）は空欄にできる。ラインへの割り当てはまとめて行い、そのときに入れる。 */
+   ラインで見分ける項目（管理番号など）は空欄にできる。ラインへの割り当てはまとめて行い、そのときに入れる。
+   保管庫での見分け方が「番号なし」の分類（コンベックスルールなど製造番号の無い物）は、保管庫では見分けず台数で数え、
+   割り当てるときに管理番号を付ける。保管庫へ戻すと管理番号を外して番号なしに戻す。 */
 (function () {
   'use strict';
   const KK = window.KK;
@@ -117,16 +119,18 @@
       const cat = R().category(a);
       const lf = storage.lineField(a);
       const sf = KK.storageKeyOf(cat);
-      const dropVal = lf && sf !== lf.id && KK.fieldValue(a, sf) ? KK.fieldValue(a, lf.id) : '';
+      const none = sf === KK.STORE_NONE;
+      // 番号なしの分類は必ず外す。別の項目で見分ける分類は、その項目が入っていれば外す
+      const dropVal = lf && sf !== lf.id && (none || KK.fieldValue(a, sf)) ? KK.fieldValue(a, lf.id) : '';
       let next = { ...a, locationId: ID, state: 'stored', updatedAt: U.nowIso() };
       if (dropVal) next = KK.withFieldValue(next, lf.id, '');
       const e = R().validate(next, a.id);
-      const sKey = KK.fieldErrKey(sf);
-      const msg = e[sKey] || Object.values(e)[0];
-      if (msg) return { ok: false, msg: `保管庫に戻せません：${msg}${e[sKey] && !KK.fieldValue(a, sf) ? `（編集で${KK.fieldLabel(cat, sf)}を入れてください）` : ''}` };
+      const sKey = none ? '' : KK.fieldErrKey(sf);
+      const msg = (sKey && e[sKey]) || Object.values(e)[0];
+      if (msg) return { ok: false, msg: `保管庫に戻せません：${msg}${sKey && e[sKey] && !KK.fieldValue(a, sf) ? `（編集で${KK.fieldLabel(cat, sf)}を入れてください）` : ''}` };
       const today = U.today();
       const ops = [repo().put('assets', next)]; const touched = [a]; const created = [];
-      const me = ev(a.id, 'move', today, `${repo().locations.path(a.locationId)} → ${storage.NAME} に戻す（${dropVal ? `${lf.label} ${dropVal} を外す、` : ''}保管中）`);
+      const me = ev(a.id, 'move', today, `${repo().locations.path(a.locationId)} → ${storage.NAME} に戻す（${dropVal ? `${lf.label} ${dropVal} を外す、` : ''}${none ? '番号なし・' : ''}保管中）`);
       ops.push(repo().put('events', me)); created.push(me.id);
       repo().assets.descendants(a.id).forEach((d) => {
         touched.push(d);
