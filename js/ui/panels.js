@@ -90,6 +90,7 @@
         <div class="sub" style="margin-bottom:8px">ライン（設備）ごとに、社内校正の機器をまとめて校正します。保管庫の機器は対象外（外部校正だけ）。</div>
         ${open.length ? `<div class="panel-group"><div class="panel-group__label">進行中</div>${open.map((r) => `<div class="calp-row"><b>${esc(KK.repo.locations.get(r.locationId)?.name || '（設置先なし）')}</b>${progress(r)}
           <button class="btn btn--small btn--primary" data-calp-open="${r.locationId}"><i class="fa-solid fa-pen"></i>続ける</button></div>`).join('')}</div>` : ''}
+        <div class="panel-group"><button class="btn btn--block" data-calp-plan><i class="fa-solid fa-calendar-days"></i>校正の予定（月ごと・社内と外部）</button></div>
         <div class="panel-group"><div class="panel-group__label">ライン（期限の近い順。期限はラインで最も早い機器の月末）</div>
           ${lines.length ? lines.map((x) => `<div class="calp-row calp-line" title="${esc(KK.repo.locations.path(x.l.id))}">
             <div class="calp-main"><span class="calp-name">${esc(x.l.name)} <span class="sub">${x.n} 台</span></span>
@@ -109,6 +110,7 @@
         const v = e.target.closest('[data-calp-view]'); if (v) { const r = KK.repo.calruns.get(v.dataset.calpView); if (r) KK.calRunUi.open(r.locationId, { runId: r.id }); return; }
         const rp = e.target.closest('[data-calp-report]'); if (rp) { KK.reportUi.openForRun(rp.dataset.calpReport); return; }
         if (e.target.closest('[data-calp-list]')) { KK.calRunList.open(); return; }
+        if (e.target.closest('[data-calp-plan]')) { KK.calPlanUi.open(); return; }
         if (e.target.closest('[data-calp-tpl]')) KK.reportUi.openEditor();
       });
     }

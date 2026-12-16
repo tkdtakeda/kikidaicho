@@ -1297,6 +1297,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('次回期限は、校正日に周期を足した日を含む月の末日', JSON.stringify(eom) === JSON.stringify(['2027-11-30', '2026-02-28', '2028-06-30', '']), JSON.stringify(eom));
   const soon = await KK(() => { const R = window.KK.rules; return [R.isSoon('2026-12-31', '2026-12-01'), R.isSoon('2027-01-31', '2026-12-20'), R.isSoon('2026-11-30', '2026-12-01'), R.isSoon('2026-12-31', '2026-12-31')]; });
   check('期限間近は、期限が今月末の機器（来月末は有効・過ぎたら期限切れ）', JSON.stringify(soon) === '[true,false,false,true]', JSON.stringify(soon));
+  // 校正の予定（月ごと）
+  const plan = await KK(() => { const K = window.KK; const p = K.calPlan.build({ months: 6 }); const ext = p.flatMap((b) => b.external.map((x) => x.asset));
+    const line2 = p.find((b) => b.internal.some((x) => x.loc.name === '検査第2ライン'));
+    return { keys: p.map((b) => b.key).join(','), storedInExt: ext.some((a) => a.state === 'stored') && K.repo.assets.list().filter((a) => a.state === 'stored' && !a.parentId && K.rules.dueDate(a)).every((a) => ext.includes(a)), childInExt: ext.some((a) => a.parentId), internalInExt: ext.some((a) => a.state === 'active' && !K.storage.isIn(a) && K.inherit.calType(a).value === 'internal'),
+      line2Key: line2?.key, line2Due: K.calRun.lineDue(K.repo.locations.list().find((l) => l.name === '検査第2ライン').id)?.due }; });
+  check('校正の予定：期限切れ・今月から 6 か月・それより先・校正日なしで区切る', plan.keys.split(',').length === 9 && plan.keys.startsWith('overdue,') && plan.keys.endsWith(',later,nocal'), plan.keys);
+  check('校正の予定：外部校正には保管中の機器が入り、社内校正の機器と構成の子は入らない', plan.storedInExt && !plan.childInExt && !plan.internalInExt, JSON.stringify(plan));
+  check('校正の予定：ラインは最も早い機器の期限の区切りに置く', plan.line2Due && (plan.line2Key === 'overdue' ? plan.line2Due < new Date().toISOString().slice(0, 10) : plan.line2Key === plan.line2Due.slice(0, 7)), JSON.stringify(plan));
+  await KK(() => window.KK.calPlanUi.open()); await page.waitForTimeout(300);
+  check('校正の予定の窓に、月ごとの区切りと「校正する」「外部へ出す」が出る', await page.locator('#calPlanWin .cp-month').count() >= 7 && await page.locator('#calPlanWin [data-cp-run]').count() >= 1 && await page.locator('#calPlanWin [data-cp-out]').count() >= 1);
+  await page.click('#calPlanWin [data-cp-side="ext"]');
+  check('「外部校正」で外部の機器だけにできる', await page.locator('#calPlanWin [data-cp-run]').count() === 0 && await page.locator('#calPlanWin [data-cp-out]').count() >= 1);
+  await page.click('#calPlanWin [data-close]');
   // 様式を複数持ち、ラインごとに選ぶ
   await page.click('#reportWin [data-tpl-more]'); await page.click('.menu >> text=写して');
   await page.fill('#rpNameWin [data-nm]', '第1ライン用'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);

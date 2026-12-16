@@ -179,3 +179,22 @@ body:has(.floating) .toasts { bottom: 84px; }
 .calp-line { flex-wrap: nowrap; padding: 4px 0; }
 .calp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .calp-meta { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+/* 校正の予定（月ごと） */
+.cp-wrap { padding-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
+.cp-month { border: 1px solid var(--color-border); border-radius: var(--radius-m); background: var(--color-surface); }
+.cp-month h4 { margin: 0; padding: 6px var(--space-3); font-size: var(--font-size-base); display: flex; align-items: center; gap: var(--space-1); background: var(--color-surface-sub); border-bottom: 1px solid var(--color-border); border-radius: var(--radius-m) var(--radius-m) 0 0; }
+.cp-month.is-danger h4 { color: var(--color-danger); background: var(--color-danger-soft); }
+.cp-month.is-warn h4 { color: var(--color-warn); background: var(--color-warn-soft); }
+.cp-month--empty { display: flex; align-items: center; gap: var(--space-3); border-style: dashed; }
+.cp-month--empty h4 { background: none; border: 0; color: var(--color-text-sub); font-weight: 400; }
+.cp-cols { display: grid; grid-template-columns: 1fr 1fr; }
+.cp-cols--int, .cp-cols--ext { grid-template-columns: 1fr; }
+.cp-col { padding: 4px var(--space-3) var(--space-2); min-width: 0; }
+.cp-col + .cp-col { border-left: 1px solid var(--color-border); }
+.cp-col__head { font-size: var(--font-size-small); color: var(--color-text-mid); display: flex; align-items: center; gap: var(--space-1); padding: 2px 0 4px; }
+.cp-row { display: flex; align-items: center; gap: var(--space-2); padding: 4px 6px; border-radius: var(--radius-s); cursor: pointer; border-top: 1px solid var(--color-border); }
+.cp-row:hover { background: var(--color-primary-soft); }
+.cp-row__main { flex: 1; min-width: 0; }
+.cp-row__path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-row .badge, .cp-row .btn { flex: none; }
+.cp-none { padding: 4px 0; }

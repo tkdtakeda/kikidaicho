@@ -21,6 +21,8 @@
 
   const trace = {
     label,
+    /** 分類名と名前を重ねない表示名（予定・一覧などで使う） */
+    displayName: stdName,
 
     /** 標準器として選べるか（大分類が標準器） */
     isStandard: (a) => R().category(a).kind === 'standard',
