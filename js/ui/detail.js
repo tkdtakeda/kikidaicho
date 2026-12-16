@@ -70,7 +70,7 @@
     return `<section class="notice ${late ? 'notice--warn' : 'notice--info'} out-card"><i class="fa-solid fa-truck-fast"></i><div>
       <b>外部に出しています</b>：${esc(o.dest || '')}（${esc(KK.outside.PURPOSES[o.purpose]?.label || '')}）・${esc(o.date || '')} に出した${o.returnDue ? `・<b>${esc(o.returnDue)} 戻り予定</b>${late ? '（過ぎています）' : ''}` : ''}
       ${o.note ? `<div>${esc(o.note)}</div>` : ''}
-      <div><button class="btn btn--small" data-out-back><i class="fa-solid fa-truck-ramp-box"></i>戻ってきた</button></div></div></section>`;
+      <div class="out-card__acts"><button class="btn btn--small" data-out-back><i class="fa-solid fa-truck-ramp-box"></i>戻ってきた</button><button class="btn btn--small btn--ghost" data-out-due><i class="fa-solid fa-calendar-day"></i>戻り予定を変える</button></div></div></section>`;
   }
 
   /** 最新の校正が不合格：調べる起点として、直前の社内校正とその標準器を出す */
@@ -373,6 +373,7 @@
       else if (t.closest('[data-cal-record]')) KK.calForm.open(KK.state.get().selectedId);
       else if (t.closest('[data-assign-one]')) KK.assignUi.open([KK.state.get().selectedId]);
       else if (t.closest('[data-out-back]')) KK.outForm.back(KK.state.get().selectedId);
+      else if (t.closest('[data-out-due]')) KK.outForm.reschedule(KK.state.get().selectedId);
       else if (t.closest('[data-open-run]')) { const r = KK.repo.calruns.get(t.closest('[data-open-run]').dataset.openRun); if (r) KK.calRunUi.open(r.locationId, { runId: r.id, assetId: KK.state.get().selectedId }); else KK.toast('ラインの校正の回が見つかりません（消されています）', { kind: 'warn' }); }
       else if (t.closest('[data-del-ev]')) {
         try {

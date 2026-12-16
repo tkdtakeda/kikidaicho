@@ -72,6 +72,20 @@
       return () => repo().commit([...before.map((x) => repo().put('assets', x)), ...evIds.map((e) => repo().del('events', e))], 'assets');
     },
     /** 戻る予定を過ぎているか */
+    /** 戻る予定を変える（延びた・決まった）。取り消し用の関数を返す */
+    async reschedule(id, returnDue) {
+      const a = repo().assets.get(id);
+      if (!a || a.state !== 'out') throw new Error('外部に出していません');
+      if (returnDue && !U.isValidDate(returnDue)) throw new Error('日付が正しくありません');
+      if (returnDue && a.out?.date && returnDue < a.out.date) throw new Error('出した日より前にはできません');
+      const ids = [a.id, ...repo().assets.descendants(a.id).filter((d) => d.state === 'out').map((d) => d.id)];
+      const before = ids.map((x) => repo().assets.get(x));
+      const ops = before.map((x) => repo().put('assets', { ...x, out: { ...(x.out || {}), returnDue: returnDue || '' }, updatedAt: U.nowIso() }));
+      const e = ev(a.id, `戻り予定を ${returnDue || '未定'} に変更（${a.out?.returnDue || '未定'} から）`, U.today());
+      ops.push(repo().put('events', e));
+      await repo().commit(ops, 'assets');
+      return () => repo().commit([...before.map((x) => repo().put('assets', x)), repo().del('events', e.id)], 'assets');
+    },
     late(a, today = U.today()) { return a?.state === 'out' && !!a.out?.returnDue && a.out.returnDue < today; }
   };
 

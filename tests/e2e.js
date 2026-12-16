@@ -1292,6 +1292,26 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('#reportWin [data-reset]'); await page.waitForTimeout(300);
   check('既定の様式に戻せる（通知で取り消せる）', !(await KK(() => window.KK.report.isCustom())) && (await toastText()).includes('既定の様式に戻しました'));
   await page.click('#reportWin [data-close]');
+  // 戻り予定を過ぎた知らせ・戻り予定を変える・校正の回の一覧
+  await page.click('.locnav__item:has-text("保管庫")'); await page.waitForTimeout(200);
+  check('戻り予定を過ぎた機器は件数ボタンと「戻り予定超過」の札で分かる', (await page.locator('.chip[data-status="outlate"]').textContent()).includes('1') &&
+    (await page.locator('.grid tbody').textContent()).includes('戻り予定超過'));
+  const late = await KK(async () => {
+    const K = window.KK; const a = K.repo.assets.list().find((x) => x.sample && x.serial === 'SN25-80901');
+    const d = new Date(Date.parse(K.util.today()) + 7 * 86400000).toISOString().slice(0, 10);
+    const undo = await K.outside.reschedule(a.id, d);
+    const after = K.rules.status(K.repo.assets.get(a.id));
+    await undo();
+    return { late: !!after.late, back: !!K.rules.status(K.repo.assets.get(a.id)).late };
+  });
+  check('戻り予定を延ばすと知らせが消え、取り消すと戻る', !late.late && late.back, JSON.stringify(late));
+  await KK(() => window.KK.calRunList.open()); await page.waitForSelector('#calRunList');
+  check('校正の回の一覧：新しい順に出て、状態で絞り込める', await page.locator('#calRunList tr[data-run]').count() === 2 &&
+    (await page.locator('#calRunList tr[data-run]').first().textContent()).includes('途中'));
+  await page.click('#calRunList [data-crl-state="done"]');
+  check('「終わった」で絞ると終わった回だけになる', await page.locator('#calRunList tr[data-run]').count() === 1 && (await page.locator('#calRunList tr[data-run]').textContent()).includes('完了'));
+  await page.click('#calRunList [data-close]');
+
   // 外部へ出す・戻ってきた
   const ox = await KK(async () => {
     // サンプルの「外部に出している保管庫の機器」：戻す → 保管中。もう一度出す → 外部（割り当てられない）。戻す → 保管中

@@ -99,6 +99,7 @@
         ${done.length ? `<div class="panel-group"><div class="panel-group__label">最近終わった校正</div>${done.map((r) => `<div class="calp-row"><span class="calp-name">${esc(KK.repo.locations.get(r.locationId)?.name || '')} <span class="sub">${esc(r.completedDate)}</span></span>
           <button class="btn btn--small btn--ghost" data-calp-view="${r.id}" title="測定値を見る・直す"><i class="fa-solid fa-eye"></i></button>
           <button class="btn btn--small" data-calp-report="${r.id}"><i class="fa-solid fa-file-pdf"></i>帳票</button></div>`).join('')}</div>` : ''}
+        ${KK.repo.calruns.list().length ? `<div class="panel-group"><button class="btn btn--block" data-calp-list><i class="fa-solid fa-list"></i>校正の回をすべて見る（${KK.repo.calruns.list().length} 回）</button></div>` : ''}
         <div class="panel-group"><button class="btn btn--block" data-calp-tpl><i class="fa-solid fa-pen-ruler"></i>帳票の様式を直す</button>
           <div class="sub">ページのセルを押して直します。{管理番号}・{測定値} などの変数が使えます（いまは${KK.report.isCustom() ? '直した様式' : '既定の様式'}）</div></div>`;
     },
@@ -107,6 +108,7 @@
         const o = e.target.closest('[data-calp-open]'); if (o) { KK.state.set({ locationId: o.dataset.calpOpen, selectedId: null }); KK.calRunUi.open(o.dataset.calpOpen); return; }
         const v = e.target.closest('[data-calp-view]'); if (v) { const r = KK.repo.calruns.get(v.dataset.calpView); if (r) KK.calRunUi.open(r.locationId, { runId: r.id }); return; }
         const rp = e.target.closest('[data-calp-report]'); if (rp) { KK.reportUi.openForRun(rp.dataset.calpReport); return; }
+        if (e.target.closest('[data-calp-list]')) { KK.calRunList.open(); return; }
         if (e.target.closest('[data-calp-tpl]')) KK.reportUi.openEditor();
       });
     }

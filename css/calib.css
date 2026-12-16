@@ -158,3 +158,18 @@ body:has(.floating--tall) .toasts { bottom: 84px; }
 .cr-sum__note--ng { background: var(--color-danger-soft); }
 .cr-sum__note--ng > i { color: var(--color-danger); }
 .cr-sum__go { align-self: flex-start; }
+.out-card__acts { display: flex; gap: var(--space-1); flex-wrap: wrap; margin-top: 4px; }
+/* 校正の回の一覧 */
+.crl-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); flex-wrap: wrap; }
+.crl-bar .search { min-width: 220px; }
+.crl-wrap { flex: 1; overflow: auto; padding: 0 var(--space-3) var(--space-3); }
+.crl-grid { width: 100%; border-collapse: collapse; }
+.crl-grid th { position: sticky; top: 0; background: var(--color-surface-sub); font-size: var(--font-size-small); font-weight: 400; color: var(--color-text-mid); text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--color-border); }
+.crl-grid td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+.crl-grid td.num, .crl-grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.crl-grid tr:hover td { background: var(--color-primary-soft); }
+.crl-grid .badge { margin-right: 4px; }
+/* 期限の札が長いとき（戻り予定超過・行き先つき）に、詳細の期限カードからはみ出さないように折り返す */
+.due-card > * { min-width: 0; }
+.due-card .badge { white-space: normal; max-width: 100%; }
+.due-card__date { white-space: nowrap; }

@@ -74,5 +74,29 @@
     } catch (e) { KK.toast(e.message, { kind: 'warn' }); }
   }
 
-  KK.outForm = { open, back };
+  /** 戻る予定を変える（小さな窓。日付だけ） */
+  function reschedule(assetId) {
+    const a = KK.repo.assets.get(assetId); if (!a || a.state !== 'out') return;
+    // 予定が過ぎているときは、打ち直しを減らすため 1 週間後を案として入れる（選び直せる）
+    const cur = a.out?.returnDue || '';
+    const today = KK.util.today();
+    const guess = !cur || cur < today ? new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10) : cur;
+    const w = KK.floating({ id: 'outDueForm', title: `戻り予定を変える：${R.identity(a)}`, icon: 'fa-calendar-day', width: 400,
+      body: `<form class="form-grid" novalidate autocomplete="off"><p class="span-6 out-lead"><i class="fa-solid fa-circle-info"></i><span>${esc(a.out?.dest || '')} に ${esc(a.out?.date || '')} に出した物です。今の戻り予定：<b>${esc(a.out?.returnDue || '未定')}</b></span></p>
+        <div class="field span-6"><label>新しい戻り予定 <span class="sub">（${guess !== cur ? '案として 1 週間後を入れています。' : ''}空にすると未定）</span></label>${KK.dateInputHtml('returnDue', guess)}</div></form>`,
+      foot: '<span class="sub foot__hint">Ctrl+Enter で変える</span><button type="button" class="btn" data-x>閉じる</button><button type="button" class="btn btn--primary" data-ok><i class="fa-solid fa-check"></i>変える</button>' });
+    KK.wireFormAssist(w);
+    const ok = async () => {
+      const d = KK.readDateInput(w.querySelector('[data-field="returnDue"]'));
+      try {
+        const undo = await O().reschedule(a.id, d);
+        w.close(); KK.toast(`${R.identity(a)} の戻り予定を ${d || '未定'} にしました`, { undo });
+      } catch (e) { KK.toast(e.message, { kind: 'warn' }); }
+    };
+    w.addEventListener('click', (e) => { if (e.target.closest('[data-ok]')) ok(); if (e.target.closest('[data-x]')) w.close(); });
+    w.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); ok(); } });
+    setTimeout(() => w.querySelector('[data-dt="y"]')?.focus(), 0);
+  }
+
+  KK.outForm = { open, back, reschedule };
 })();

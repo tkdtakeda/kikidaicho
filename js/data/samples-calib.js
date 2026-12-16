@@ -49,7 +49,7 @@
       // 保管庫から外部に出している機器
       const x = b.asset({ categoryId: 'cat-micro', locationId: KK.storage.ID, serial: 'SN25-80901', model: 'SM-25D デジタル外側マイクロ', maker: 'サンプル精機', state: 'stored', daysLeft: -30, props: { range: '0-25 mm', tolerance: '2' }, note: '保管庫の予備。期限が切れたため外部校正に出している' });
       x.state = 'out';
-      x.out = { date: U.addMonths(b.today, -1), dest: 'サンプル校正サービス', destId: null, returnDue: new Date(Date.parse(b.today) + 10 * 86400000).toISOString().slice(0, 10), purpose: 'calibration', note: '発送伝票 12-3456（サンプル）', prevState: 'stored' };
+      x.out = { date: U.addMonths(b.today, -1), dest: 'サンプル校正サービス', destId: null, returnDue: new Date(Date.parse(b.today) - 5 * 86400000).toISOString().slice(0, 10), purpose: 'calibration', note: '発送伝票 12-3456（サンプル）。戻り予定を過ぎている例（台帳の「戻り予定を過ぎた」に出る）', prevState: 'stored' };
       return b.out;
     },
 

@@ -138,7 +138,12 @@
     status(a, today = U.today()) {
       if (a.state === 'retired') return { key: 'retired', label: '廃棄', icon: 'fa-ban', cls: 'muted', rank: 0 };
       if (a.state === 'stored') return { key: 'stored', label: '保管中', icon: 'fa-box-archive', cls: 'muted', rank: 1 };
-      if (a.state === 'out') return { key: 'out', label: a.out?.dest ? `外部（${a.out.dest}）` : '外部に出している', icon: 'fa-truck-fast', cls: 'muted', rank: 1 };
+      if (a.state === 'out') {
+        // 戻る予定を過ぎたら目立たせる（問い合わせのきっかけ）。絞り込みの鍵は 'out' のまま
+        const late = a.out?.returnDue && a.out.returnDue < today ? U.daysBetween(a.out.returnDue, today) : 0;
+        if (late) return { key: 'out', late, label: `戻り予定超過 ${late}日${a.out.dest ? `（${a.out.dest}）` : ''}`, icon: 'fa-truck-fast', cls: 'warn', rank: 3 };
+        return { key: 'out', label: a.out?.dest ? `外部（${a.out.dest}）` : '外部に出している', icon: 'fa-truck-fast', cls: 'muted', rank: 1 };
+      }
       return rules.dueStatus(a, today);
     },
     /** 期限だけで見た状態（保管中でも、使い始めたらどうなるかを示すときに使う） */
@@ -167,6 +172,7 @@
       { id: 'ok', label: '有効', icon: 'fa-circle-check', cls: 'ok' },
       { id: 'stored', label: '保管中', icon: 'fa-box-archive', cls: 'muted' },
       { id: 'out', label: '外部に出している', icon: 'fa-truck-fast', cls: 'muted' },
+      { id: 'outlate', label: '戻り予定を過ぎた', icon: 'fa-truck-fast', cls: 'warn', flag: true },
       { id: 'calfail', label: '校正 不合格', icon: 'fa-circle-xmark', cls: 'danger', flag: true },
       { id: 'noident', label: '見分ける項目 未入力', icon: 'fa-id-card', cls: 'warn', flag: true }
     ],
