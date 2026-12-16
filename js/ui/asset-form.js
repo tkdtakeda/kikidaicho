@@ -236,7 +236,7 @@
         <div class="field span-3" data-cvk="due"><label>前回校正日</label>${KK.dateInputHtml('lastCalDate', v.lastCalDate || KK.calAlias.legacyValue(v, cat))}
           <span class="hint">${parent ? '空欄なら親の校正日を引き継ぎます' : '空欄なら「校正日なし」として表示します'}${calAliasNote(cat)}</span></div>
         <div class="field span-1" data-cvk="due"><label>周期</label><div class="unit-input"><input class="input" data-field="intervalMonths" inputmode="numeric" value="${esc(v.intervalMonths ?? '')}" placeholder="${defInterval}" data-next><span class="unit">か月</span></div></div>
-        <div class="field span-2" data-cvk="f:state"><label>状態</label><select class="input" data-field="state" data-next>${Object.entries(KK.assetStates).map(([k, s]) => `<option value="${k}"${k === (v.state || 'active') ? ' selected' : ''}>${s.label}</option>`).join('')}</select></div>
+        <div class="field span-2" data-cvk="f:state"><label>状態</label><select class="input" data-field="state" data-next>${Object.entries(KK.assetStates).filter(([k, s]) => !s.viaAction || k === v.state).map(([k, s]) => `<option value="${k}"${k === (v.state || 'active') ? ' selected' : ''}>${s.label}</option>`).join('')}</select></div>
         ${I.calType(ctxAsset(v)).value === 'external'
           ? '<div class="field span-6" data-cvk="due"><label>校正に使った標準器</label><span class="hint"><i class="fa-solid fa-truck-fast"></i> 外部校正のため、標準器は記録しません（校正会社の成績書を「写真・書類」に添付してください）</span></div>'
           : '<div class="field span-6" data-cvk="due"><label>校正に使った標準器 <span class="sub">（前回校正日の校正で使ったもの）</span></label><div data-std-host></div></div>'}

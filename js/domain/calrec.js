@@ -54,7 +54,7 @@
       if (!RESULTS[v.result]) err.result = '合格・不合格を選んでください';
       if (v.calType === 'external' && !v.calibratorId) err.calibratorId = '外部校正では校正会社を選んでください';
       if (v.calType === 'internal' && (v.standards || []).length) {
-        const c = KK.trace.conflict(v.standards);
+        const c = KK.trace.conflict(v.standards) || (U.isValidDate(v.date) ? KK.trace.expiredAt(v.standards, v.date) : '');
         if (c) err.standards = c;
       }
       return err;

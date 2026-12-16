@@ -32,6 +32,7 @@
     movable(a) {
       if (!a) return '見つかりません';
       if (a.state === 'retired') return '廃棄済みです';
+      if (a.state === 'out') return '外部に出しています（戻ってきてから）';
       if (a.parentId) return '構成の親と一緒に移動します';
       return '';
     },

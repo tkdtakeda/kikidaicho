@@ -77,6 +77,7 @@
         <div class="field"><label>測定値の単位（既定）</label><div class="unit-input"><select class="input" data-c="unit">${KK.units.options(cat.unit ?? '', { add: true })}</select>
           <button type="button" class="btn btn--ghost btn--icon" data-open-units title="使っていない単位を整理する（足すときは欄の「＋ 単位を追加…」）"><i class="fa-solid fa-broom"></i></button></div></div>
         <div class="field"><label>最小表示量（既定）</label>${KK.resInput.html({ attrs: 'data-c="resolution"', value: cat.resolution })}</div>
+        ${KK.useField(cat, 'model') ? '' : `<div class="field"><label>校正内容（型式を使わないため分類で）</label>${calSpecBtn('categories', cat.id, cat.calSpec?.items)}</div>`}
         <div class="field"><label>&nbsp;</label><span class="hint">${KK.num.digitsOf(cat.resolution) != null ? `表示桁：小数 ${KK.num.digitsOf(cat.resolution)} 桁（1 → ${esc(KK.num.format('1', KK.num.digitsOf(cat.resolution)).text)}）。型式で変えられます（機器では変えません）` : '入力値のまま：打ったとおりの桁で表示します。型式で桁を決めることもできます'}</span></div>
       </div>`;
   }
@@ -128,12 +129,18 @@
     // 選択肢：一覧にないときは、その場で足せる（「＋ 選択肢を追加…」）
     return it.def.type === 'select' ? input.replace(/<\/select>$/, `<option value="${OPT_ADD}">＋ 選択肢を追加…</option></select>`) : input;
   }
+  /** 校正内容の札：押すと型式（型式を使わない分類は分類）の校正内容の窓を開く */
+  function calSpecBtn(store, id, items) {
+    const sum = KK.calSpec.summary(items);
+    return `<button type="button" class="btn btn--small${sum ? '' : ' btn--ghost cs-empty'}" data-calspec="${store}:${id}" title="${sum ? '校正内容を見る・直す' : '社内校正で測る項目と合格基準を決める'}"><i class="fa-solid fa-list-check"></i>${sum ? esc(sum) : '＋ 決める'}</button>`;
+  }
   function rowHtml(m, cols, cat) {
     const n = D().modelUsage(m.id);
     return `<tr data-mid="${m.id}" data-q="${esc(norm(`${m.modelNo} ${m.name} ${I().companyName(m.makerId)}`))}">
       <td class="col-key"><input class="input" data-cell="modelNo" value="${esc(m.modelNo || '')}" placeholder="（型番なし）" aria-label="型番"></td>
       <td class="col-name"><input class="input" data-cell="name" value="${esc(m.name || '')}" aria-label="名称"></td>
       ${cols.map((it) => `<td data-col="${esc(it.key)}">${cellHtml(it, m, cat)}</td>`).join('')}
+      <td class="col-cal">${calSpecBtn('models', m.id, m.calSpec?.items)}</td>
       <td class="col-n" title="この型式を使っている機器">${n} 台</td>
       <td class="col-add"><button type="button" class="btn btn--ghost btn--icon" data-mmore title="その他の操作（機器を表示・削除）"><i class="fa-solid fa-ellipsis-vertical"></i></button></td></tr>`;
   }
@@ -145,12 +152,12 @@
     const cols = list.filter((it) => it.place === 'model' && it.use);
     const canCol = sortableIn(cols);
     const models = KK.repo.models.forCategory(cat.id);
-    const span = cols.length + 4;
+    const span = cols.length + 5;
     return `<section class="sv-sec sv-sec--grow">
       <div class="sv-sec__head"><h4><span class="sv-num">2</span>型式と、型式で決める項目</h4><span class="sub">列が項目、行が型式です。型式を選んだ機器は、この値を引き継ぎます。列見出しをつかんで動かすと、列を並べ替えられます</span>
         <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-mq value="${esc(q)}" placeholder="型番・名称・メーカーで探す" aria-label="型式を探す"></label></div>
       <div class="mgrid-wrap" data-combo-fixed><table class="mgrid"><thead><tr>
-        <th class="col-key">型番</th><th>名称</th>${cols.map((it) => colHead(cat, it, canCol(it))).join('')}<th class="col-n">台数</th>
+        <th class="col-key">型番</th><th>名称</th>${cols.map((it) => colHead(cat, it, canCol(it))).join('')}<th class="col-cal" title="社内校正で測る項目・合格基準（型式ごと）">校正内容</th><th class="col-n">台数</th>
         <th class="col-add"><button type="button" class="colhead" data-fadd="model" data-fkey="__new_model" title="型式で決める項目（列）を足す"><i class="fa-solid fa-plus"></i>列</button></th></tr></thead>
         <tbody>${models.map((m) => rowHtml(m, cols, cat)).join('')}
           <tr class="is-draft" data-draft><td class="col-key"><input class="input" data-new="modelNo" placeholder="＋ 型番" aria-label="新しい型式の型番"></td>

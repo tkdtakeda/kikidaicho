@@ -1,0 +1,58 @@
+/* ── 帳票の窓（真ん中にページ・様式を直すときだけ右に脇） ── */
+.btn--primary-soft { background: var(--color-primary-soft); border-color: var(--color-primary-line); color: var(--color-primary); }
+.btn--danger-ghost { background: transparent; border-color: transparent; color: var(--color-danger); }
+.btn--danger-ghost:hover:not([disabled]) { background: var(--color-danger-soft); }
+
+.rp-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+.rp-bar__run { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-primary); }
+.rp-bar__run select { min-width: 340px; }
+
+.rp-wrap { flex: 1; display: grid; grid-template-columns: 1fr; min-height: 0; }
+.rp-wrap.is-design { grid-template-columns: 1fr 340px; }
+.rp-main { overflow: auto; background: var(--c-gray-100); padding: var(--space-3); }
+.rp-pages { display: flex; flex-direction: column; align-items: center; gap: 16px; transform-origin: top center; }
+.rp-sheet { position: relative; box-shadow: 0 1px 4px rgba(15, 35, 70, .18); }
+.rp-sheet__no { position: absolute; top: -2px; right: -40px; font-size: 11px; color: var(--color-text-sub); }
+.rp-note { display: flex; gap: var(--space-1); align-items: center; margin: 0 auto var(--space-2); max-width: 760px; padding: 6px 10px; border-radius: var(--radius-s); background: var(--color-primary-soft); color: var(--color-text-mid); font-size: var(--font-size-small); }
+.rp-note--warn { background: var(--color-warn-soft); color: var(--color-warn); }
+
+/* 様式を直すとき：セルに手がかり（押せる）と、選んだセルの印 */
+.is-design .rp-c--d { cursor: pointer; }
+.is-design .rp-c--d:hover { outline: 1px dashed var(--color-primary); outline-offset: -1px; }
+.rp-c.is-sel { outline: 2px solid var(--color-primary) !important; outline-offset: -2px; background-image: linear-gradient(rgba(37, 99, 168, .08), rgba(37, 99, 168, .08)); }
+
+.rp-side { border-left: 1px solid var(--color-border); background: var(--color-surface); overflow: auto; display: flex; flex-direction: column; }
+.rp-side__head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); background: var(--color-surface); border-bottom: 1px solid var(--color-border); color: var(--color-primary); }
+.rp-side__foot { margin-top: auto; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--color-border); }
+.rp-sec { border-bottom: 1px solid var(--color-border); }
+.rp-sec > summary { cursor: pointer; padding: var(--space-2) var(--space-3); font-weight: 600; display: flex; gap: var(--space-1); align-items: center; list-style: none; }
+.rp-sec > summary::before { content: "\f054"; font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 10px; color: var(--color-text-sub); transition: transform var(--motion-fast); }
+.rp-sec[open] > summary::before { transform: rotate(90deg); }
+.rp-sec > summary i { color: var(--color-primary); width: 16px; text-align: center; }
+.rp-sec__body { padding: 0 var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: 6px; }
+.rp-where { font-size: var(--font-size-small); color: var(--color-primary); background: var(--color-primary-soft); border-radius: var(--radius-s); padding: 4px 8px; display: flex; gap: 6px; align-items: center; }
+.rp-lab { font-size: var(--font-size-small); color: var(--color-text-mid); margin-top: 4px; }
+.rp-text { width: 100%; resize: vertical; font-family: inherit; }
+.rp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.rp-grid2 > div { display: flex; flex-direction: column; gap: 2px; }
+.rp-grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.rp-step { display: inline-flex; align-items: center; gap: 6px; }
+.rp-step b { min-width: 20px; text-align: center; }
+.rp-acts { display: flex; gap: var(--space-1); flex-wrap: wrap; margin-top: 4px; }
+.rp-swatch { display: flex; gap: 4px; }
+.rp-swatch button { width: 24px; height: 24px; border: 1px solid var(--color-border-strong); border-radius: 4px; cursor: pointer; color: var(--color-text-sub); font-size: 10px; }
+.rp-swatch button[aria-pressed="true"] { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.rp-vars details { border: 1px solid var(--color-border); border-radius: var(--radius-s); margin-top: 4px; }
+.rp-vars summary { cursor: pointer; padding: 2px 8px; font-size: var(--font-size-small); color: var(--color-text-mid); }
+.rp-vars__list { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px 6px; }
+.rp-var { border: 1px solid var(--color-primary-line); background: var(--color-primary-soft); color: var(--color-primary); border-radius: 10px; padding: 1px 8px; font-size: 12px; cursor: pointer; }
+.rp-var:hover { background: var(--color-primary); color: var(--color-on-primary); }
+.rp-empty { display: flex; gap: 6px; align-items: center; padding: 4px 0; }
+.rp-band { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px dashed var(--color-border); }
+.rp-band > i { color: var(--color-primary); }
+.rp-band > span:nth-child(2) { display: flex; flex-direction: column; }
+.rp-band .sub { font-size: 11px; }
+.rp-band__n { font-size: var(--font-size-small); color: var(--color-text-sub); }
+.rp-cols { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end; }
+.rp-col { display: flex; flex-direction: column; align-items: center; width: 52px; }
+.rp-col .input { width: 52px; text-align: right; padding: 0 4px; }

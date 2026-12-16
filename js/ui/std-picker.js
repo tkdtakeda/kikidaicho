@@ -21,8 +21,10 @@
     const checked = m.selected.includes(a.id);
     const coveredBySet = !checked && KK.repo.assets.ancestors(a.id).some((p) => m.selected.includes(p.id));
     const block = !checked && T().blockingSet(a.id, m.selected);
-    const disabled = coveredBySet || !!block;
-    const reason = coveredBySet ? 'セット全体を選択中' : block ? `別のセット ${R().identity(block)} を選択中` : '';
+    // 校正日の時点で期限切れ・校正記録なし・不合格などの標準器は選べない（選んであった物は外せるよう残す）
+    const unusable = !checked && date ? T().unusableReason(a, date) : '';
+    const disabled = coveredBySet || !!block || !!unusable;
+    const reason = coveredBySet ? 'セット全体を選択中' : block ? `別のセット ${R().identity(block)} を選択中` : unusable;
     const st = T().statusAsOf(a, date);
     return `<label class="std-row${disabled ? ' is-disabled' : ''}" style="--depth:${depth}" title="${esc(reason)}">
         <input type="checkbox" data-std-pick="${a.id}" ${checked || coveredBySet ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
@@ -52,11 +54,11 @@
         <button type="button" class="btn btn--small" data-std-toggle aria-expanded="${m.open}"><i class="fa-solid ${m.open ? 'fa-chevron-up' : 'fa-scale-balanced'}"></i>${m.open ? '選択を閉じる' : '標準器を選ぶ'}</button>
       </div>
       ${error ? `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(error)}</span>` : ''}
-      ${overdue.length ? `<span class="field-warn"><i class="fa-solid fa-triangle-exclamation"></i>校正日の時点で期限切れの標準器があります：${overdue.map((s) => esc(R().identity(s))).join('・')}（登録はできます）</span>` : ''}
+      ${overdue.length ? `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>校正日の時点で期限切れの標準器は使えません：${overdue.map((s) => esc(R().identity(s))).join('・')}（外してください）</span>` : ''}
       <div class="std-picker" ${m.open ? '' : 'hidden'}>
         <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-std-q value="${esc(m.query || '')}" placeholder="標準器を探す（番号・型式）"></label>
         <div class="std-list">${listHtml(m, date, selfId)}</div>
-        <div class="hint">セットにチェックすると「セット全体を使用」。同じ校正で別のセット（またはそのゲージ）は使えません。</div>
+        <div class="hint">セットにチェックすると「セット全体を使用」。同じ校正で別のセット（またはそのゲージ）は使えません。校正日の時点で期限切れの標準器は選べません。</div>
       </div>`;
   }
 

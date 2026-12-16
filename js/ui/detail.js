@@ -28,7 +28,7 @@
     return `<ul class="timeline">${ev.map((e) => {
       const t = KK.eventTypes.get(e.type) || { label: e.type, icon: 'fa-circle' };
       const stds = KK.trace.standardsOf(e);
-      if (e.source === 'record') return recordHtml(e, stds);
+      if (e.source === 'record' || e.source === 'run') return recordHtml(e, stds);
       const stdLine = stds.length ? `<br><span class="sub"><i class="fa-solid fa-scale-balanced"></i> 使用標準器：${stds.map((s) => s.asset ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button>` : esc(s.label)).join('、')}</span>` : '';
       return `<li><span class="timeline__date">${esc(e.date)}</span><span><i class="fa-solid ${t.icon} timeline__icon"></i><b>${esc(t.label)}</b> ${esc(e.text || '')}${certSlot(e)}${e.by ? `<br><span class="sub">${esc(e.by)}</span>` : ''}${stdLine}</span></li>`;
     }).join('')}</ul>`;
@@ -47,9 +47,30 @@
     const due = e.purpose === 'verify' ? `<span class="tag" title="次回期限の扱い">${e.updatesDue ? '期限を数え直した' : '期限は変えない'}</span>` : '';
     return `<li class="timeline__rec${e.result === 'fail' ? ' is-fail' : ''}"><span class="timeline__date">${esc(e.date)}</span><span>
       <i class="fa-solid ${p.icon} timeline__icon"></i><b>${esc(C.titleOf(e))}</b> ${co} ${res ? KK.badge(res) : ''} ${e.certNo ? `<span class="sub">成績書 ${esc(e.certNo)}</span>` : ''} ${due}${certSlot(e)}
-      <button class="btn btn--ghost btn--icon timeline__del" data-del-ev="${e.id}" title="この記録を消す（入力の誤りを直すとき）"><i class="fa-solid fa-trash-can"></i></button>
+      ${e.source === 'run' ? `<button class="btn btn--ghost btn--small" data-open-run="${e.runId}" title="ラインの校正の窓で、測定値を見る・直す"><i class="fa-solid fa-clipboard-check"></i>ラインの校正</button>`
+        : `<button class="btn btn--ghost btn--icon timeline__del" data-del-ev="${e.id}" title="この記録を消す（入力の誤りを直すとき）"><i class="fa-solid fa-trash-can"></i></button>`}
+      ${e.source === 'run' ? measHtml(e) : ''}
       ${e.note ? `<br><span class="timeline__note">${esc(e.note).replace(/\n/g, '<br>')}</span>` : ''}
       ${stds.length ? `<br><span class="sub"><i class="fa-solid fa-scale-balanced"></i> 使用標準器：${stds.map((s) => s.asset ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button>` : esc(s.label)).join('、')}</span>` : ''}</span></li>`;
+  }
+
+  /** ラインの校正の記録：測った項目（畳んでおく。× があれば開く） */
+  function measHtml(e) {
+    const ms = e.measurements || []; if (!ms.length) return '';
+    const ng = ms.filter((m) => m.result === 'ng').length;
+    const mark = (r) => ({ ok: '〇', ng: '×', na: '－' }[r] || '—');
+    return `<details class="meas"${ng ? ' open' : ''}><summary>測定 ${ms.length} 項目${ng ? `（× ${ng} 件）` : ''}${e.by ? `・${esc(e.by)}` : ''}</summary>
+      <table class="meas__t">${ms.map((m) => `<tr class="${m.result === 'ng' ? 'is-ng' : ''}"><td>${esc(m.name)}</td><td class="num">${esc(m.kind === 'judge' ? (KK.calSpec.MARKS[m.mark]?.text || '') : (m.values || []).filter(Boolean).join(' / '))}</td>
+        <td class="sub">${esc(m.kind === 'judge' ? '' : m.spec)}</td><td><b>${mark(m.result)}</b></td></tr>`).join('')}</table></details>`;
+  }
+  /** 外部に出している：行き先・出した日・戻る予定（過ぎていれば注意） */
+  function outHtml(a) {
+    if (a.state !== 'out') return '';
+    const o = a.out || {}; const late = KK.outside.late(a);
+    return `<section class="notice ${late ? 'notice--warn' : 'notice--info'} out-card"><i class="fa-solid fa-truck-fast"></i><div>
+      <b>外部に出しています</b>：${esc(o.dest || '')}（${esc(KK.outside.PURPOSES[o.purpose]?.label || '')}）・${esc(o.date || '')} に出した${o.returnDue ? `・<b>${esc(o.returnDue)} 戻り予定</b>${late ? '（過ぎています）' : ''}` : ''}
+      ${o.note ? `<div>${esc(o.note)}</div>` : ''}
+      <div><button class="btn btn--small" data-out-back><i class="fa-solid fa-truck-ramp-box"></i>戻ってきた</button></div></div></section>`;
   }
 
   /** 最新の校正が不合格：調べる起点として、直前の社内校正とその標準器を出す */
@@ -196,6 +217,7 @@
         <div class="detail__body">
           ${show('due') ? dueCard : inheritCard}
           ${cvBar}
+          ${outHtml(a)}
           ${failHtml(a)}
           ${R.missingIdentity(a) ? `<section class="notice notice--warn ident-card"><i class="fa-solid fa-circle-exclamation"></i><span><b>${esc(R.idSpec(a).label)}が未入力です。</b>表では代わりに${a.serial ? '製造番号' : a.mgmtNo ? '管理番号' : '「番号なし」'}を出しています。次に編集するときは必須です。</span>
             <button class="btn btn--small" data-edit><i class="fa-solid fa-pen"></i>入れる</button></section>` : ''}
@@ -320,6 +342,8 @@
       { icon: 'fa-copy', label: '複製して登録', run: () => KK.assetForm.openCopy(a.id) },
       { sep: true },
       { icon: 'fa-file-circle-check', label: '校正を記録', run: () => KK.calForm.open(a.id) },
+      a.state === 'out' ? { icon: 'fa-truck-ramp-box', label: '戻ってきた（外部から）', run: () => KK.outForm.back(a.id) }
+        : { icon: 'fa-truck-fast', label: '外部へ出す（校正・修理など）', disabled: !!KK.outside.blocked(a), reason: KK.outside.blocked(a), run: () => KK.outForm.open(a.id) },
       { sep: true },
       KK.storage.isIn(a)
         ? { icon: 'fa-truck-arrow-right', label: 'ラインに割り当てる', disabled: !!KK.storage.movable(a), reason: KK.storage.movable(a), run: () => KK.assignUi.open([a.id]) }
@@ -348,6 +372,8 @@
       else if (t.closest('[data-more]')) moreMenu(t.closest('[data-more]'));
       else if (t.closest('[data-cal-record]')) KK.calForm.open(KK.state.get().selectedId);
       else if (t.closest('[data-assign-one]')) KK.assignUi.open([KK.state.get().selectedId]);
+      else if (t.closest('[data-out-back]')) KK.outForm.back(KK.state.get().selectedId);
+      else if (t.closest('[data-open-run]')) { const r = KK.repo.calruns.get(t.closest('[data-open-run]').dataset.openRun); if (r) KK.calRunUi.open(r.locationId, { runId: r.id, assetId: KK.state.get().selectedId }); else KK.toast('ラインの校正の回が見つかりません（消されています）', { kind: 'warn' }); }
       else if (t.closest('[data-del-ev]')) {
         try {
           const snap = await KK.calRecord.remove(t.closest('[data-del-ev]').dataset.delEv);

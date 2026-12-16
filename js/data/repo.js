@@ -7,7 +7,7 @@
   const db = KK.db;
 
   // メモリに全件を持つストア（添付は大きいので必要なときだけ読む）
-  const CACHED = ['locations', 'categories', 'assets', 'events', 'companies', 'models'];
+  const CACHED = ['locations', 'categories', 'assets', 'events', 'companies', 'models', 'calruns', 'reports'];
   const cache = Object.fromEntries(CACHED.map((s) => [s, new Map()]));
   const meta = new Map();
   let childIndex = null; // parentId → [asset]
@@ -202,5 +202,18 @@
     save: (m) => commit([db.put('models', m)], 'models')
   };
 
-  KK.repo = { load, commit, locations, categories, assets, events, attachments, settings, companies, models, snapshotAssets, removeAssets, restore, dumpAll, replaceAll, put: db.put, del: db.del };
+  // ── ラインの校正（1 回分）・帳票の様式 ──
+  const calruns = {
+    list: () => [...cache.calruns.values()].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
+    get: (id) => (id ? cache.calruns.get(id) : null),
+    forLocation: (locId) => calruns.list().filter((r) => r.locationId === locId),
+    save: (r) => commit([db.put('calruns', r)], 'calruns')
+  };
+  const reports = {
+    list: () => [...cache.reports.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.name || '').localeCompare(b.name || '', 'ja')),
+    get: (id) => (id ? cache.reports.get(id) : null),
+    save: (r) => commit([db.put('reports', r)], 'reports')
+  };
+
+  KK.repo = { load, commit, locations, categories, assets, events, attachments, settings, companies, models, calruns, reports, snapshotAssets, removeAssets, restore, dumpAll, replaceAll, put: db.put, del: db.del };
 })();

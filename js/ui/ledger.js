@@ -153,10 +153,15 @@
     if (st.calibratorFilter) active.push(`校正会社：${KK.inherit.companyName(st.calibratorFilter)}`);
     if (st.showRetired) active.push('廃棄を含む');
     const store = KK.storage.isLoc(st.locationId) ? storeBarHtml(view) : '';
+    // ラインの校正：社内校正の機器があるライン（保管庫を除く）。進行中なら続きから
+    const nCal = !isAll && !KK.storage.isLoc(st.locationId) ? KK.calRun.targets(st.locationId).list.length : 0;
+    const curRun = nCal && KK.calRun.current(st.locationId);
+    const pg = curRun && KK.calRun.progressWith(curRun);
+    const calBtn = nCal ? `<button class="btn place__cal${curRun ? ' is-running' : ''}" data-calrun title="${curRun ? '進行中の校正の続きを開きます' : 'このラインの社内校正の機器をまとめて校正します（測定値・判定・標準器を記録）'}"><i class="fa-solid fa-clipboard-check"></i>${curRun ? `校正を続ける（${pg.done} / ${pg.total} 台）` : `このラインを校正する（社内 ${nCal} 台）`}</button>` : '';
     return `
       <div class="place">
         ${st.navCollapsed ? '<button class="btn btn--ghost btn--icon" data-expand-nav title="設置先の一覧を開く"><i class="fa-solid fa-angles-right"></i></button>' : ''}
-        <h2 class="place__name">${esc(name)}</h2><span class="place__crumb">${esc(crumb)}</span>
+        <h2 class="place__name">${esc(name)}</h2>${calBtn}<span class="place__crumb">${esc(crumb)}</span>
         <div class="place__chips" role="group" aria-label="状態で絞り込む">${chips}</div>
       </div>
       ${store}
@@ -343,6 +348,7 @@
       if (t.closest('[data-assign]')) { KK.assignUi.open(KK.state.get().picked.filter((id) => pickable(KK.repo.assets.get(id) || {}))); return; }
       if (t.closest('td.pick')) return;
       const chip = t.closest('[data-status]');
+      if (t.closest('[data-calrun]')) { KK.calRunUi.open(KK.state.get().locationId); return; }
       if (chip) { KK.state.set({ statusFilter: KK.state.get().statusFilter === chip.dataset.status && chip.dataset.status !== 'all' ? 'all' : chip.dataset.status }); return; }
       if (t.closest('[data-clear-filters]')) { KK.state.set({ statusFilter: 'all', query: '', kinds: [], showRetired: false, calTypeFilter: '', calibratorFilter: '' }); KK.bus.emit('filters:cleared'); return; }
       if (t.closest('[data-expand-nav]')) { KK.state.set({ navCollapsed: false }); return; }

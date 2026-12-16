@@ -8,13 +8,44 @@
   const R = () => KK.rules;
   const repo = () => KK.repo;
 
-  const label = (a) => `${R().category(a).name} ${R().identity(a)}`;
+  /** 記録に残す標準器の名前。測定機器を標準器にしたときは「ライン名－管理番号」 */
+  const label = (a) => (R().category(a).kind === 'measure'
+    ? `${repo().locations.get(a.locationId)?.name || '（設置先なし）'}－${String(a.mgmtNo || '').trim() || R().identity(a)}`
+    : stdName(a));
+  /** 標準器の名前：名前が分類名と同じ語で始まるなら（ブロックゲージ③ と ブロックゲージセット）、名前だけにして重ねない */
+  function stdName(a) {
+    const cat = R().category(a).name; const id = R().identity(a);
+    let n = 0; while (n < cat.length && n < id.length && cat[n] === id[n]) n++;
+    return n >= 2 ? id : `${cat} ${id}`;
+  }
 
   const trace = {
     label,
 
     /** 標準器として選べるか（大分類が標準器） */
     isStandard: (a) => R().category(a).kind === 'standard',
+
+    /** 測定機器を標準器として使えるか（ラインに置いてある使用中の物だけ。保管庫の物は選べない） */
+    isMeasureStandard: (a) => R().category(a).kind === 'measure' && !KK.storage.isIn(a),
+
+    /**
+     * 校正日の時点で標準器として選べるか。選べなければ理由の文（選べるなら ''）。
+     * 期限切れ・その時点の校正記録なし・最新の校正が不合格・廃棄・保管中・外部に出しているものは選べない。
+     */
+    unusableReason(a, date) {
+      if (!a) return '見つかりません';
+      if (a.state === 'retired') return '廃棄済み';
+      if (a.state === 'out') return '外部に出しています';
+      if (KK.storage.isIn(a)) return '保管庫の機器は選べません';
+      if (a.state === 'stored') return '保管中';
+      const st = trace.statusAsOf(a, date);
+      if (st.key === 'overdue') return `校正日の時点で期限切れ（${st.due} 期限）`;
+      if (st.key === 'nocal') return 'その時点の校正記録がありません';
+      if (st.key === 'unknown') return '校正日を先に入れてください';
+      const fail = KK.calRecord?.failOf(a);
+      if (fail && fail.date <= date) return `最新の校正が不合格（${fail.date}）`;
+      return '';
+    },
 
     /** 自分の校正記録（新しい順） */
     calibrations: (a) => repo().events.forAsset(a.id).filter((e) => e.type === 'calibration'),
@@ -115,13 +146,24 @@
       return out.sort((x, y) => y.event.date.localeCompare(x.event.date));
     },
 
+    /** 校正日の時点で期限切れの標準器があれば、その文。なければ '' */
+    expiredAt(ids, date) {
+      const bad = (ids || []).map((id) => repo().assets.get(id)).filter((s) => s && trace.statusAsOf(s, date).key === 'overdue');
+      return bad.length ? `校正日の時点で期限切れの標準器は使えません：${bad.map((s) => R().identity(s)).join('・')}` : '';
+    },
+
     /** 入力の検査（rules.validate から呼ぶ） */
-    validate(input) {
+    validate(input, selfId) {
       const ids = input.calStandards || [];
       if (!ids.length) return {};
       if (!input.lastCalDate) return { calStandards: '標準器を記録するには前回校正日を入れてください' };
       const c = trace.conflict(ids);
-      return c ? { calStandards: c } : {};
+      if (c) return { calStandards: c };
+      // すでに記録してある標準器（古い記録）は、ほかの項目を直すときに止めない。新しく選んだ物だけを調べる
+      const self = selfId && repo().assets.get(selfId);
+      const cur = self && self.lastCalDate === input.lastCalDate ? trace.currentCalEvent(self) : null;
+      const bad = trace.expiredAt(ids.filter((id) => !(cur?.standards || []).includes(id)), input.lastCalDate);
+      return bad ? { calStandards: bad } : {};
     }
   };
 

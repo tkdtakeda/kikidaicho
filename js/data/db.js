@@ -5,7 +5,7 @@
   const KK = window.KK;
 
   const DB_NAME = 'keisoku-kiki-kanri';
-  const DB_VERSION = 2; // 2：会社・型式のストアを追加
+  const DB_VERSION = 3; // 2：会社・型式のストアを追加／3：ラインの校正・帳票の様式を追加
   const STORES = {
     locations: {},
     categories: {},
@@ -14,6 +14,8 @@
     attachments: { indexes: ['assetId'] },
     companies: {},
     models: {},
+    calruns: { indexes: ['locationId'] },
+    reports: {},
     meta: { keyPath: 'key' }
   };
 

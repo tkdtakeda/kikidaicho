@@ -99,6 +99,20 @@
   - 標準器の詳細から「この標準器で校正した機器」を逆引きできる（標準器に問題が見つかったときの影響確認）
   - 標準器を削除しても、記録には名前の写し（`standardLabels`）が残る
 
+- **ラインの校正（社内校正）**（`js/domain/calspec.js`・`calrun.js`・`report.js`）：レイアウト案 A「窓で進める」を採用（`mockups/calibration/評価.md`）
+  - **校正内容は型式ごと**（`models.calSpec.items`。型式を使わない分類は `categories.calSpec.items`）。項目は `measure`（数値・自動判定）と `judge`（〇×・作業者が判定）
+  - 数値の項目：`nominal` 基準値、`spec` 合格基準の文字（`±0.002`・`+0.003/-0.001`・`24.998～25.002`・`<=0.003`。`KK.calSpec.parse` で範囲に読む）、`target`（`value` 測定値／`error` 器差＝測定値−基準値）、`reps` 初めの回数（入力で増減）、`by`（`each` すべての値／`mean` 平均）、`digits`（空なら機器の最小表示量）。小数は文字のまま 10 進で計算（浮動小数の誤差を出さない）
+  - 〇×の項目：`marks`（使う印：`ok`〇・`ng`×・`na`－該当なし）を先に決める
+  - `std`：使う標準器の種類（`standard` 標準器／`measure` 測定機器）と分類の手がかり。候補の先頭に並べる
+  - **回**（`calruns`）：ライン（設備）ごと。`{ locationId, status: open|done, date（既定の校正日）, header{by, approver, temp, humid, 足した項目}, entries{ assetId: { status, date（機器の校正日。空なら既定）, values{ itemId: { values[], mark, stds[] } }, note, eventId, result } }, completedDate }`
+  - 対象：そのラインの社内校正の機器（構成の子・廃棄・保管中・外部に出している・外部校正の機器は理由つきで対象外）。**保管庫は対象外**（外部校正だけ）
+  - 機器を完了すると校正の記録（`events`, `source: 'run'`, `runId`, `measurements[]`, `header[]`, `standards`）を作り、前回校正日を進める。校正内容は記録に写す（あとで型式の内容を変えても記録は変わらない）
+  - **総合判定**は自動（すべて〇・－なら合格、×が 1 つでもあれば不合格）。**校正完了日**は全台が終わった時点で、機器の校正日のうち最も遅い日。違う日の機器は帳票の備考に出す（`KK.calRun.remarks`）
+  - 標準器は**測定点ごと**に結び付け、**校正日の時点で**期限切れ・保管庫・外部に出している物は選べない（`KK.trace.unusableReason`）。測定機器を標準器にしたときの記録の名前は「ライン名－管理番号」
+  - 見出しの項目は meta の `calHeaderFields`（足せる。バックアップに含む）。日付・実施者・承認者は次の回に引き継ぐ
+  - **帳票**（`reports` の `rpt-main`。無ければ既定の様式）：ブロック式。帯 `page`／`device`（機器ごとに繰り返し）／`point`（測定点の行）／`remarks`（ページの余りを埋める）／`footer`。行 `{ h(mm), cells[{ t, span, align, valign, bold, size(pt), border, bg }] }`、列の格子 `cols`（mm）。変数は `KK.reportVars`（登録簿）。**機器 1 台はページで分けない**（`KK.report.paginate`）。PDF は印刷の窓（「PDF に保存」）で出す
+- **外部に出す**（`js/domain/outside.js`）：状態 `out` と `out{ date, dest, destId, returnDue, purpose, note, prevState }`。構成の子も一緒に出す。戻すと `prevState` に戻る。外部に出している間は割り当て・標準器・ラインの校正から外れる
+
 | ストア | 内容 |
 |---|---|
 | `locations` | 設置先（id, name, parentId, order。保管庫は storage: true） |
@@ -108,6 +122,8 @@
 | `attachments` | 写真・書類（assetId, name, type, size, blob, kind（種類）, date（校正証明書の校正日）, main（代表の外観写真）。成績書は eventId。kind のない古い記録は、成績書 → 校正証明書・画像 → 外観写真・PDF → 校正証明書 と読む） |
 | `models` | 型式（categoryId, modelNo, name, makerId, range{min,max}, unit, resolution, props{}） |
 | `companies` | 会社（name, short, phone, address, url, accreditation, contacts[], props{}） |
+| `calruns` | ラインの校正の回（上を参照） |
+| `reports` | 帳票の様式（`rpt-main`） |
 | `meta` | 設定（画面の状態、前回の書き出し日、単位の選択肢 `units`、最小表示量の候補 `resSteps`、写真・書類の種類 `attachKinds`、大分類の共通項目 `kindDefs` など） |
 
 サンプルの記録には `sample: true` が付き、これを手がかりにサンプルだけを消す。
@@ -120,11 +136,14 @@ css/tokens.css       色・余白・文字サイズなどの値（生の値は�
 css/base.css         骨組み・ボタン・入力・札
 css/components.css   設置先・台帳・詳細・窓・メニュー・通知など
 css/setup.css        分類と型式の窓（一覧・チップ・型式の表・項目の小窓）
+css/calib.css        校正内容の窓・ラインの校正の窓・外部に出す
+css/report.css       帳票の窓（ページ・様式を直す脇）
 js/core/kk.js        名前空間・EventBus・登録簿・小さな道具
 js/core/state.js     画面の状態（1 か所で管理、一部はブラウザに保存）
 js/data/db.js        IndexedDB の薄い包み（保存先を触るのはここだけ）
 js/data/repo.js      保存係。全件をメモリに持ち、書き込みを IndexedDB に反映
 js/data/samples.js   サンプルの登録簿と、読み込み・サンプルだけを消す処理
+js/data/samples-calib.js サンプル「ラインの校正」（校正内容・終わった回と途中の回・外部に出している機器）
 js/data/backup.js    JSON の書き出し・読み込み
 js/domain/units.js   単位の選択肢と、数値の表示桁（桁をそろえる・超えたら警告）
 js/domain/datefmt.js 日付の表示形式（パターンの読み書き・年度・和暦・入力で必須の細かさ）
@@ -137,6 +156,10 @@ js/domain/rules.js   期限・状態・入力検査・保存の手続き（記�
 js/domain/trace.js   トレーサビリティ（選べる標準器・同時に使えない組合せ・校正時点の有効性・逆引き）
 js/domain/storage.js 保管庫（固定の設置先・まとめての割り当て・保管庫へ戻す）
 js/domain/calrec.js  校正の記録（定期校正・精度確認、期限の扱い、不合格の札）
+js/domain/calspec.js 校正内容（型式ごとの項目・合格基準の読み取り・判定・10 進の計算）
+js/domain/calrun.js  ラインの校正の回（対象・下書き・標準器の候補と検査・完了・校正完了日・備考）
+js/domain/report.js  帳票（様式・変数の登録簿・ページ割り・ページの HTML）
+js/domain/outside.js 外部に出す・戻ってきた
 js/domain/attach.js  写真・書類の決まり（種類・見当づけ・校正日・代表の外観写真・付けられるファイル・証明書の新しい順と回ごとの対応）
 js/domain/childview.js  中身（セットの中の物）の詳細に出すもの（分類ごとに選ぶ・自分の値があれば出す）
 js/domain/setup.js   分類と型式の設定の保存手続き（分類・項目・見分け方・型式。取り消し用の関数を返す）
@@ -144,6 +167,12 @@ js/domain/field-guide.js 項目の案内（つながり先・値の出どころ�
 js/domain/conform.js 型式とずれている機器（一覧・型式の値にそろえる・この値で型式を作る）
 js/ui/assign.js      ラインに割り当てる窓（割り当て先・機器ごとの番号・止めた理由）
 js/ui/cal-form.js    校正を記録する窓
+js/ui/calspec-editor.js 校正内容の窓（型式ごと。表で項目を足す・並べる・自動で保存）
+js/ui/calrun-window.js  ラインの校正の窓（見出し・対象の一覧・完了して次へ・下書き）
+js/ui/calrun-entry.js   ラインの校正の窓の、機器ごとの入力（測定値・〇×・判定・標準器の候補）
+js/ui/report-window.js  帳票の窓（ページの確かめ・様式を直す脇・PDF）
+js/ui/out-form.js    外部へ出す窓
+js/ui/help-calib.js  取扱説明書の章（ラインの校正・校正内容・帳票・外部に出す）
 js/ui/combo.js       打ちながら探せる選択欄（型式・会社。一覧にない名前は台帳を開いて足し、足されたら自動で選ぶ）
 js/ui/master-directory.js 会社の画面と、会社の小窓
 js/ui/masters.js     設置先の窓・使っていない単位の整理・単位の欄でのその場の追加
@@ -160,7 +189,7 @@ js/ui/setup/option-list.js  項目の小窓の選択肢の一覧（1 行 1 つ�
 js/ui/*.js           画面部品（設置先・台帳・詳細・登録フォーム・パネル・説明書・共通部品）
 js/app.js            起動と組み立て
 tests/e2e.js         動作確認スクリプト（本体とは別）
-mockups/             レイアウト案 5 案と評価
+mockups/             レイアウト案 5 案と評価（mockups/calibration/ はラインの校正の 5 案）
 ```
 
 ## 機能の足し方
@@ -177,12 +206,14 @@ mockups/             レイアウト案 5 案と評価
 | 脇パネル | `KK.panelRegistry` |
 | サンプルのパターン | `KK.samplePatterns` |
 | 取扱説明書の章 | `KK.helpChapters` |
+| 帳票の変数 | `KK.reportVars`（`{ id: 'device:名前', scope: run/device/point, key, desc, get(ctx) }`） |
+| 帳票の帯の種類 | `KK.report.BANDS`（ページ割りは `paginate` に足す） |
 
 保存先を IndexedDB からサーバーに変える場合は、`js/data/db.js` と同じ形の関数を用意して差し替える。
 
 ## 動作確認
 
-Node.js と Playwright がある環境で次を実行する（主要な作業経路 268 項目を確認）。
+Node.js と Playwright がある環境で次を実行する（主要な作業経路を確認を確認）。
 
 ```bash
 node tests/e2e.js
@@ -194,12 +225,12 @@ CDN に届かない環境では、`FA_DIR` に `@fortawesome/fontawesome-free` �
 
 | 内容 | 状態 | 理由・再検討の条件 |
 |---|---|---|
-| 校正記録の入力画面（測定点ごとの値・許容差・合否、ラインまとめての校正日更新） | separate | 結果・校正会社・成績書の記録（精度確認を含む）は対応済み。測定点ごとの値と、社内校正・外部校正の値の比較はこの画面で作る |
+| 校正記録の入力画面（測定点ごとの値・許容差・合否、ラインまとめての校正日更新） | resolved | ラインの校正の窓（案 A）で対応。校正内容は型式ごと、判定は自動、標準器は測定点ごと、校正完了日は全台の最も遅い日 |
 | 保管庫の置き場所 | accepted | 全社で 1 か所（測定機器は 1 人で管理し、ラインに予備を持たせない運用）。課ごとの保管が必要になったら、設置先に保管庫の印を付けられるようにする |
 | 見分け方は大分類ごと（分類ごとには変えられない） | accepted | 依頼どおり。分類ごとに変える必要が出たら、分類に見分け方の上書きを持たせる |
 | 表の列に追加した共通項目（標準器名以外）を出す | separate | 標準器名は「番号・名称」に出る。ほかの項目を列で見たい要望が出たら、列の登録簿に共通項目から足す |
 | 分類の「保管庫での見分け方」の既定 | accepted | 既定の分類のうちマイクロメータ・ノギスだけ製造番号。ほかは分類の画面で変える |
-| 帳票（印刷様式） | separate | 様式を受け取ってから作る |
+| 帳票（印刷様式） | resolved | ブロック式の様式（帯・変数）を自分で直せる。ライン（設備）ごと・PDF（印刷の窓）。機器はページで分けず、余りは備考で埋める |
 | 標準器と被校正機器の関係（トレーサビリティ） | resolved | 台帳の「前回校正日」の校正に使った標準器として記録。校正記録の入力画面を作るときは同じ events.standards を使う |
 | 実施者・承認者 | separate | 後で決める |
 | 複数 PC での共有 | separate | 当面は 1 台＋JSON のバックアップ。共有が必要になったら保存先を差し替える |
@@ -237,3 +268,9 @@ CDN に届かない環境では、`FA_DIR` に `@fortawesome/fontawesome-free` �
 | 共通の項目どおりにする | decided | 分類の画面（① の下）と大分類の画面（分類ごとの一覧）に、共通の項目と違うところを言葉で出し、「共通の項目どおりにする」で 1 回でそろえる（その分類で使わない共通の項目を使うに戻す）。違いがないときも「どおりです」と出す。分類だけの項目は違いに数えない。型式を使うようになるときは、型式のない機器が「直してほしい機器」に出ることを先に添える（`KK.setup.kindDiffs`・`followKind`） |
 | 項目の削除 | decided | 自分で足した項目だけ「項目を削除」（危険色・元に戻す付き。値は機器に残る）。最初からある項目は「使わない」だけ |
 | Edge の実機確認 | blocked | 開発環境は Chromium。Edge も同じエンジンだが、file:// での IndexedDB を実機で確かめてほしい |
+| 帳票の PDF を直接ファイルに書き出す | accepted | file:// で動かすため、ライブラリを使わず印刷の窓の「PDF に保存」を使う。1 クリックで保存したい要望が強ければ、PDF 生成のライブラリを同梱する（容量と保守が増える） |
+| 帳票の様式を複数持つ（ラインや分類ごとに別の様式） | separate | 今は 1 つ（`rpt-main`）。様式を選ぶ欄を足せば `reports` に複数持てる形にしてある |
+| 帳票のセルの結合（縦方向） | separate | 横は span で結合できる。縦の結合は行の高さで代える。必要になったら行に rowspan を足す |
+| 外部に出している機器の戻り予定の通知 | separate | 詳細と状態の札に戻り予定を出す。過ぎたら知らせる件数ボタンは要望が出たら足す（`KK.outside.late` はある） |
+| ラインの校正の回の一覧（過去の回を探す画面） | separate | 脇の「ラインの校正」に最近の回だけ出す。回が増えて探しにくくなったら一覧の窓を足す |
+| 校正の窓の UI/UX 評価（認知負荷） | resolved | 実画面を撮って評価し、直した：標準器の名前の重複をなくす、標準器を使わない項目は「－」だけにする、帳票の文字は入りきらなければ自動で縮める、判定の列が折り返さない幅、校正内容の表の列の最低幅、様式を直した直後から「既定に戻す」を押せる |

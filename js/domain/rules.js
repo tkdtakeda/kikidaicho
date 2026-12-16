@@ -138,6 +138,7 @@
     status(a, today = U.today()) {
       if (a.state === 'retired') return { key: 'retired', label: '廃棄', icon: 'fa-ban', cls: 'muted', rank: 0 };
       if (a.state === 'stored') return { key: 'stored', label: '保管中', icon: 'fa-box-archive', cls: 'muted', rank: 1 };
+      if (a.state === 'out') return { key: 'out', label: a.out?.dest ? `外部（${a.out.dest}）` : '外部に出している', icon: 'fa-truck-fast', cls: 'muted', rank: 1 };
       return rules.dueStatus(a, today);
     },
     /** 期限だけで見た状態（保管中でも、使い始めたらどうなるかを示すときに使う） */
@@ -165,6 +166,7 @@
       { id: 'nocal', label: '校正日なし', icon: 'fa-circle-question', cls: 'warn' },
       { id: 'ok', label: '有効', icon: 'fa-circle-check', cls: 'ok' },
       { id: 'stored', label: '保管中', icon: 'fa-box-archive', cls: 'muted' },
+      { id: 'out', label: '外部に出している', icon: 'fa-truck-fast', cls: 'muted' },
       { id: 'calfail', label: '校正 不合格', icon: 'fa-circle-xmark', cls: 'danger', flag: true },
       { id: 'noident', label: '見分ける項目 未入力', icon: 'fa-id-card', cls: 'warn', flag: true }
     ],
@@ -213,7 +215,7 @@
       if (input.parentId && selfId) {
         if (input.parentId === selfId || R().assets.descendants(selfId).some((d) => d.id === input.parentId)) err.parentId = '自分自身や自分の構成の中は親にできません';
       }
-      Object.assign(err, KK.trace ? KK.trace.validate(input) : {});
+      Object.assign(err, KK.trace ? KK.trace.validate(input, selfId) : {});
       KK.catFields(cat).forEach((f) => {
         const v = input.props?.[f.key];
         if (f.required && (v === '' || v == null) && !KK.inherit.prop({ props: {}, modelId: input.modelId }, f.key).value) err['prop:' + f.key] = '必須です';

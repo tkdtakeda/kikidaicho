@@ -265,6 +265,9 @@
     }
   });
 
+  /** ほかのファイルのパターン（samples-calib.js など）から使う道具 */
+  KK.sampleKit = { builder, sampleSvg, samplePdf };
+
   // ── 読み込み・消去 ──
   KK.sampleService = {
     loaded: () => KK.repo.settings.get('samplesLoaded', []),
@@ -283,6 +286,7 @@
         ...(data.attachments || []).map((x) => repo.put('attachments', x))
       ], 'sample');
       await repo.settings.set('samplesLoaded', [...this.loaded(), id]);
+      if (p.after) await p.after(data); // 読み込んだあとに作るもの（校正内容・ラインの校正の回など）
       await this.linkTraceability();
       return data;
     },
@@ -352,6 +356,11 @@
       const usedCats = new Set(repo.assets.list().filter((a) => !sampleIds.has(a.id)).map((a) => a.categoryId));
       snap.categories = repo.categories.list().filter((c) => c.sample && !usedCats.has(c.id));
       snap.categories.forEach((c) => ops.push(repo.del('categories', c.id)));
+      // ラインの校正の回・帳票の様式（サンプルの印のあるもの）
+      snap.calruns = repo.calruns.list().filter((r) => r.sample);
+      snap.calruns.forEach((r) => ops.push(repo.del('calruns', r.id)));
+      snap.reports = repo.reports.list().filter((r) => r.sample);
+      snap.reports.forEach((r) => ops.push(repo.del('reports', r.id)));
       snap.loaded = this.loaded();
       await repo.commit(ops, 'sample');
       await repo.settings.set('samplesLoaded', []);

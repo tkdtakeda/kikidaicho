@@ -73,6 +73,45 @@
     }
   });
 
+  // ── ラインの校正（設備＝ライン単位の社内校正・帳票） ──
+  KK.panelRegistry.register({
+    id: 'calib', order: 2.5, group: 'work', icon: 'fa-clipboard-check', label: 'ラインの校正',
+    active: () => KK.repo.calruns.list().filter((r) => r.status !== 'done').length,
+    render() {
+      const CR = KK.calRun; const today = KK.util.today();
+      const open = KK.repo.calruns.list().filter((r) => r.status !== 'done');
+      const lines = CR.lines().map((l) => {
+        const list = CR.targets(l.id).list; const st = list.map((a) => KK.rules.status(a, today).key);
+        return { l, n: list.length, over: st.filter((k) => k === 'overdue').length, soon: st.filter((k) => k === 'soon' || k === 'nocal').length, last: CR.lastDone(l.id), cur: CR.current(l.id) };
+      }).sort((x, y) => (y.over - x.over) || (y.soon - x.soon) || x.l.name.localeCompare(y.l.name, 'ja'));
+      const done = KK.repo.calruns.list().filter((r) => r.status === 'done').sort((a, b) => (b.completedDate || '').localeCompare(a.completedDate || '')).slice(0, 6);
+      const progress = (r) => { const p = CR.progressWith(r); return `<span class="cal-prog"><span class="cal-prog__bar"><i style="width:${p.total ? Math.round((p.done / p.total) * 100) : 0}%"></i></span>${p.done} / ${p.total} 台</span>`; };
+      return `<h3><i class="fa-solid fa-clipboard-check"></i>ラインの校正</h3>
+        <div class="sub" style="margin-bottom:8px">ライン（設備）ごとに、社内校正の機器をまとめて校正します。保管庫の機器は対象外（外部校正だけ）。</div>
+        ${open.length ? `<div class="panel-group"><div class="panel-group__label">進行中</div>${open.map((r) => `<div class="calp-row"><b>${esc(KK.repo.locations.get(r.locationId)?.name || '（設置先なし）')}</b>${progress(r)}
+          <button class="btn btn--small btn--primary" data-calp-open="${r.locationId}"><i class="fa-solid fa-pen"></i>続ける</button></div>`).join('')}</div>` : ''}
+        <div class="panel-group"><div class="panel-group__label">ライン（期限切れ・期限間近の多い順）</div>
+          ${lines.length ? lines.map((x) => `<div class="calp-row" title="${esc(KK.repo.locations.path(x.l.id))}"><span class="calp-name">${esc(x.l.name)} <span class="sub">${x.n} 台</span></span>
+            ${x.over ? `<span class="locnav__mark is-danger" title="期限切れ"><i class="fa-solid fa-circle-exclamation"></i>${x.over}</span>` : ''}${x.soon ? `<span class="locnav__mark is-warn" title="期限間近・校正日なし"><i class="fa-solid fa-clock"></i>${x.soon}</span>` : ''}
+            <span class="sub calp-last">${x.last ? `前回 ${esc(x.last.completedDate)}` : ''}</span>
+            <button class="btn btn--small" data-calp-open="${x.l.id}">${x.cur ? '続ける' : '校正する'}</button></div>`).join('')
+            : '<div class="sub">社内校正の機器が置いてあるラインがありません。</div>'}</div>
+        ${done.length ? `<div class="panel-group"><div class="panel-group__label">最近終わった校正</div>${done.map((r) => `<div class="calp-row"><span class="calp-name">${esc(KK.repo.locations.get(r.locationId)?.name || '')} <span class="sub">${esc(r.completedDate)}</span></span>
+          <button class="btn btn--small btn--ghost" data-calp-view="${r.id}" title="測定値を見る・直す"><i class="fa-solid fa-eye"></i></button>
+          <button class="btn btn--small" data-calp-report="${r.id}"><i class="fa-solid fa-file-pdf"></i>帳票</button></div>`).join('')}</div>` : ''}
+        <div class="panel-group"><button class="btn btn--block" data-calp-tpl><i class="fa-solid fa-pen-ruler"></i>帳票の様式を直す</button>
+          <div class="sub">ページのセルを押して直します。{管理番号}・{測定値} などの変数が使えます（いまは${KK.report.isCustom() ? '直した様式' : '既定の様式'}）</div></div>`;
+    },
+    wire(el) {
+      el.addEventListener('click', (e) => {
+        const o = e.target.closest('[data-calp-open]'); if (o) { KK.state.set({ locationId: o.dataset.calpOpen, selectedId: null }); KK.calRunUi.open(o.dataset.calpOpen); return; }
+        const v = e.target.closest('[data-calp-view]'); if (v) { const r = KK.repo.calruns.get(v.dataset.calpView); if (r) KK.calRunUi.open(r.locationId, { runId: r.id }); return; }
+        const rp = e.target.closest('[data-calp-report]'); if (rp) { KK.reportUi.openForRun(rp.dataset.calpReport); return; }
+        if (e.target.closest('[data-calp-tpl]')) KK.reportUi.openEditor();
+      });
+    }
+  });
+
   // ── 分類と型式・会社・設置先 ──
   KK.panelRegistry.register({
     id: 'master', order: 3, group: 'setup', icon: 'fa-shapes', label: '分類と型式・会社・設置先',

@@ -1,0 +1,140 @@
+/* ── 校正：校正内容の窓・ラインの校正の窓・外部に出している・脇パネル ──
+   値はすべてトークン（tokens.css）を参照する。 */
+
+/* ── 共通：進み具合の棒 ── */
+.cal-prog { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--font-size-small); color: var(--color-text-sub); white-space: nowrap; }
+.cal-prog__bar { display: inline-block; width: 96px; height: 6px; border-radius: 3px; background: var(--color-surface-sub); overflow: hidden; vertical-align: middle; }
+.cal-prog__bar i { display: block; height: 100%; background: var(--color-primary); transition: width var(--motion-mid); }
+
+/* ── 台帳の見出しの「このラインを校正する」 ── */
+/* ラインの名前のすぐ横に置く（何に対する操作か分かり、詳細を開いても隠れない） */
+.place__cal { order: 0; }
+.place__cal.is-running { border-color: var(--color-warn); color: var(--color-warn); background: var(--color-warn-soft); }
+
+/* ── 脇パネル ── */
+.calp-row { display: flex; align-items: center; gap: var(--space-1); padding: 3px 0; border-bottom: 1px solid var(--color-border); flex-wrap: wrap; }
+.calp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calp-last { font-size: var(--font-size-small); }
+
+/* ── 校正内容の窓 ── */
+.cs-top { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.cs-top select { max-width: 320px; }
+.cs-wrap { overflow: auto; max-height: calc(100dvh - 300px); border: 1px solid var(--color-border); border-radius: var(--radius-m); }
+.cs-grid { border-collapse: separate; border-spacing: 0; width: 100%; }
+.cs-grid th { position: sticky; top: 0; z-index: 1; background: var(--color-surface-sub); font-size: var(--font-size-small); font-weight: 400; color: var(--color-text-mid); text-align: left; padding: 3px 6px; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
+.cs-grid td { padding: 3px 4px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.cs-grid .input { width: 100%; min-width: 0; }
+.cs-grid .input.num { text-align: right; }
+.cs-num { color: var(--color-text-sub); text-align: right; width: 1%; padding-top: 8px !important; }
+.cs-row--judge td { background: var(--color-bg); }
+.cs-hint { margin-top: 2px; font-size: var(--font-size-small); }
+.cs-range { color: var(--color-ok); white-space: nowrap; }
+.cs-range i { margin-right: 3px; }
+.cs-reps { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+.cs-reps .input { width: 52px; }
+.cs-std { display: flex; flex-direction: column; gap: 2px; min-width: 130px; }
+.cs-act { white-space: nowrap; width: 1%; }
+.cs-add { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap; }
+.cs-add .sub { flex: 1; min-width: 240px; }
+.chk--inline { display: inline-flex; margin-right: var(--space-3); }
+.col-cal { white-space: nowrap; width: 1%; }
+.cs-empty { color: var(--color-text-sub); }
+
+/* ── ラインの校正の窓 ── */
+.floating--tall { height: calc(100dvh - 76px); max-height: 760px; }
+.floating--tall .floating__body { flex: 1; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.cr-autosave { font-weight: 400; font-size: var(--font-size-small); }
+.cr-hdr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+.cr-hdr__f { display: flex; flex-direction: column; gap: 2px; }
+.cr-hdr__f > label { font-size: var(--font-size-small); color: var(--color-text-sub); }
+.cr-hdr__f > .input { width: 110px; }
+.cr-hdr__prog { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); white-space: nowrap; }
+.cr-hdrpop { display: flex; gap: 4px; align-items: center; }
+.cr-hdrpop .input { width: 130px; }
+.cr-main { flex: 1; display: flex; min-height: 0; }
+.cr-left { width: 250px; flex-shrink: 0; border-right: 1px solid var(--color-border); display: flex; flex-direction: column; min-height: 0; }
+.cr-list { overflow-y: auto; flex: 1; }
+.cr-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 6px var(--space-3); border: 0; border-bottom: 1px solid var(--color-border); background: none; text-align: left; cursor: pointer; }
+.cr-item:hover { background: var(--color-primary-soft); }
+.cr-item[aria-current="true"] { background: var(--color-selected); box-shadow: inset 3px 0 0 var(--color-primary); }
+.cr-item__main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.cr-item__main .sub { font-size: var(--font-size-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-warn { color: var(--color-warn); }
+.cr-skip { padding: var(--space-2) var(--space-3); font-size: var(--font-size-small); color: var(--color-text-sub); }
+.cr-skip summary { cursor: pointer; }
+.cr-skip__row { padding: 2px 0 2px var(--space-3); }
+.cr-dev { flex: 1; min-width: 0; overflow-y: auto; padding: var(--space-2) var(--space-4) var(--space-3); }
+.cr-dev__head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.cr-dev__title { font-size: var(--font-size-title); display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.cr-dev__date { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.cr-dev__date > label { font-size: var(--font-size-small); color: var(--color-text-sub); }
+.tag--warn { background: var(--color-warn-soft); color: var(--color-warn); }
+.cr-nospec { align-items: flex-start; }
+.cr-nospec .btn { margin-top: var(--space-2); }
+.cr-table-wrap { border: 1px solid var(--color-border); border-radius: var(--radius-m); }
+.cr-table { border-collapse: separate; border-spacing: 0; width: 100%; }
+.cr-table th { position: sticky; top: calc(-1 * var(--space-2)); z-index: 1; background: var(--color-surface-sub); font-size: var(--font-size-small); font-weight: 400; color: var(--color-text-mid); text-align: left; padding: 3px 6px; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
+.cr-table td { padding: 4px 6px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.cr-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 8px; }
+.cr-no { color: var(--color-text-sub); text-align: right; width: 1%; padding-top: 8px !important; }
+.cr-name { padding-top: 8px !important; min-width: 100px; }
+.cr-spec { white-space: nowrap; padding-top: 8px !important; }
+.cr-spec .tag { margin-left: 4px; }
+.cr-row.is-ng td { background: var(--color-danger-soft); }
+.cr-row.is-missing td.cr-res { box-shadow: inset 0 0 0 2px var(--color-warn); }
+.cr-vals { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cr-val { width: 86px; text-align: right; font-variant-numeric: tabular-nums; }
+.cr-reps { display: inline-flex; }
+.cr-reps .btn { width: 24px; height: 24px; }
+.cr-stats { margin-top: 2px; font-size: var(--font-size-small); }
+.cr-marks .seg__btn { min-width: 52px; display: inline-flex; gap: 4px; align-items: center; }
+.cr-marks .seg__btn small { font-size: 10.5px; color: var(--color-text-sub); }
+.cr-mark--ok[aria-pressed="true"] { background: var(--color-ok-soft); color: var(--color-ok); }
+.cr-mark--danger[aria-pressed="true"] { background: var(--color-danger-soft); color: var(--color-danger); }
+.cr-mark--muted[aria-pressed="true"] { background: var(--color-surface-sub); color: var(--color-text-mid); }
+.cr-res { white-space: nowrap; padding-top: 8px !important; width: 1%; }
+.cr-judge { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
+.cr-judge small { font-weight: 400; color: var(--color-text-sub); font-size: 10.5px; }
+.cr-judge--ok { color: var(--color-ok); }
+.cr-judge--danger { color: var(--color-danger); }
+.cr-judge--muted, .cr-judge--none { color: var(--color-text-sub); }
+.cr-std { min-width: 180px; }
+.std-chip--measure { background: var(--color-primary-soft); }
+.cr-poprow td { background: var(--color-bg); padding: 0 6px 6px; }
+.cr-pop { border: 1px solid var(--color-primary-line); border-radius: var(--radius-m); background: var(--color-surface); box-shadow: var(--shadow-panel); }
+.cr-pop__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); border-bottom: 1px solid var(--color-border); }
+.cr-pop__head .search { width: 220px; }
+.cr-pop__head .sub { flex: 1; min-width: 200px; font-size: var(--font-size-small); }
+.cr-pop__list { max-height: 210px; overflow-y: auto; }
+.std-row.is-hit .std-row__name b { color: var(--color-primary); }
+.std-row__why { color: var(--color-text-sub); font-size: var(--font-size-small); white-space: nowrap; }
+.cr-note { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-2); }
+.cr-note > label { font-size: var(--font-size-small); color: var(--color-text-sub); padding-top: 6px; }
+.cr-note textarea { flex: 1; }
+.cr-src { margin-top: var(--space-2); font-size: var(--font-size-small); }
+.cr-foot__msg { display: inline-flex; align-items: center; gap: var(--space-1); }
+.cr-foot__why { color: var(--color-text-sub); font-size: var(--font-size-small); display: inline-flex; gap: 4px; align-items: center; }
+.cr-total { display: inline-flex; gap: 4px; align-items: center; }
+.cr-total--ok { color: var(--color-ok); }
+.cr-total--danger { color: var(--color-danger); }
+
+/* ── 詳細：ラインの校正の記録の測定値・外部に出している ── */
+.meas { margin-top: 2px; font-size: var(--font-size-small); }
+.meas summary { cursor: pointer; color: var(--color-text-mid); }
+.meas__t { border-collapse: collapse; margin-top: 2px; }
+.meas__t td { padding: 1px 6px 1px 0; border-bottom: 1px solid var(--color-border); }
+.meas__t td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.meas__t tr.is-ng td { color: var(--color-danger); }
+.out-card .btn { margin-top: var(--space-1); }
+/* 標準器を「使わない」項目：ふだんは「－」だけ。行に触れたときだけ足すボタンを出す（見た目の雑音を減らす） */
+.cr-std__opt { opacity: 0; }
+.cr-row:hover .cr-std__opt, .cr-row:focus-within .cr-std__opt, .cr-std__opt:focus { opacity: 1; }
+/* 校正内容の表：名前と標準器が切れないよう、最低の幅を決める（読み取りの手間を減らす） */
+.cs-grid td:nth-child(3) { min-width: 170px; }
+.cs-grid td:nth-child(4) { width: 86px; }
+.cs-grid td:nth-child(5) { min-width: 150px; }
+.cs-grid td:nth-child(6) { width: 80px; }
+.cs-grid td:nth-child(7) { width: 110px; }
+.cs-grid td:nth-child(8) { min-width: 120px; }
+.cs-std { min-width: 190px; }
+.cs-row--judge td:nth-child(4) { white-space: nowrap; }

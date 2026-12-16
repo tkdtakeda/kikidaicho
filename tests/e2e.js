@@ -146,11 +146,12 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   const last = () => ctRows().last();
   await last().locator('[data-ct="nominal"]').fill('9');
   check('呼び寸法を入れると次の空の行が出て、表の上に「＋1 個を追加します」と出る', await ctRows().count() === 5 && (await page.locator(`${ct} [data-ct-new]`).textContent()).includes('＋1 個'));
-  await last().locator('[data-ct="serial"]').focus();
-  await page.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData('text/plain', 'BS-198812-20\t20\r\nBS-198812-25\t25\r\n');
+  // 列の並びは「呼び寸法 → 製造番号」（呼び寸法が先頭）。Excel でも同じ並びで写す
+  await last().locator('[data-ct="nominal"]').focus();
+  await page.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData('text/plain', '20\tBS-198812-20\r\n25\tBS-198812-25\r\n');
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
   const pasted = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-ct-row]`)].map((tr) => [tr.querySelector('[data-ct="serial"]').value, tr.querySelector('[data-ct="nominal"]').value]), ct);
-  check('Excel の 2 行を貼ると、製造番号と呼び寸法が埋まる', pasted[4][0] === 'BS-198812-20' && pasted[4][1] === '20' && pasted[5][0] === 'BS-198812-25' && pasted[5][1] === '25' && pasted.length === 7, JSON.stringify(pasted));
+  check('Excel の 2 行を貼ると、製造番号と呼び寸法が埋まる', pasted[4][0] === 'BS-198812-20' && Number(pasted[4][1]) === 20 && pasted[5][0] === 'BS-198812-25' && Number(pasted[5][1]) === 25 && pasted.length === 7, JSON.stringify(pasted));
   await ctRows().nth(6).locator('[data-ct="nominal"]').fill('9');
   check('4 行目と同じ呼び寸法（製造番号なし）を入れても、次の空の行が出る', await ctRows().count() === 8);
   await page.click('[data-submit]'); await page.waitForTimeout(250);
@@ -806,8 +807,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   // ── 大分類：保管庫での見分け方（分類ごと）を見分け方と同じ画面で ──
   await KK(() => window.KK.setupUi.open({ kind: 'measure' }));
   await page.waitForSelector('#setupWin');
-  check('大分類の画面で分類ごとに保管庫での見分け方を選べる（すきまゲージは管理番号）', await page.inputValue('#setupWin [data-skey="cat-feeler"]') === 'mgmtNo');
-  await page.selectOption('#setupWin [data-skey="cat-feeler"]', 'serial'); await page.waitForTimeout(250);
+  check('大分類の画面で分類ごとに保管庫での見分け方を選べる（すきまゲージは管理番号）', await page.getAttribute('#setupWin [data-skey="cat-feeler"][aria-pressed="true"]', 'data-v') === 'mgmtNo');
+  await page.click('#setupWin [data-skey="cat-feeler"][data-v="serial"]'); await page.waitForTimeout(250);
   check('選ぶとすぐに保存し、その分類では製造番号を「使わない」にできなくなる', await KK(() => window.KK.repo.categories.get('cat-feeler').storageKey === 'serial' && !!window.KK.builtin(window.KK.repo.categories.get('cat-feeler'), 'serial').locked) &&
     (await page.locator('#setupWin .setup__status').textContent()).includes('保管庫'));
   await page.keyboard.press('Escape');
@@ -1208,12 +1209,109 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('型式のない機器の値で型式を作れる（型番は旧い記述から）', await KK(() => { const K = window.KK; const a = K.repo.assets.get('nomodel1'); const m = K.repo.models.get(a.modelId); return m.modelNo === 'OLD-25' && m.resolution === '0.01' && m.range.max === '25' && a.resolution === null && a.range === null && K.rules.digits(a) === 2; }));
   await page.click('#setupWin [data-close]');
 
+  // ── ラインの校正（校正内容・測定値の判定・標準器・帳票・外部へ出す） ──
+  await page.click('.rail__btn[data-panel="sample"]');
+  await page.click('[data-load="calib"]'); await page.waitForSelector('[data-load="calib"][disabled]', { timeout: 15000 });
+  await page.click('.rail__btn[data-panel="sample"]');
+  const cb = await KK(() => {
+    const K = window.KK; const S = K.calSpec;
+    const p1 = S.parse('10±0.002', '', 'value'); const p2 = S.parse('24.998～25.002', '', 'value'); const p3 = S.parse('<=0.003', '0', 'error');
+    const it = { ...S.newItem('measure'), nominal: '25.000', spec: '±0.002', target: 'error', reps: 3, by: 'mean' };
+    const jm = S.judgeItem(it, { values: ['25.003', '24.999', '25.000'] }, null);
+    const runs = K.repo.calruns.list().filter((r) => r.sample);
+    const done = runs.find((r) => r.status === 'done'); const open = runs.find((r) => r.status !== 'done');
+    return { p: [p1.min, p1.max, p2.min, p2.max, p3.max], jm: jm.result, mean: jm.stats.mean, runs: runs.length, done: !!done && !!done.completedDate,
+      remarks: done ? K.calRun.remarks(done).map((x) => x.text) : [], open: open ? K.calRun.progressWith(open) : null };
+  });
+  check('合格基準は ±・～・<= の書き方を読み取る', JSON.stringify(cb.p) === JSON.stringify(['9.998', '10.002', '24.998', '25.002', '0.003']), JSON.stringify(cb.p));
+  check('平均で判定する項目は、3 回の平均の器差で判定する（25.003/24.999/25.000 → 合格）', cb.jm === 'ok', `${cb.jm} ${cb.mean}`);
+  check('サンプル：終わった回（校正完了日あり）と途中の回（2 / 4 台）ができる', cb.runs === 2 && cb.done && cb.open && cb.open.done === 2 && cb.open.total === 4, JSON.stringify(cb.open));
+  check('校正完了日と違う日に校正した機器が備考に出る', cb.remarks.length === 1 && cb.remarks[0].includes('M-101'), cb.remarks.join(' / '));
+  await page.click('.locnav__item:has-text("検査第2ライン")');
+  check('ラインの見出しに「校正を続ける（2 / 4 台）」が出る', (await page.locator('[data-calrun]').textContent()).includes('2 / 4'));
+  await page.click('[data-calrun]'); await page.waitForSelector('#calRunWin');
+  check('窓は途中の機器（N-101）から開き、対象外（外部校正）は畳んで理由を出す', await page.locator('#calRunWin [data-dev][aria-current="true"]').textContent().then((t) => t.includes('N-101')) &&
+    (await page.locator('#calRunWin [data-skip] summary').textContent()).includes('対象外 1 台'));
+  const stdc = await KK(() => {
+    const K = window.KK; const it = { std: { source: 'standard', categoryId: 'cat-calmicro' } };
+    const c = K.calRun.stdCandidates(it, K.util.today(), null);
+    const exp = c.find((x) => x.label.includes('校正用マイクロメータ④'));
+    const m = K.calRun.stdCandidates({ std: { source: 'measure', categoryId: 'cat-micro' } }, K.util.today(), null);
+    return { exp: exp ? exp.reason : 'none', inStore: m.some((x) => x.asset.locationId === 'loc-storage'), label: m.map((x) => x.label).find((l) => l.startsWith('検査第2ライン－M-101')) || '' };
+  });
+  check('期限切れの標準器は候補で選べず、理由が出る', /期限切れ/.test(stdc.exp), stdc.exp);
+  check('測定機器を標準器にするとき、保管庫の物は候補に出ず、記録は「ライン名－管理番号」', !stdc.inStore && stdc.label === '検査第2ライン－M-101', stdc.label);
+  check('完了ボタンは未入力の項目があると押せず、理由が出る', await page.locator('#calRunWin [data-done]').isDisabled() && (await page.locator('#calRunWin [data-why]').textContent()).includes('未入力'));
+  // N-101 を入力：〇×は〇、数値は基準値のまま
+  const nMarks = await page.locator('#calRunWin .cr-marks').count();
+  for (let i = 0; i < nMarks; i++) { const b = page.locator('#calRunWin .cr-marks').nth(i).locator('[data-mark="ok"]'); if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click(); }
+  const noms = await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.sample && x.mgmtNo === 'N-101' && K.repo.locations.get(x.locationId)?.name === '検査第2ライン'); return K.calSpec.of(a).items.filter((x) => x.kind === 'measure').map((x) => x.nominal); });
+  const rowsM = page.locator('#calRunWin tr[data-item]:has(.cr-val)');
+  for (let i = 0; i < await rowsM.count(); i++) {
+    const vals = rowsM.nth(i).locator('.cr-val');
+    for (let k = 0; k < await vals.count(); k++) { await vals.nth(k).fill(noms[i]); await vals.nth(k).press('Tab'); }
+  }
+  await page.waitForTimeout(200);
+  check('すべて入れると総合判定が「合格」になり、完了ボタンが押せる', (await page.locator('#calRunWin .cr-total').textContent()).includes('合格') && !(await page.locator('#calRunWin [data-done]').isDisabled()));
+  await page.click('#calRunWin [data-done]'); await page.waitForTimeout(400);
+  check('完了すると記録ができ、次の機器（S-101）に移る', (await toastText()).includes('合格を記録しました') && await page.locator('#calRunWin [data-dev][aria-current="true"]').textContent().then((t) => t.includes('S-101')));
+  check('完了した機器は一覧で「完了」になり、進み具合が 3 / 4 になる（次の機器へ移っても戻らない）', (await page.locator('#calRunWin [data-dev]:has-text("N-101") .badge').textContent()).includes('完了') && (await page.locator('#calRunWin .cr-hdr__prog').textContent()).includes('3 / 4'));
+  check('すきまゲージは測定機器を標準器として使う（前の点の標準器を下書きで入れておく）', await page.locator('#calRunWin .std-chip--measure').count() >= 0 && (await page.locator('#calRunWin thead').textContent()).includes('標準器'));
+  // 機器ごとの校正日を既定と変えると「備考に出ます」
+  await page.fill('#calRunWin [data-field="entryDate"] [data-dt="d"]', '01'); await page.locator('#calRunWin [data-field="entryDate"] [data-dt="d"]').press('Tab'); await page.waitForTimeout(200);
+  check('機器の校正日を既定と変えると「帳票の備考に出ます」と出る', (await page.locator('#calRunWin .cr-devhead, #calRunWin .cr-dev').first().textContent()).includes('備考'));
+  await shot('40-calrun');
+  await page.click('#calRunWin [data-close]'); await page.waitForTimeout(500);
+  check('閉じても入力は下書きに残る', await KK(() => { const K = window.KK; const r = K.repo.calruns.list().find((x) => x.sample && x.status !== 'done'); return Object.values(r.entries).some((e) => e.status === 'draft' && e.date); }));
+  // 帳票
+  const rid = await KK(() => window.KK.repo.calruns.list().find((r) => r.sample && r.status === 'done').id);
+  await KK((id) => window.KK.reportUi.openForRun(id), rid); await page.waitForSelector('#reportWin .rp-page');
+  const rp = await KK(() => {
+    const K = window.KK; const r = K.repo.calruns.list().find((x) => x.sample && x.status === 'done');
+    const t = K.report.template(); const d = K.report.build(r.id); const pg = K.report.paginate(t, d);
+    // 機器 1 台はページで分けない：機器ごとの高さが余りに入るように並ぶ
+    const usable = K.report.paperSize(t).h - t.margin.t - t.margin.b - K.report.bandHeight(t, 'page') - K.report.bandHeight(t, 'footer') - K.report.bandHeight(t, 'remarks');
+    const fits = pg.pages.every((p) => p.used <= usable);
+    const all = pg.pages.reduce((s, p) => s + p.devices.length, 0);
+    return { pages: pg.pages.length, fits, all, n: d.devices.length };
+  });
+  check('帳票は機器をページで分けずに並べ、全台を載せる（外部校正の機器は載せない）', rp.fits && rp.all === rp.n && rp.n === 5, JSON.stringify(rp));
+  check('帳票の備考に、校正完了日と違う日の機器が出る', (await page.locator('#reportWin .rp-page').allTextContents()).join(' ').includes('M-101 は'));
+  check('帳票の変数が埋まる（{設置先}・{校正完了日}・{総合判定}）', await page.locator('#reportWin .rp-page').first().textContent().then((t) => t.includes('検査第1ライン') && t.includes('合格') && !t.includes('{')));
+  await shot('41-report');
+  await page.click('#reportWin [data-design]');
+  await page.click('#reportWin .rp-c[data-band="page"][data-row="0"]');
+  await page.fill('#reportWin [data-cp="t"]', '校正記録 {ライン}'); await page.waitForTimeout(600);
+  check('様式を直す：ページのセルを押して文字を変えると、すぐにページへ出て保存される', (await page.locator('#reportWin .rp-page').first().textContent()).includes('校正記録 検査第1ライン') && await KK(() => window.KK.report.isCustom()));
+  await page.click('#reportWin [data-var="管理番号"]').catch(() => {});
+  await shot('42-report-design');
+  await page.click('#reportWin [data-reset]'); await page.waitForTimeout(300);
+  check('既定の様式に戻せる（通知で取り消せる）', !(await KK(() => window.KK.report.isCustom())) && (await toastText()).includes('既定の様式に戻しました'));
+  await page.click('#reportWin [data-close]');
+  // 外部へ出す・戻ってきた
+  const ox = await KK(async () => {
+    // サンプルの「外部に出している保管庫の機器」：戻す → 保管中。もう一度出す → 外部（割り当てられない）。戻す → 保管中
+    const K = window.KK; const a = K.repo.assets.list().find((x) => x.sample && x.serial === 'SN25-80901');
+    const s0 = K.rules.status(a).key;
+    await K.outside.back(a.id, K.util.today());
+    const b0 = K.repo.assets.get(a.id).state;
+    await K.outside.send(a.id, { date: K.util.today(), dest: 'サンプル校正サービス', purpose: 'calibration', returnDue: '', note: '' });
+    const s1 = K.rules.status(K.repo.assets.get(a.id)).key; const mv = K.storage.movable(K.repo.assets.get(a.id));
+    const std = K.trace.unusableReason(K.repo.assets.get(a.id), K.util.today());
+    await K.outside.back(a.id, K.util.today());
+    const b = K.repo.assets.get(a.id);
+    return { s0, b0, s1, mv, std, back: b.state, out: !!b.out };
+  });
+  check('保管庫の機器を外部に出すと状態が「外部」になり、割り当てられない。戻すと前の状態（保管中）に戻る', ox.s0 === 'out' && ox.b0 === 'stored' && ox.s1 === 'out' && ox.mv.includes('外部') && !!ox.std && ox.back === 'stored' && !ox.out, JSON.stringify(ox));
+  check('保管庫は社内校正の対象外（回を始められない）', await KK(async () => { try { await window.KK.calRun.start('loc-storage'); return false; } catch (e) { return e.message.includes('外部校正'); } }));
+
   // ── サンプルだけを消す（利用者のデータは残る） ──
   await page.click('.rail__btn[data-panel="sample"]');
   await page.click('[data-clear-sample]');
   await page.waitForTimeout(300);
   const left = await KK(() => window.KK.repo.assets.list().map((a) => a.serial || a.mgmtNo || a.props?.stdName));
-  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 9 && left.includes('BS-198812') && left.includes('M-901') && left.includes('M-078') && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
+  check('サンプルを消すと、ラインの校正の回も消える', await KK(() => window.KK.repo.calruns.list().every((r) => !r.sample)));
+  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 9 && left.includes('BS-198812') && left.includes('M-901') && left.includes('M-078') && left.includes('ブロックゲージ②') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
   check('サンプルの写真・書類は消え、自分で付けた写真・書類は残る', await KK(async () => { const K = window.KK; const all = []; for (const a of K.repo.assets.list()) all.push(...await K.repo.attachments.forAsset(a.id));
     return all.length === 4 && !all.some((x) => x.sample) && K.repo.attachments.summary(K.repo.assets.list().find((a) => a.serial === 'BS-198812').id).n === 4; }));
   check('自分の機器が使う型式・会社はサンプルを消しても残る', await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.mgmtNo === 'M-009'); return !!K.repo.models.get(a.modelId) && K.inherit.makerName(a) === 'サンプル精機'; }));

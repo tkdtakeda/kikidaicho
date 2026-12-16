@@ -1,0 +1,75 @@
+/* ── 外部へ出す（非モーダルの窓） ──
+   出した日・行き先（会社の台帳から選ぶか、そのまま書く）・用件・戻る予定・メモ。
+   出すと状態が「外部に出している」になり、台帳の札と件数ボタンで見つけられる。戻ってきたら詳細の ⋮ から戻す。 */
+(function () {
+  'use strict';
+  const KK = window.KK;
+  const { esc } = KK.util;
+  const R = KK.rules;
+  const O = () => KK.outside;
+
+  let win = null;
+
+  function open(assetId) {
+    const a = KK.repo.assets.get(assetId); if (!a) return;
+    const why = O().blocked(a); if (why) { KK.toast(why, { kind: 'warn' }); return; }
+    const kids = KK.repo.assets.descendants(a.id).filter((d) => d.state !== 'retired').length;
+    const co = KK.inherit.calType(a).value === 'external' ? KK.inherit.companyName(KK.inherit.calibrator(a).value) : '';
+    const v = { date: KK.util.today(), dest: co, purpose: 'calibration', returnDue: '', note: '' };
+    const body = `<form class="form-grid" novalidate autocomplete="off">
+      <div class="field span-6 sub">${esc(R.category(a).name)} <b>${esc(R.identity(a))}</b>（${esc(KK.repo.locations.path(a.locationId))}）${kids ? `と構成の ${kids} 個` : ''}を外部へ出します。設置先は変えず、戻ってきたら元の状態（${esc(KK.assetStates[a.state]?.label)}）に戻します。</div>
+      <div class="field span-3"><label>出した日<span class="req">*</span></label>${KK.dateInputHtml('date', v.date)}</div>
+      <div class="field span-3"><label>戻る予定</label>${KK.dateInputHtml('returnDue', '')}</div>
+      <div class="field span-6"><label>用件</label><div class="seg" role="radiogroup" data-seg="purpose">${Object.entries(O().PURPOSES).map(([k, p]) => `<button type="button" class="seg__btn" data-val="${k}" aria-pressed="${k === v.purpose}">${esc(p.label)}</button>`).join('')}</div></div>
+      <div class="field span-6"><label>行き先<span class="req">*</span></label><input class="input" data-field="dest" list="outDestList" value="${esc(v.dest)}" placeholder="会社名など（会社の台帳から選べます）" data-next>
+        <datalist id="outDestList">${KK.repo.companies.list().map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></div>
+      <div class="field span-6"><label>メモ</label><textarea class="input input--area" data-field="note" rows="2" placeholder="例：精度確認のため外部校正へ。伝票番号など"></textarea></div>
+    </form>`;
+    win = KK.floating({ id: 'outForm', title: `外部へ出す：${R.category(a).name} ${R.identity(a)}`, icon: 'fa-truck-fast', width: 520, body,
+      foot: `<span class="sub foot__hint">Ctrl+Enter で出す</span><button type="button" class="btn" data-out-close>閉じる</button><button type="button" class="btn btn--primary" data-submit><i class="fa-solid fa-truck-fast"></i>外部へ出す</button>`,
+      onClose: () => { win = null; } });
+    KK.wireFormAssist(win);
+    const read = () => {
+      const f = win.querySelector('form');
+      v.date = KK.readDateInput(f.querySelector('[data-field="date"]'));
+      v.returnDue = KK.readDateInput(f.querySelector('[data-field="returnDue"]'));
+      v.dest = f.querySelector('[data-field="dest"]').value.trim();
+      v.note = f.querySelector('[data-field="note"]').value;
+      v.destId = KK.repo.companies.list().find((c) => KK.util.norm(c.name) === KK.util.norm(v.dest))?.id || null;
+    };
+    const submit = async () => {
+      read();
+      win.querySelectorAll('.field-error').forEach((x) => x.remove()); win.querySelectorAll('.is-invalid').forEach((x) => x.classList.remove('is-invalid'));
+      const err = O().validate(v);
+      if (Object.keys(err).length) {
+        Object.entries(err).forEach(([k, msg]) => { const el = win.querySelector(`[data-field="${k}"]`); if (!el) return; el.classList.add('is-invalid'); el.closest('.field').insertAdjacentHTML('beforeend', `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(msg)}</span>`); });
+        win.querySelector('.is-invalid input, .is-invalid')?.focus(); return;
+      }
+      try {
+        const undo = await O().send(a.id, v);
+        KK.toast(`${R.identity(a)} を外部（${v.dest}）へ出しました${v.returnDue ? `。${v.returnDue} 戻り予定` : ''}`, { undo });
+        win.close(); KK.state.set({ selectedId: a.id });
+      } catch (e) { KK.toast(`出せませんでした：${e.message}`, { kind: 'danger' }); }
+    };
+    win.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-seg] [data-val]');
+      if (b) { v.purpose = b.dataset.val; b.parentElement.querySelectorAll('[data-val]').forEach((x) => x.setAttribute('aria-pressed', x === b)); KK.flash(b); return; }
+      if (e.target.closest('[data-submit]')) submit();
+      if (e.target.closest('[data-out-close]')) win.close();
+    });
+    win.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(); } });
+    setTimeout(() => win?.querySelector('[data-field="dest"]')?.focus(), 0);
+  }
+
+  /** 戻ってきた（今日の日付で戻す。取り消せる） */
+  async function back(assetId) {
+    const a = KK.repo.assets.get(assetId); if (!a) return;
+    try {
+      const undo = await O().back(a.id);
+      const now = KK.repo.assets.get(a.id);
+      KK.toast(`${R.identity(a)} が戻りました（${KK.assetStates[now.state]?.label}）。外部校正なら「校正を記録」で結果を残してください`, { undo, action: { label: '校正を記録', icon: 'fa-file-circle-check', run: () => KK.calForm.open(a.id) } });
+    } catch (e) { KK.toast(e.message, { kind: 'warn' }); }
+  }
+
+  KK.outForm = { open, back };
+})();

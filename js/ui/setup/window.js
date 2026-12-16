@@ -366,6 +366,13 @@
       if (fk) { KK.fieldPop.open({ ctl, kind: cat.kind, catId: cat.id, key: fk.dataset.fkey, anchorSel: `.${fk.classList.contains('colhead') ? 'colhead' : 'fchip'}[data-fkey="${CSS.escape(fk.dataset.fkey)}"]` }); return; }
       if (t.closest('[data-open-units]')) { KK.masters.openUnits(); return; }
       const mm = t.closest('[data-mmore]'); if (mm) { modelMenu(mm); return; }
+      const cs = t.closest('[data-calspec]');
+      if (cs) {
+        const [store, id] = cs.dataset.calspec.split(':');
+        const rec = store === 'models' ? KK.repo.models.get(id) : KK.repo.categories.get(id);
+        if (rec) KK.calSpecUi.open({ store, id, label: store === 'models' ? `型式 ${KK.inherit.modelLabel(rec)}` : `分類 ${rec.name}` }, { onChange: () => render() });
+        return;
+      }
       const cm = t.closest('[data-cmore]'); if (cm) { categoryMenu(cm); return; }
     });
     win.addEventListener('toggle', (e) => { if (e.target.matches?.('[data-conform-box]')) conformOpen = e.target.open; }, true);

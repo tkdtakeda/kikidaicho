@@ -123,6 +123,7 @@
   KK.assetStates = {
     active: { label: '使用中' },
     stored: { label: '保管中' },
+    out: { label: '外部に出している', viaAction: true }, // 「外部へ出す」「戻ってきた」でだけ変える（登録の窓では選ばない）
     retired: { label: '廃棄' }
   };
 })();
