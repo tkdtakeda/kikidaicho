@@ -14,10 +14,11 @@
     const a = KK.repo.assets.get(assetId); if (!a) return;
     const why = O().blocked(a); if (why) { KK.toast(why, { kind: 'warn' }); return; }
     const kids = KK.repo.assets.descendants(a.id).filter((d) => d.state !== 'retired').length;
-    const co = KK.inherit.calType(a).value === 'external' ? KK.inherit.companyName(KK.inherit.calibrator(a).value) : '';
+    // 行き先の初めの値：機器の校正会社（保管庫の機器は外部校正だけなので、区分によらず使う）→ 前回出した先
+    const co = KK.inherit.companyName(KK.inherit.calibrator(a).value) || KK.repo.settings.get('outLastDest', '');
     const v = { date: KK.util.today(), dest: co, purpose: 'calibration', returnDue: '', note: '' };
     const body = `<form class="form-grid" novalidate autocomplete="off">
-      <div class="field span-6 sub">${esc(R.category(a).name)} <b>${esc(R.identity(a))}</b>（${esc(KK.repo.locations.path(a.locationId))}）${kids ? `と構成の ${kids} 個` : ''}を外部へ出します。設置先は変えず、戻ってきたら元の状態（${esc(KK.assetStates[a.state]?.label)}）に戻します。</div>
+      <p class="span-6 out-lead"><i class="fa-solid fa-circle-info"></i><span><b>${esc(R.category(a).name)} ${esc(R.identity(a))}</b>（${esc(KK.repo.locations.path(a.locationId))}）${kids ? `と構成の ${kids} 個` : ''}を外部へ出します。設置先は変えず、戻ってきたら元の状態（${esc(KK.assetStates[a.state]?.label)}）に戻します。</span></p>
       <div class="field span-3"><label>出した日<span class="req">*</span></label>${KK.dateInputHtml('date', v.date)}</div>
       <div class="field span-3"><label>戻る予定</label>${KK.dateInputHtml('returnDue', '')}</div>
       <div class="field span-6"><label>用件</label><div class="seg" role="radiogroup" data-seg="purpose">${Object.entries(O().PURPOSES).map(([k, p]) => `<button type="button" class="seg__btn" data-val="${k}" aria-pressed="${k === v.purpose}">${esc(p.label)}</button>`).join('')}</div></div>
@@ -47,6 +48,7 @@
       }
       try {
         const undo = await O().send(a.id, v);
+        KK.repo.settings.set('outLastDest', v.dest).catch(() => {});
         KK.toast(`${R.identity(a)} を外部（${v.dest}）へ出しました${v.returnDue ? `。${v.returnDue} 戻り予定` : ''}`, { undo });
         win.close(); KK.state.set({ selectedId: a.id });
       } catch (e) { KK.toast(`出せませんでした：${e.message}`, { kind: 'danger' }); }
@@ -58,7 +60,8 @@
       if (e.target.closest('[data-out-close]')) win.close();
     });
     win.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(); } });
-    setTimeout(() => win?.querySelector('[data-field="dest"]')?.focus(), 0);
+    // 行き先が入っていれば、残りは任意なので主ボタンへ。空なら行き先へ
+    setTimeout(() => { const d = win?.querySelector('[data-field="dest"]'); if (!d) return; if (d.value) { win.querySelector('[data-submit]').focus(); KK.flash(d); } else d.focus(); }, 0);
   }
 
   /** 戻ってきた（今日の日付で戻す。取り消せる） */

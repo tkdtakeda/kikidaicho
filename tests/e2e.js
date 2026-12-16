@@ -1260,6 +1260,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   // 機器ごとの校正日を既定と変えると「備考に出ます」
   await page.fill('#calRunWin [data-field="entryDate"] [data-dt="d"]', '01'); await page.locator('#calRunWin [data-field="entryDate"] [data-dt="d"]').press('Tab'); await page.waitForTimeout(200);
   check('機器の校正日を既定と変えると「帳票の備考に出ます」と出る', (await page.locator('#calRunWin .cr-devhead, #calRunWin .cr-dev').first().textContent()).includes('備考'));
+  // キーボードだけで進める：〇×は 1 で〇、Enter で次の項目へ（〇×の行も飛ばさない）
+  await page.focus('#calRunWin tr.cr-row .cr-mark'); await page.keyboard.press('1'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  const kb = await page.evaluate(() => { const a = document.activeElement; return { ok: a.matches('#calRunWin .cr-val') && a.closest('tr').textContent.includes('厚さ 0.03'), at: a.outerHTML.slice(0, 90) + ' @ ' + (a.closest('tr')?.textContent.trim().slice(0, 20) || '') }; });
+  check('〇×で 1 → Enter で、次の項目の測定値の欄へ移る', kb.ok, kb.at);
   await shot('40-calrun');
   await page.click('#calRunWin [data-close]'); await page.waitForTimeout(500);
   check('閉じても入力は下書きに残る', await KK(() => { const K = window.KK; const r = K.repo.calruns.list().find((x) => x.sample && x.status !== 'done'); return Object.values(r.entries).some((e) => e.status === 'draft' && e.date); }));

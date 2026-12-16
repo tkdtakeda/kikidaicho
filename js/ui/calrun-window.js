@@ -79,15 +79,30 @@
   }
 
   function devHtml() {
-    if (!c.asset) return '<div class="empty"><i class="fa-solid fa-clipboard-check empty__icon"></i><p>左の一覧から機器を選んでください。</p></div>';
+    if (!c.asset) return c.run.status === 'done' ? summaryHtml() : '<div class="empty"><i class="fa-solid fa-clipboard-check empty__icon"></i><p>左の一覧から機器を選んでください。</p></div>';
     return E().deviceHtml({ run: c.run, asset: c.asset, entry: c.entry, errors: c.tried ? CR().check(c.run, c.asset, c.entry) : {}, tried: c.tried, pop: c.pop });
+  }
+
+  /** 全台が終わったとき：結果のまとめ（合否・備考に出る機器・不合格の次の一手）と帳票へ */
+  function summaryHtml() {
+    const r = c.run; const list = CR().reportAssets(r);
+    const ng = list.filter((a) => r.entries[a.id]?.result === 'fail');
+    const rem = CR().remarks(r);
+    const chip = (a) => `<button type="button" class="cr-sum__dev${r.entries[a.id]?.result === 'fail' ? ' is-ng' : ''}" data-dev="${a.id}" title="開いて確かめる・直す"><b>${esc(R.identity(a))}</b><span class="sub">${esc(R.category(a).name)}</span>${r.entries[a.id]?.result === 'fail' ? '<i class="fa-solid fa-circle-xmark"></i>' : '<i class="fa-solid fa-circle-check"></i>'}</button>`;
+    return `<div class="cr-sum">
+      <div class="cr-sum__head"><i class="fa-solid fa-flag-checkered"></i><div><b>${esc(KK.repo.locations.get(r.locationId)?.name || '')} の校正が終わりました</b><div class="sub">校正完了日 ${esc(r.completedDate)}・${list.length} 台（合格 ${list.length - ng.length}・不合格 ${ng.length}）</div></div></div>
+      <div class="cr-sum__devs">${list.map(chip).join('')}</div>
+      ${ng.length ? `<div class="cr-sum__note cr-sum__note--ng"><i class="fa-solid fa-triangle-exclamation"></i><div><b>不合格の機器が ${ng.length} 台あります</b>：${ng.map((a) => esc(R.identity(a))).join('・')}。<br>調整・修理して測り直したら、機器を開いて直し「記録し直す」を押します。外部で直すときは、機器の詳細の ⋮ から「外部へ出す」。</div></div>` : ''}
+      <div class="cr-sum__note"><i class="fa-solid fa-note-sticky"></i><div><b>帳票の備考</b>：${rem.length ? rem.map((x) => esc(x.text)).join('／') : '校正完了日と違う日に校正した機器はありません'}</div></div>
+      <div class="sub"><i class="fa-solid fa-arrow-down"></i> 右下の「帳票を出す（PDF）」で帳票にします。</div>
+    </div>`;
   }
 
   function render(focusSel) {
     const scroll = win.querySelector('.cr-dev')?.scrollTop || 0;
     const lscroll = win.querySelector('.cr-list')?.scrollTop || 0;
     win.querySelector('.floating__body').innerHTML = `${headHtml()}<div class="cr-main"><div class="cr-left">${listHtml()}</div><div class="cr-dev">${devHtml()}</div></div>`;
-    win.querySelector('.floating__foot').innerHTML = footHtml();
+    setFoot();
     win.querySelector('.cr-dev').scrollTop = scroll; const l = win.querySelector('.cr-list'); if (l) l.scrollTop = lscroll;
     win.querySelector('.floating__title').textContent = `${KK.repo.locations.get(c.run.locationId)?.name || ''} の校正`;
     if (focusSel) win.querySelector(focusSel)?.focus();
@@ -106,9 +121,20 @@
         if (st) st.outerHTML = html || ''; else if (html) row.querySelector('.cr-in').insertAdjacentHTML('beforeend', html);
       }
     }
-    win.querySelector('.floating__foot').innerHTML = footHtml();
+    setFoot();
     const item = win.querySelector(`[data-dev="${c.assetId}"]`);
     if (item) { const b = item.querySelector('.badge'); const st = CR().stateOf(c.run, c.asset); if (b && c.entry.status !== 'done') b.outerHTML = stateBadge[st]; }
+  }
+
+  /** 下の段を描き直す。主ボタンにフォーカスがあれば、描き直したあとも主ボタンに残す（Enter で続けて押せるように） */
+  let footSig = '';
+  function setFoot() {
+    const foot = win.querySelector('.floating__foot');
+    const had = foot.contains(document.activeElement) ? ['data-done', 'data-prev', 'data-report'].find((k) => document.activeElement.hasAttribute(k)) : null;
+    const html = footHtml();
+    if (foot.isConnected && footSig === html && foot.childElementCount) return; // 変わらないなら描き直さない（フォーカスの移り途中で主ボタンを消さないように）
+    foot.innerHTML = html; footSig = html;
+    if (had) (foot.querySelector(`[${had}]:not([disabled])`) || foot.querySelector('[data-done]:not([disabled])'))?.focus();
   }
 
   // ── 状態 ──
@@ -258,11 +284,11 @@
     if (t.matches('[data-entry-note]')) { c.entry.note = t.value; touch(false); return; }
     if (t.matches('[data-hdr]')) { c.run.header = { ...(c.run.header || {}), [t.dataset.hdr]: t.value }; saveSoon(); return; }
     const dr = t.closest('[data-field="runDate"]');
-    if (dr) { const d = KK.readDateInput(dr); if (KK.util.isValidDate(d)) { c.run.date = d; saveSoon(); win.querySelector('.floating__foot').innerHTML = footHtml(); } return; }
+    if (dr) { const d = KK.readDateInput(dr); if (KK.util.isValidDate(d)) { c.run.date = d; saveSoon(); setFoot(); } return; }
     const de = t.closest('[data-field="entryDate"]');
     if (de) {
       const d = KK.readDateInput(de);
-      if (KK.util.isValidDate(d)) { c.entry.date = d === c.run.date ? '' : d; touch(false); win.querySelector('.floating__foot').innerHTML = footHtml(); }
+      if (KK.util.isValidDate(d)) { c.entry.date = d === c.run.date ? '' : d; touch(false); setFoot(); }
     }
   }
   /** 入力が変わった：完了済みなら「記録し直す」が必要になる。下書きは自動で保存 */
@@ -302,12 +328,26 @@
       const b = mk.querySelector(`[data-mark="${want}"]`); if (b) { e.preventDefault(); b.click(); }
       return;
     }
-    if (mk && e.key === 'Enter') {
-      // 印を選んだら次の行へ
-      e.preventDefault();
-      const all = [...win.querySelectorAll('.cr-row .cr-val, .cr-row .cr-mark[aria-pressed="true"], .cr-row .cr-marks .cr-mark:first-child')];
-      const row = e.target.closest('tr'); const next = row?.nextElementSibling?.querySelector('.cr-val, .cr-mark');
-      (next || all[0])?.focus();
+    // Enter：測定値・〇×を上から順にたどる（〇×の行も飛ばさない）。最後まで来たら完了ボタンへ（もう一度 Enter で完了）
+    if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey && !e.isComposing && (mk || e.target.matches?.('.cr-val'))) {
+      e.preventDefault(); e.stopPropagation();
+      const stops = [];
+      win.querySelectorAll('tr.cr-row').forEach((tr) => {
+        const vals = tr.querySelectorAll('.cr-val');
+        if (vals.length) vals.forEach((v) => stops.push(v));
+        else { const m = tr.querySelector('.cr-mark[aria-pressed="true"]') || tr.querySelector('.cr-mark'); if (m) stops.push(m); }
+      });
+      const cur = mk ? stops.find((x) => mk.contains(x)) : e.target;
+      const nx = stops[stops.indexOf(cur) + 1];
+      // 描き直しで要素が入れ替わっても辿れるよう、要素ではなく探し方で覚える
+      const nextSel = nx ? `tr[data-item="${nx.closest('tr').dataset.item}"] ${nx.matches('.cr-val') ? `.cr-val[data-val="${nx.dataset.val}"]` : `.cr-mark[data-mark="${nx.dataset.mark}"]`}` : '';
+      if (e.target.matches('.cr-val')) e.target.dispatchEvent(new Event('change', { bubbles: true })); // 桁をそろえて判定を出してから移る
+      setTimeout(() => {
+        const next = nextSel && win.querySelector(nextSel);
+        if (next) { next.focus(); next.select?.(); return; }
+        const done = win.querySelector('[data-done]:not([disabled])');
+        if (done) { done.focus(); KK.flash(done); } else (win.querySelector('.cr-row.is-missing .cr-val, .cr-row.is-missing .cr-mark') || win.querySelector('[data-entry-note]'))?.focus();
+      }, 0);
     }
   }
 
