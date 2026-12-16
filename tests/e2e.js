@@ -1226,6 +1226,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('合格基準は ±・～・<= の書き方を読み取る', JSON.stringify(cb.p) === JSON.stringify(['9.998', '10.002', '24.998', '25.002', '0.003']), JSON.stringify(cb.p));
   check('平均で判定する項目は、3 回の平均の器差で判定する（25.003/24.999/25.000 → 合格）', cb.jm === 'ok', `${cb.jm} ${cb.mean}`);
   check('サンプル：終わった回（校正完了日あり）と途中の回（2 / 4 台）ができる', cb.runs === 2 && cb.done && cb.open && cb.open.done === 2 && cb.open.total === 4, JSON.stringify(cb.open));
+  const ld = await KK(() => { const K = window.KK; const l = K.repo.locations.list().find((x) => x.name === '検査第2ライン'); const d = K.calRun.lineDue(l.id); const min = K.calRun.targets(l.id).list.map((a) => K.rules.dueDate(a)).filter(Boolean).sort()[0]; return { d, min }; });
+  check('ラインの期限は対象機器で最も早い次回期限（月末）', ld.d && ld.d.due === ld.min && ld.d.due === (() => { const [y, m] = ld.d.due.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); })(), JSON.stringify(ld));
   check('校正完了日と違う日に校正した機器が備考に出る', cb.remarks.length === 1 && cb.remarks[0].includes('M-101'), cb.remarks.join(' / '));
   await page.click('.locnav__item:has-text("検査第2ライン")');
   check('ラインの見出しに「校正を続ける（2 / 4 台）」が出る', (await page.locator('[data-calrun]').textContent()).includes('2 / 4'));

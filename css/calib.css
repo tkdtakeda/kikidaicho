@@ -141,7 +141,8 @@
 .out-lead { display: flex; gap: var(--space-1); margin: 0 0 var(--space-1); padding: 6px 10px; border-radius: var(--radius-s); background: var(--color-primary-soft); color: var(--color-text-mid); font-size: var(--font-size-small); }
 .out-lead i { color: var(--color-primary); margin-top: 3px; }
 /* 高い窓（ラインの校正・帳票）を開いている間は、通知を窓の下の段（総合判定・主ボタン）より上に出す */
-body:has(.floating--tall) .toasts { bottom: 84px; }
+/* 窓が開いているときは、窓の下端のボタン（保存・閉じる）を通知で隠さない */
+body:has(.floating) .toasts { bottom: 84px; }
 /* 全台が終わったときのまとめ */
 .cr-sum { max-width: 720px; margin: var(--space-4) auto; display: flex; flex-direction: column; gap: var(--space-3); animation: crSumIn var(--motion-mid) ease-out; }
 @keyframes crSumIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -173,3 +174,8 @@ body:has(.floating--tall) .toasts { bottom: 84px; }
 .due-card > * { min-width: 0; }
 .due-card .badge { white-space: normal; max-width: 100%; }
 .due-card__date { white-space: nowrap; }
+/* ラインの期限（最も早い次回期限の月末） */
+.cr-due { white-space: nowrap; font-size: var(--font-size-small); }
+.calp-line { flex-wrap: nowrap; padding: 4px 0; }
+.calp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.calp-meta { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }

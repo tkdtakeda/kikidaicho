@@ -70,6 +70,13 @@
     /** 最後に終わった回 */
     lastDone: (locId) => repo().calruns.forLocation(locId).filter((r) => r.status === 'done').sort((a, b) => (b.completedDate || '').localeCompare(a.completedDate || ''))[0] || null,
 
+    /** ラインの期限：対象の機器のうち最も早い次回期限（月末）。{ due, days, n（その期限の台数）} 校正日の無い機器は数えない */
+    lineDue(locId, today = U.today()) {
+      const dues = run.targets(locId).list.map((a) => R().dueDate(a)).filter(Boolean).sort();
+      if (!dues.length) return null;
+      return { due: dues[0], days: U.daysBetween(today, dues[0]), n: dues.filter((d) => d === dues[0]).length };
+    },
+
     /** 始める（進行中があればそれを返す）。実施者・承認者は前の回から引き継ぐ */
     async start(locId) {
       if (KK.storage.isLoc(locId)) throw new Error('保管庫の機器は社内校正の対象外です（外部校正だけ）');

@@ -30,6 +30,7 @@
         ${fields.map((f) => `<div class="cr-hdr__f"><label>${esc(f.label)}${f.unit ? ` <span class="sub">${esc(f.unit)}</span>` : ''}</label><input class="input" data-hdr="${esc(f.id)}" value="${esc(r.header?.[f.id] ?? '')}" ${/temp|humid/.test(f.id) || f.unit ? 'inputmode="decimal"' : ''}></div>`).join('')}
         <button type="button" class="btn btn--ghost cr-hdr__add" data-hdr-add title="帳票に載せる見出しの項目を足す（例：天候・測定室）"><i class="fa-solid fa-plus"></i>項目</button>
         <span class="spacer"></span>
+        ${r.status === 'done' ? '' : lineDueHtml(CR().lineDue(r.locationId))}
         <div class="cr-hdr__prog" title="完了 ${pg.done} / ${pg.total} 台"><span class="cal-prog__bar"><i style="width:${pg.total ? Math.round((pg.done / pg.total) * 100) : 0}%"></i></span><b>${pg.done} / ${pg.total}</b> 台 完了
           ${r.status === 'done' ? `<span class="badge badge--ok"><i class="fa-solid fa-flag-checkered"></i>校正完了日 ${esc(r.completedDate)}</span>` : ''}</div>
       </div>`;
@@ -402,5 +403,15 @@
     if (first) select(first.id); else render();
   }
 
-  KK.calRunUi = { open, isOpen: () => !!win, currentRunId: () => c?.runId || null };
+  /** ラインの期限の札（最も早い次回期限。月末にそろう）。info は KK.calRun.lineDue の結果 */
+  function lineDueHtml(info) {
+    if (!info) return '';
+    const [y, m] = info.due.split('-').map(Number);
+    const ym = y === Number(KK.util.today().slice(0, 4)) ? `${m}月末` : `${y}年${m}月末`;
+    const tip = `このラインで最も早い次回期限 ${info.due}（${info.n} 台）`;
+    if (info.days < 0) return `<span class="badge badge--danger cr-due" title="${esc(tip)}"><i class="fa-solid fa-circle-exclamation"></i>${ym} 期限切れ</span>`;
+    if (info.days <= KK.rules.soonDays) return `<span class="badge badge--warn cr-due" title="${esc(tip)}"><i class="fa-solid fa-clock"></i>${ym}まで</span>`;
+    return `<span class="sub cr-due" title="${esc(tip)}">${ym}まで</span>`;
+  }
+  KK.calRunUi = { open, isOpen: () => !!win, currentRunId: () => c?.runId || null, lineDueHtml };
 })();

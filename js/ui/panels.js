@@ -82,18 +82,18 @@
       const open = KK.repo.calruns.list().filter((r) => r.status !== 'done');
       const lines = CR.lines().map((l) => {
         const list = CR.targets(l.id).list; const st = list.map((a) => KK.rules.status(a, today).key);
-        return { l, n: list.length, over: st.filter((k) => k === 'overdue').length, soon: st.filter((k) => k === 'soon' || k === 'nocal').length, last: CR.lastDone(l.id), cur: CR.current(l.id) };
-      }).sort((x, y) => (y.over - x.over) || (y.soon - x.soon) || x.l.name.localeCompare(y.l.name, 'ja'));
+        return { l, n: list.length, over: st.filter((k) => k === 'overdue').length, soon: st.filter((k) => k === 'soon' || k === 'nocal').length, last: CR.lastDone(l.id), cur: CR.current(l.id), due: CR.lineDue(l.id, today) };
+      }).sort((x, y) => (x.due?.due || '9999').localeCompare(y.due?.due || '9999') || (y.over - x.over) || x.l.name.localeCompare(y.l.name, 'ja'));
       const done = KK.repo.calruns.list().filter((r) => r.status === 'done').sort((a, b) => (b.completedDate || '').localeCompare(a.completedDate || '')).slice(0, 6);
       const progress = (r) => { const p = CR.progressWith(r); return `<span class="cal-prog"><span class="cal-prog__bar"><i style="width:${p.total ? Math.round((p.done / p.total) * 100) : 0}%"></i></span>${p.done} / ${p.total} 台</span>`; };
       return `<h3><i class="fa-solid fa-clipboard-check"></i>ラインの校正</h3>
         <div class="sub" style="margin-bottom:8px">ライン（設備）ごとに、社内校正の機器をまとめて校正します。保管庫の機器は対象外（外部校正だけ）。</div>
         ${open.length ? `<div class="panel-group"><div class="panel-group__label">進行中</div>${open.map((r) => `<div class="calp-row"><b>${esc(KK.repo.locations.get(r.locationId)?.name || '（設置先なし）')}</b>${progress(r)}
           <button class="btn btn--small btn--primary" data-calp-open="${r.locationId}"><i class="fa-solid fa-pen"></i>続ける</button></div>`).join('')}</div>` : ''}
-        <div class="panel-group"><div class="panel-group__label">ライン（期限切れ・期限間近の多い順）</div>
-          ${lines.length ? lines.map((x) => `<div class="calp-row" title="${esc(KK.repo.locations.path(x.l.id))}"><span class="calp-name">${esc(x.l.name)} <span class="sub">${x.n} 台</span></span>
-            ${x.over ? `<span class="locnav__mark is-danger" title="期限切れ"><i class="fa-solid fa-circle-exclamation"></i>${x.over}</span>` : ''}${x.soon ? `<span class="locnav__mark is-warn" title="期限間近・校正日なし"><i class="fa-solid fa-clock"></i>${x.soon}</span>` : ''}
-            <span class="sub calp-last">${x.last ? `前回 ${esc(x.last.completedDate)}` : ''}</span>
+        <div class="panel-group"><div class="panel-group__label">ライン（期限の近い順。期限はラインで最も早い機器の月末）</div>
+          ${lines.length ? lines.map((x) => `<div class="calp-row calp-line" title="${esc(KK.repo.locations.path(x.l.id))}">
+            <div class="calp-main"><span class="calp-name">${esc(x.l.name)} <span class="sub">${x.n} 台</span></span>
+              <span class="calp-meta">${KK.calRunUi?.lineDueHtml(x.due) || ''}${x.over ? `<span class="locnav__mark is-danger" title="期限切れの機器"><i class="fa-solid fa-circle-exclamation"></i>${x.over}</span>` : ''}${x.soon ? `<span class="locnav__mark is-warn" title="期限間近・校正日なしの機器"><i class="fa-solid fa-clock"></i>${x.soon}</span>` : ''}${x.last ? `<span class="sub calp-last">前回 ${esc(x.last.completedDate)}</span>` : ''}</span></div>
             <button class="btn btn--small" data-calp-open="${x.l.id}">${x.cur ? '続ける' : '校正する'}</button></div>`).join('')
             : '<div class="sub">社内校正の機器が置いてあるラインがありません。</div>'}</div>
         ${done.length ? `<div class="panel-group"><div class="panel-group__label">最近終わった校正</div>${done.map((r) => `<div class="calp-row"><span class="calp-name">${esc(KK.repo.locations.get(r.locationId)?.name || '')} <span class="sub">${esc(r.completedDate)}</span></span>
