@@ -1295,6 +1295,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('既定の様式に戻せる（通知で取り消せる）', !(await KK(() => window.KK.report.isCustom())) && (await toastText()).includes('既定の様式に戻しました'));
   const eom = await KK(() => [window.KK.rules.dueFrom('2026-11-10', 12), window.KK.rules.dueFrom('2026-01-31', 1), window.KK.rules.dueFrom('2027-12-01', 6), window.KK.rules.dueFrom('', 12)]);
   check('次回期限は、校正日に周期を足した日を含む月の末日', JSON.stringify(eom) === JSON.stringify(['2027-11-30', '2026-02-28', '2028-06-30', '']), JSON.stringify(eom));
+  const soon = await KK(() => { const R = window.KK.rules; return [R.isSoon('2026-12-31', '2026-12-01'), R.isSoon('2027-01-31', '2026-12-20'), R.isSoon('2026-11-30', '2026-12-01'), R.isSoon('2026-12-31', '2026-12-31')]; });
+  check('期限間近は、期限が今月末の機器（来月末は有効・過ぎたら期限切れ）', JSON.stringify(soon) === '[true,false,false,true]', JSON.stringify(soon));
   // 様式を複数持ち、ラインごとに選ぶ
   await page.click('#reportWin [data-tpl-more]'); await page.click('.menu >> text=写して');
   await page.fill('#rpNameWin [data-nm]', '第1ライン用'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);

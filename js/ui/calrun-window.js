@@ -410,7 +410,7 @@
     const ym = y === Number(KK.util.today().slice(0, 4)) ? `${m}月末` : `${y}年${m}月末`;
     const tip = `このラインで最も早い次回期限 ${info.due}（${info.n} 台）`;
     if (info.days < 0) return `<span class="badge badge--danger cr-due" title="${esc(tip)}"><i class="fa-solid fa-circle-exclamation"></i>${ym} 期限切れ</span>`;
-    if (info.days <= KK.rules.soonDays) return `<span class="badge badge--warn cr-due" title="${esc(tip)}"><i class="fa-solid fa-clock"></i>${ym}まで</span>`;
+    if (KK.rules.isSoon(info.due)) return `<span class="badge badge--warn cr-due" title="${esc(tip)}"><i class="fa-solid fa-clock"></i>${ym}まで</span>`;
     return `<span class="sub cr-due" title="${esc(tip)}">${ym}まで</span>`;
   }
   KK.calRunUi = { open, isOpen: () => !!win, currentRunId: () => c?.runId || null, lineDueHtml };

@@ -9,7 +9,8 @@
   const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
 
   const rules = {
-    soonDays: 30,
+    /** 期限間近：期限が今月末まで（期限は月末にそろうので、今月が期限の機器）。過ぎたものは期限切れ */
+    isSoon: (due, today = U.today()) => !!due && due >= today && due <= U.endOfMonth(today),
 
     category: (a) => R().categories.get(a.categoryId) || { name: '（分類なし）', kind: 'measure', intervalMonths: 12, fields: [] },
     kind(a) { return KK.kinds.get(rules.category(a).kind) || KK.kinds.list()[0]; },
@@ -154,7 +155,7 @@
       if (!due) return { key: 'nocal', label: '校正日なし', icon: 'fa-circle-question', cls: 'warn', rank: 3.5 };
       const days = U.daysBetween(today, due);
       if (days < 0) return { key: 'overdue', label: `期限切れ ${-days}日`, icon: 'fa-circle-exclamation', cls: 'danger', rank: 4, days };
-      if (days <= rules.soonDays) return { key: 'soon', label: days === 0 ? '今日まで' : `あと${days}日`, icon: 'fa-clock', cls: 'warn', rank: 3, days };
+      if (rules.isSoon(due, today)) return { key: 'soon', label: days === 0 ? '今日まで' : `今月末まで あと${days}日`, icon: 'fa-clock', cls: 'warn', rank: 3, days };
       return { key: 'ok', label: '有効', icon: 'fa-circle-check', cls: 'ok', rank: 2, days };
     },
     /** 親は自分と子孫（廃棄を除く）のうち最も悪い状態を示す */
