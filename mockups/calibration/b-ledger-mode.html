@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ja" data-density="standard"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="../common/mock-tokens.css"><link rel="stylesheet" href="../common/mock-base.css"><link rel="stylesheet" href="mock-calib.css">
+<script src="mock-calib.js"></script><title>案B 台帳を校正モードに｜校正の入力</title></head><body>
+<div class="app"><header class="topbar"><div class="topbar__title"><i class="fa-solid fa-ruler-combined"></i>測定機器台帳</div><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" placeholder="番号・型式で探す"></label><div class="topbar__spacer"></div><span class="topbar__mock">案B 台帳を校正モードに</span><button class="btn btn--primary"><i class="fa-solid fa-check"></i>M-002 を完了する</button></header>
+<nav class="rail"><button class="rail__btn"><i class="fa-solid fa-filter"></i></button><button class="rail__btn"><i class="fa-solid fa-sliders"></i></button></nav>
+<div class="main" style="display:flex;flex-direction:column;overflow:hidden;grid-column:3">
+  <div style="padding:10px 16px;background:var(--color-surface);display:flex;gap:12px;align-items:center"><h2 style="margin:0">第1加工ライン</h2>
+    <div class="tabs" style="display:flex;gap:4px"><button class="btn">台帳</button><button class="btn btn--primary">校正中 2/5</button></div><span class="cal-prog"><span class="cal-prog__bar"><i style="width:40%"></i></span></span></div>
+  <div class="hdr-fields"><label>校正日<input class="input" value="2026-12-16"></label><label>実施者<input class="input" value="田中"></label><label>温度 ℃<input class="input" value="20.5"></label><label>湿度 %<input class="input" value="45"></label></div>
+  <div style="flex:1;overflow:auto;padding:8px 16px" id="rows"></div>
+</div></div>
+<div class="mock-hyp">仮説：台帳の行をそのまま開いて入力すれば、新しい画面を覚えなくてよい。行の並びが台帳と同じなので迷わない。</div>
+<script>document.getElementById('rows').innerHTML = MC.devices.map((d,i)=>'<div style="border:1px solid var(--color-border);border-radius:6px;margin-bottom:6px;background:#fff"><div class="dev" style="border:0" aria-current="'+(i===1)+'"><i class="fa-solid fa-chevron-'+(i===1?'down':'right')+'"></i>'+d.cat+' <b>'+d.no+'</b> <span class="sub">'+d.model+'</span><span class="st">'+MC.badge(d)+'</span></div>'+(i===1?'<div style="padding:0 12px 8px">'+MC.table()+'</div>':'')+'</div>').join('');</script>
+</body></html>

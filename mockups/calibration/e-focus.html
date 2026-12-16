@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ja" data-density="standard"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="../common/mock-tokens.css"><link rel="stylesheet" href="../common/mock-base.css"><link rel="stylesheet" href="mock-calib.css">
+<script src="mock-calib.js"></script><title>案E 1台ずつ集中｜校正の入力</title></head><body>
+<div class="app" style="grid-template-columns:1fr"><header class="topbar"><div class="topbar__title"><i class="fa-solid fa-ruler-combined"></i>測定機器台帳</div><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" placeholder="番号・型式で探す"></label><div class="topbar__spacer"></div><span class="topbar__mock">案E 1台ずつ集中</span><button class="btn btn--primary"><i class="fa-solid fa-check"></i>完了して次（N-001）へ</button></header>
+<div class="main" style="display:flex;flex-direction:column;overflow:hidden;align-items:center">
+  <div style="display:flex;gap:4px;padding:10px" id="strip"></div>
+  <div style="width:860px;background:#fff;border:1px solid var(--color-border);border-radius:10px;padding:16px;overflow:auto;flex:1;margin-bottom:12px">
+    <h2 style="margin:0 0 4px">マイクロメータ M-002</h2><div class="sub" style="margin-bottom:8px">SM-50D・0.001 mm・校正日 2026-12-16・実施者 田中</div><div id="pts"></div></div>
+</div></div>
+<div class="mock-hyp">仮説：見るものを 1 台に絞れば、打ち間違いが減り、判定もその場で読める。</div>
+<script>document.getElementById('strip').innerHTML = MC.devices.map((d,i)=>'<span style="padding:4px 8px;border-radius:12px;background:'+(i===1?'var(--color-selected)':'#fff')+';border:1px solid var(--color-border)">'+d.no+' '+MC.badge(d)+'</span>').join('');document.getElementById('pts').innerHTML=MC.table();</script>
+</body></html>

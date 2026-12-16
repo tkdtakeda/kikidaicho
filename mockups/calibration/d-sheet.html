@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ja" data-density="standard"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="../common/mock-tokens.css"><link rel="stylesheet" href="../common/mock-base.css"><link rel="stylesheet" href="mock-calib.css">
+<script src="mock-calib.js"></script><title>案D 型式ごとの一枚シート｜校正の入力</title></head><body>
+<div class="app" style="grid-template-columns:var(--rail-width) 1fr"><header class="topbar"><div class="topbar__title"><i class="fa-solid fa-ruler-combined"></i>測定機器台帳</div><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" placeholder="番号・型式で探す"></label><div class="topbar__spacer"></div><span class="topbar__mock">案D 一枚シート</span><button class="btn btn--primary"><i class="fa-solid fa-check"></i>マイクロメータ 2 台を完了する</button></header>
+<nav class="rail"><button class="rail__btn" aria-pressed="true"><i class="fa-solid fa-clipboard-check"></i></button></nav>
+<div class="main" style="display:flex;flex-direction:column;overflow:hidden">
+  <div class="hdr-fields"><b style="align-self:center">第1加工ライン</b><label>校正日<input class="input" value="2026-12-16"></label><label>実施者<input class="input" value="田中"></label><label>温度 ℃<input class="input" value="20.5"></label></div>
+  <div style="display:flex;gap:4px;padding:8px 16px"><button class="btn btn--primary">マイクロメータ 2</button><button class="btn">ノギス 2</button><button class="btn">すきまゲージ 1</button></div>
+  <div style="flex:1;overflow:auto;padding:0 16px"><table class="pts"><thead><tr><th>項目</th><th>基準値</th><th>合格基準</th><th>M-001 (1)</th><th>(2)</th><th>(3)</th><th>M-002 (1)</th><th>(2)</th><th>(3)</th><th>標準器</th></tr></thead><tbody id="sheet"></tbody></table></div>
+</div></div>
+<div class="mock-hyp">仮説：同じ型式は同じ項目。列に機器を並べれば、同じ標準器を当てたまま横に打ち進められ、最も速い。</div>
+<script>document.getElementById('sheet').innerHTML = MC.points.map(p=>'<tr><td>'+p.name+'</td><td>'+(p.nom||'')+'</td><td>'+(p.spec||'〇×')+'</td>'+[0,1].map(()=>p.kind==='ox'?'<td colspan=3><span class="oxbtn"><b class="on">〇</b><b>×</b><b>－</b></span></td>':'<td><input></td><td><input></td><td><input></td>').join('')+'<td>'+(p.std||'')+'</td></tr>').join('');</script>
+</body></html>

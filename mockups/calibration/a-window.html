@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja" data-density="standard"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="../common/mock-tokens.css"><link rel="stylesheet" href="../common/mock-base.css"><link rel="stylesheet" href="mock-calib.css">
+<script src="mock-calib.js"></script><title>案A 窓で進める｜校正の入力</title></head><body>
+<div class="app"><header class="topbar"><div class="topbar__title"><i class="fa-solid fa-ruler-combined"></i>測定機器台帳</div><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" placeholder="番号・型式で探す"></label><div class="topbar__spacer"></div><span class="topbar__mock">案A 窓で進める</span><button class="btn btn--primary"><i class="fa-solid fa-plus"></i>第1加工ライン に登録する</button></header>
+<nav class="rail"><button class="rail__btn"><i class="fa-solid fa-filter"></i></button><button class="rail__btn"><i class="fa-solid fa-sliders"></i></button><div class="rail__sep"></div><button class="rail__btn" aria-pressed="true" title="ラインの校正"><i class="fa-solid fa-clipboard-check"></i><span class="dot">1</span></button><button class="rail__btn"><i class="fa-solid fa-shapes"></i></button></nav>
+<div class="main" style="display:flex;flex-direction:column;overflow:hidden">
+  <div style="padding:12px 16px;background:var(--color-surface);display:flex;gap:12px;align-items:baseline"><h2 style="margin:0">第1加工ライン</h2><span class="sub">製造部 › 加工課</span>
+    <button class="btn" style="margin-left:auto"><i class="fa-solid fa-clipboard-check"></i>このラインを校正する（社内 5 台）</button></div>
+  <div class="table-wrap" style="opacity:.55;padding:12px">（台帳の表：この上に窓が重なる。窓は動かせ、開いたまま台帳も触れる）</div>
+</div></div>
+<section class="floating" style="left:120px;top:90px;width:1060px;height:620px;display:flex;flex-direction:column">
+  <header class="floating__head"><i class="fa-solid fa-clipboard-check"></i><b>第1加工ライン の校正</b><span class="cal-prog" style="margin-left:12px"><span class="cal-prog__bar"><i style="width:40%"></i></span>2 / 5 台 完了</span><span style="flex:1"></span><button class="btn btn--ghost btn--icon"><i class="fa-solid fa-xmark"></i></button></header>
+  <div class="hdr-fields"><label>校正日（既定）<input class="input" value="2026-12-16"></label><label>実施者<input class="input" value="田中"></label><label>承認者<input class="input"></label><label>温度 ℃<input class="input" value="20.5"></label><label>湿度 %<input class="input" value="45"></label><button class="btn btn--ghost" style="align-self:end"><i class="fa-solid fa-plus"></i>項目</button></div>
+  <div style="display:flex;flex:1;min-height:0">
+    <div style="width:230px;border-right:1px solid var(--color-border);overflow:auto" id="devs"></div>
+    <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+      <div class="sec-title">マイクロメータ <b>M-002</b> <span class="sub">SM-50D・最小表示量 0.001 mm</span><span style="flex:1"></span><span class="sub">回数</span><button class="btn btn--ghost btn--icon"><i class="fa-solid fa-minus"></i></button><b>3</b><button class="btn btn--ghost btn--icon"><i class="fa-solid fa-plus"></i></button></div>
+      <div style="flex:1;overflow:auto;padding:0 12px" id="pts"></div>
+      <footer class="floating__foot"><span class="sub">校正日 2026-12-16（既定どおり）　総合判定：<b class="ok">入力中</b></span><span style="flex:1"></span><button class="btn">前の機器</button><button class="btn btn--primary"><i class="fa-solid fa-check"></i>M-002 を完了して次へ</button></footer>
+    </div>
+  </div>
+</section>
+<div class="mock-hyp">仮説：台帳を離れずに窓で進めれば、校正中に機器の詳細・標準器の期限も台帳で確かめられる。左の機器の列で進み具合が常に見える。</div>
+<script>document.getElementById('devs').innerHTML = MC.devices.map((d,i)=>'<button class="dev" aria-current="'+(i===1)+'">'+d.no+' <span class="sub">'+d.cat+'</span><span class="st">'+MC.badge(d)+'</span></button>').join('');document.getElementById('pts').innerHTML = MC.table();</script>
+</body></html>

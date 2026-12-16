@@ -1,0 +1,25 @@
+/* ── 校正の入力（モック共通の部品） ── */
+.cal-prog { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); color: var(--color-text-sub); }
+.cal-prog__bar { width: 120px; height: 6px; border-radius: 3px; background: var(--color-surface-sub); overflow: hidden; }
+.cal-prog__bar i { display: block; height: 100%; background: var(--color-primary); }
+.dev { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px var(--space-3); border: 0; background: none; text-align: left; cursor: pointer; border-bottom: 1px solid var(--color-border); }
+.dev[aria-current="true"] { background: var(--color-selected); box-shadow: inset 3px 0 0 var(--color-primary); font-weight: 600; }
+.dev .st { margin-left: auto; }
+.pts { border-collapse: collapse; width: 100%; font-size: var(--font-size-body); }
+.pts th, .pts td { border-bottom: 1px solid var(--color-border); padding: 4px 6px; text-align: left; white-space: nowrap; }
+.pts th { background: var(--color-surface-sub); font-weight: 600; font-size: var(--font-size-small); position: sticky; top: 0; }
+.pts td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pts input { width: 72px; padding: 2px 4px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-s); text-align: right; }
+.pts .ok { color: var(--color-ok); font-weight: 600; }
+.pts .ng { color: var(--color-danger); font-weight: 600; background: var(--color-danger-soft); }
+.oxbtn { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: var(--radius-s); overflow: hidden; }
+.oxbtn b { padding: 1px 8px; font-weight: 600; border-right: 1px solid var(--color-border); }
+.oxbtn b:last-child { border-right: 0; }
+.oxbtn b.on { background: var(--color-ok-soft); color: var(--color-ok); }
+.std-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 10px; background: var(--color-kind-standard-soft); color: var(--color-kind-standard); font-size: var(--font-size-small); }
+.std-chip.is-measure { background: var(--color-primary-soft); color: var(--color-primary); }
+.hdr-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+.hdr-fields label { display: flex; flex-direction: column; font-size: var(--font-size-small); color: var(--color-text-sub); }
+.hdr-fields input { width: 110px; }
+.sec-title { font-weight: 600; padding: var(--space-2) var(--space-3); display: flex; align-items: center; gap: var(--space-2); }
+.mock-hyp { position: fixed; right: 12px; bottom: 12px; max-width: 360px; background: #fffbe8; border: 1px solid #e8d48a; padding: 8px 10px; border-radius: 6px; font-size: 12px; box-shadow: var(--shadow-pop); }
