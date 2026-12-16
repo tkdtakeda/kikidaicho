@@ -62,6 +62,12 @@
       target.setUTCDate(Math.min(d, last));
       return target.toISOString().slice(0, 10);
     },
+    /** その月の末日（2027-11-10 → 2027-11-30） */
+    endOfMonth(iso) {
+      if (!iso) return '';
+      const [y, m] = iso.split('-').map(Number);
+      return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    },
     daysBetween(fromIso, toIso) {
       return Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 86400000);
     },

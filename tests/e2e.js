@@ -1291,6 +1291,22 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await shot('42-report-design');
   await page.click('#reportWin [data-reset]'); await page.waitForTimeout(300);
   check('既定の様式に戻せる（通知で取り消せる）', !(await KK(() => window.KK.report.isCustom())) && (await toastText()).includes('既定の様式に戻しました'));
+  const eom = await KK(() => [window.KK.rules.dueFrom('2026-11-10', 12), window.KK.rules.dueFrom('2026-01-31', 1), window.KK.rules.dueFrom('2027-12-01', 6), window.KK.rules.dueFrom('', 12)]);
+  check('次回期限は、校正日に周期を足した日を含む月の末日', JSON.stringify(eom) === JSON.stringify(['2027-11-30', '2026-02-28', '2028-06-30', '']), JSON.stringify(eom));
+  // 様式を複数持ち、ラインごとに選ぶ
+  await page.click('#reportWin [data-tpl-more]'); await page.click('.menu >> text=写して');
+  await page.fill('#rpNameWin [data-nm]', '第1ライン用'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('様式を写して新しい様式を作ると、その様式に切り替わり、窓の題に名前が出る', (await KK(() => window.KK.report.list().map((t) => t.name))).includes('第1ライン用') &&
+    (await page.textContent('#reportWin .floating__title')).includes('第1ライン用'));
+  await page.click('#reportWin [data-tpl-assign]'); await page.waitForTimeout(300);
+  const lineTpl = await KK(() => { const K = window.KK; const r = K.repo.calruns.list().find((x) => K.repo.locations.get(x.locationId).name === '検査第1ライン'); return K.report.template(K.report.forLoc(r.locationId)).name; });
+  check('「〇〇 の様式にする」で、そのラインの帳票の様式が決まる', lineTpl === '第1ライン用', lineTpl);
+  await page.click('#reportWin [data-tpl-more]'); await page.click('.menu >> text=この様式を消す'); await page.waitForTimeout(300);
+  const tplDel = await KK(() => ({ n: window.KK.report.list().length, sel: document.querySelector('#reportWin [data-tpl]').value }));
+  check('様式を消すと標準の様式に戻り、ラインの割り当ても外れる', tplDel.n === 1 && tplDel.sel === 'rpt-main', JSON.stringify(tplDel));
+  await page.locator(".toast__undo").last().click(); await page.waitForTimeout(300);
+  const tplBack = await KK(() => { const K = window.KK; const r = K.repo.calruns.list().find((x) => K.repo.locations.get(x.locationId).name === '検査第1ライン'); return { n: K.report.list().length, line: K.report.template(K.report.forLoc(r.locationId)).name }; });
+  check('消した様式は通知の「元に戻す」で、ラインの割り当てごと戻る', tplBack.n === 2 && tplBack.line === '第1ライン用', JSON.stringify(tplBack));
   await page.click('#reportWin [data-close]');
   // 戻り予定を過ぎた知らせ・戻り予定を変える・校正の回の一覧
   await page.click('.locnav__item:has-text("保管庫")'); await page.waitForTimeout(200);

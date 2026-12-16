@@ -22,7 +22,7 @@
     async exportJson() {
       const data = await KK.repo.dumpAll();
       const attachments = await Promise.all(data.attachments.map(async (x) => ({ ...x, blob: undefined, dataUrl: await blobToDataUrl(x.blob) })));
-      const doc = { format: FORMAT, version: VERSION, schemaVersion: KK.repo.settings.get('schemaVersion', 1), units: KK.units.list(), resSteps: KK.num.steps(), calHeaderFields: KK.calRun.headerFields(), kinds: KK.kindFields.dump(), exportedAt: new Date().toISOString(), ...data, attachments };
+      const doc = { format: FORMAT, version: VERSION, schemaVersion: KK.repo.settings.get('schemaVersion', 1), units: KK.units.list(), resSteps: KK.num.steps(), calHeaderFields: KK.calRun.headerFields(), reportByLoc: KK.repo.settings.get('reportByLoc', {}), kinds: KK.kindFields.dump(), exportedAt: new Date().toISOString(), ...data, attachments };
       const blob = new Blob([JSON.stringify(doc)], { type: 'application/json' });
       const name = `測定機器台帳_${KK.util.today()}.json`;
       const a = document.createElement('a');
@@ -54,6 +54,7 @@
       if (Array.isArray(doc.resSteps) && doc.resSteps.length) await KK.repo.settings.set('resSteps', doc.resSteps.map(String));
       // ラインの校正の見出しの項目（実施者・温度など。足した項目も）
       if (Array.isArray(doc.calHeaderFields) && doc.calHeaderFields.length) await KK.repo.settings.set('calHeaderFields', doc.calHeaderFields);
+      if (doc.reportByLoc && typeof doc.reportByLoc === 'object') await KK.repo.settings.set('reportByLoc', doc.reportByLoc);
       await KK.storage.ensure();
       return { before, assets: doc.assets.length, exportedAt: doc.exportedAt };
     },

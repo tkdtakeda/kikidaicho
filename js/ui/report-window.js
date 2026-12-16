@@ -47,6 +47,7 @@
       <label class="rp-bar__run"><i class="fa-solid fa-clipboard-check"></i>
         <select class="input" data-run aria-label="どの校正の帳票か">${runs.length ? runs.map((x) => `<option value="${x.id}" ${x.id === c.runId ? 'selected' : ''}>${esc(KK.calRun.title(x))}</option>`).join('') : '<option value="">（完了した校正がまだありません）</option>'}</select></label>
       ${r && r.status !== 'done' ? '<span class="badge badge--warn" title="完了した機器だけを載せています"><i class="fa-solid fa-hourglass-half"></i>途中の回（完了した機器だけ）</span>' : ''}
+      ${tplHtml(r)}
       <span class="spacer"></span>
       <div class="seg" role="group" aria-label="表示の大きさ">
         <button type="button" class="seg__btn" data-zoom="fit" aria-pressed="${c.zoom === 'fit'}" title="幅に合わせる"><i class="fa-solid fa-left-right"></i></button>
@@ -55,6 +56,60 @@
       <button type="button" class="btn ${c.design ? 'btn--primary-soft' : ''}" data-design aria-pressed="${c.design}" title="ページのセルを押して直す"><i class="fa-solid fa-pen-ruler"></i>${c.design ? '様式を直し終える' : '様式を直す'}</button>
     </div>`;
   }
+  /** 様式を選ぶ欄。ラインの様式と違う様式を見ているときだけ「このラインの様式にする」を出す（黙って変えない） */
+  function tplHtml(r) {
+    const list = RP().list();
+    const lineTpl = r ? RP().forLoc(r.locationId) : '';
+    const loc = r ? KK.repo.locations.get(r.locationId)?.name || '' : '';
+    return `<label class="rp-bar__tpl"><i class="fa-solid fa-table-cells" title="様式"></i>
+        <select class="input" data-tpl aria-label="様式">${list.map((t) => `<option value="${t.id}" ${t.id === c.tplId ? 'selected' : ''}>${esc(t.name)}${t.id === lineTpl && r ? '（このライン）' : ''}</option>`).join('')}</select></label>
+      <button type="button" class="btn btn--ghost btn--icon" data-tpl-more title="様式を写す・名前を変える・消す"><i class="fa-solid fa-ellipsis-vertical"></i></button>
+      ${r && lineTpl !== c.tplId ? `<button type="button" class="btn btn--small" data-tpl-assign title="${esc(loc)} の帳票は、次からこの様式で出します"><i class="fa-solid fa-thumbtack"></i>${esc(loc)} の様式にする</button>` : ''}`;
+  }
+  /** 名前を聞く小さな窓 */
+  function askName(title, value) {
+    return new Promise((resolve) => {
+      let done = false;
+      const w = KK.floating({ id: 'rpNameWin', title, icon: 'fa-i-cursor', width: 380,
+        body: `<div class="field"><label>様式の名前</label><input class="input" data-nm value="${esc(value)}"></div>`,
+        foot: '<button type="button" class="btn" data-x>閉じる</button><button type="button" class="btn btn--primary" data-ok><i class="fa-solid fa-check"></i>決める</button>',
+        onClose: () => { if (!done) resolve(null); } });
+      const ok = () => { done = true; const v = w.querySelector('[data-nm]').value.trim(); w.close(); resolve(v || null); };
+      w.addEventListener('click', (e) => { if (e.target.closest('[data-ok]')) ok(); if (e.target.closest('[data-x]')) w.close(); });
+      w.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ok(); } });
+      setTimeout(() => { const i = w.querySelector('[data-nm]'); i.focus(); i.select(); }, 0);
+    });
+  }
+  async function switchTpl(id) {
+    await flushSave();
+    c.tplId = id; c.tpl = RP().template(id); c.sel = null;
+    render(); KK.flash(win.querySelector('.rp-pages'));
+  }
+  async function tplMenu(btn) {
+    const isMain = c.tplId === RP().MAIN;
+    KK.menu(btn, [
+      { icon: 'fa-copy', label: 'この様式を写して新しい様式を作る', run: async () => {
+        const nm = await askName('新しい様式', `${c.tpl.name}（写し）`); if (!nm || !win) return;
+        await flushSave(); const id = await RP().duplicate(c.tplId, nm);
+        await switchTpl(id); c.design = true; render();
+        KK.toast(`様式「${nm}」を作りました。セルを押して直せます`, { kind: 'ok' });
+      } },
+      { icon: 'fa-i-cursor', label: '名前を変える', run: async () => {
+        const nm = await askName('様式の名前を変える', c.tpl.name); if (!nm || !win) return;
+        try { await flushSave(); const undo = await RP().rename(c.tplId, nm); c.tpl = RP().template(c.tplId); render(); KK.toast(`名前を「${nm}」にしました`, { undo: async () => { await undo(); if (c) { c.tpl = RP().template(c.tplId); render(); } } }); } catch (e) { KK.toast(e.message, { kind: 'warn' }); }
+      } },
+      { sep: true },
+      { icon: 'fa-trash-can', label: 'この様式を消す', danger: true, disabled: isMain, reason: isMain ? '標準の様式は消せません（中身は「既定の様式に戻す」で戻せます）' : '', run: async () => {
+        const id = c.tplId; const name = c.tpl.name; const n = RP().usage(id);
+        try {
+          clearTimeout(saveTimer); saveTimer = null;
+          const undo = await RP().remove(id); await switchTpl(RP().MAIN);
+          KK.toast(`様式「${name}」を消しました${n ? `（使っていた ${n} ラインは標準の様式に戻ります）` : ''}`, { kind: 'warn', undo: async () => { await undo(); if (c) await switchTpl(id); } });
+        } catch (e) { KK.toast(e.message, { kind: 'warn' }); }
+      } }
+    ]);
+  }
+
   function pagesHtml() {
     const data = dataOf();
     const out = RP().renderPages(c.tpl, data, { design: c.design });
@@ -114,7 +169,7 @@
       ${sec('row', 'fa-grip-lines', '選んだ行', rowBody, !!row)}
       ${sec('bands', 'fa-layer-group', '帯（繰り返しの単位）', bandsBody, false)}
       ${sec('paper', 'fa-file', '用紙と列の幅', paperBody, false)}
-      <div class="rp-side__foot"><button type="button" class="btn btn--small btn--danger-ghost" data-reset ${RP().isCustom() ? '' : 'disabled title="既定の様式のままです"'}><i class="fa-solid fa-rotate-left"></i>既定の様式に戻す</button></div>
+      <div class="rp-side__foot"><button type="button" class="btn btn--small btn--danger-ghost" data-reset ${RP().isCustom(c.tplId) ? '' : 'disabled title="既定の様式のままです"'}><i class="fa-solid fa-rotate-left"></i>既定の様式に戻す</button></div>
     </div>`;
   }
   function seg(key, opts, cur) {
@@ -128,6 +183,7 @@
   function render(focusSel) {
     const pagesBox = win.querySelector('.rp-main');
     const scroll = pagesBox?.scrollTop || 0; const sideScroll = win.querySelector('.rp-side')?.scrollTop || 0;
+    win.querySelector('.floating__title').textContent = `帳票（${c.tpl.name || '社内校正記録表'}）`;
     win.querySelector('.floating__body').innerHTML = `${toolbarHtml()}<div class="rp-wrap ${c.design ? 'is-design' : ''}"><div class="rp-main">${pagesHtml()}</div>${c.design ? sideHtml() : ''}</div>`;
     const main = win.querySelector('.rp-main'); main.scrollTop = scroll;
     const side = win.querySelector('.rp-side'); if (side) side.scrollTop = sideScroll;
@@ -179,6 +235,13 @@
   function onClick(e) {
     const t = e.target;
     if (t.closest('[data-print]')) { print(); return; }
+    if (t.closest('[data-tpl-more]')) { tplMenu(t.closest('[data-tpl-more]')); return; }
+    if (t.closest('[data-tpl-assign]')) {
+      const r = KK.repo.calruns.get(c.runId); if (!r) return;
+      const prev = RP().forLoc(r.locationId); const loc = KK.repo.locations.get(r.locationId)?.name || '';
+      RP().setForLoc(r.locationId, c.tplId).then(() => { render(); KK.toast(`${loc} の帳票は「${c.tpl.name}」で出します`, { undo: async () => { await RP().setForLoc(r.locationId, prev); if (c) render(); } }); });
+      return;
+    }
     if (t.closest('[data-design]')) { c.design = !c.design; if (!c.design) flushSave(); render(); return; }
     const z = t.closest('[data-zoom]'); if (z) { c.zoom = z.dataset.zoom; render(); return; }
     if (!c.design) return;
@@ -215,7 +278,8 @@
       changed({ full: true }); return;
     }
     if (t.closest('[data-reset]')) {
-      RP().reset().then((undo) => { c.tpl = RP().template(); c.sel = null; render(); KK.toast('既定の様式に戻しました', { undo: async () => { await undo(); if (c) { c.tpl = RP().template(); render(); } } }); });
+      clearTimeout(saveTimer); saveTimer = null;
+      RP().reset(c.tplId).then((undo) => { c.tpl = RP().template(c.tplId); c.sel = null; render(); KK.toast('既定の様式に戻しました', { undo: async () => { await undo(); if (c) { c.tpl = RP().template(c.tplId); render(); } } }); });
     }
   }
   function onInput(e) {
@@ -229,7 +293,14 @@
   }
   function onChange(e) {
     const t = e.target;
-    if (t.matches('[data-run]')) { c.runId = t.value; render(); KK.flash(win.querySelector('.rp-pages')); return; }
+    if (t.matches('[data-tpl]')) { switchTpl(t.value); return; }
+    if (t.matches('[data-run]')) {
+      // 回を変えたら、そのラインの様式に切り替える
+      c.runId = t.value; const r = KK.repo.calruns.get(c.runId);
+      const id = r ? RP().forLoc(r.locationId) : c.tplId;
+      if (id !== c.tplId) { switchTpl(id); return; }
+      render(); KK.flash(win.querySelector('.rp-pages')); return;
+    }
     // 用紙・列の幅を入れ終えたら、合計などの表示を直す
     if (t.matches('[data-colw], [data-margin]')) render(`[data-${t.matches('[data-colw]') ? 'colw' : 'margin'}="${t.dataset.colw ?? t.dataset.margin}"]`);
   }
@@ -239,7 +310,7 @@
     await flushSave();
     const data = dataOf(); if (!data.devices.length) return;
     const out = RP().renderPages(c.tpl, data, { design: false });
-    const name = `校正記録_${data.loc?.name || ''}_${data.run.completedDate || KK.calRun.completedDateOf(data.run) || KK.util.today()}`;
+    const name = `${c.tpl.name || '校正記録'}_${data.loc?.name || ''}_${data.run.completedDate || KK.calRun.completedDateOf(data.run) || KK.util.today()}`;
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(f);
@@ -258,8 +329,10 @@
   function open(opt = {}) {
     const runs = runsWithDone();
     const runId = opt.runId || (runs[0]?.id || '');
-    if (win) { c.runId = runId || c.runId; c.design = opt.design ?? c.design; render(); KK.flash(win); return; }
-    c = { runId, tpl: RP().template(), design: !!opt.design, sel: null, zoom: 'fit', open: {}, lastCount: 0, lastWarn: [] };
+    const r0 = KK.repo.calruns.get(runId);
+    const tplId = r0 ? RP().forLoc(r0.locationId) : RP().MAIN;
+    if (win) { c.runId = runId || c.runId; c.design = opt.design ?? c.design; if (tplId !== c.tplId) { switchTpl(tplId); } else render(); KK.flash(win); return; }
+    c = { runId, tplId, tpl: RP().template(tplId), design: !!opt.design, sel: null, zoom: 'fit', open: {}, lastCount: 0, lastWarn: [] };
     win = KK.floating({ id: 'reportWin', title: '帳票（社内校正記録表）', icon: 'fa-file-pdf', width: 1240, body: '', foot: ' ',
       onClose: () => { flushSave(); win = null; window.removeEventListener('resize', fitZoom); setTimeout(() => { c = null; }, 0); } });
     win.classList.add('floating--tall');

@@ -132,7 +132,9 @@
       return p ? rules.calDate(p) : '';
     },
     isCalInherited: (a) => !a.lastCalDate && !!rules.calDate(a),
-    dueDate(a) { const d = rules.calDate(a); return d ? U.addMonths(d, rules.interval(a)) : ''; },
+    /** 校正日と周期から次回期限を出す。期限はその月の末日にそろえる（2027-11-10 → 2027-11-30） */
+    dueFrom(calDate, months) { return calDate ? U.endOfMonth(U.addMonths(calDate, months)) : ''; },
+    dueDate(a) { return rules.dueFrom(rules.calDate(a), rules.interval(a)); },
 
     /** 個体単体の状態 */
     status(a, today = U.today()) {

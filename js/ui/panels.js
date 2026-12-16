@@ -101,7 +101,7 @@
           <button class="btn btn--small" data-calp-report="${r.id}"><i class="fa-solid fa-file-pdf"></i>帳票</button></div>`).join('')}</div>` : ''}
         ${KK.repo.calruns.list().length ? `<div class="panel-group"><button class="btn btn--block" data-calp-list><i class="fa-solid fa-list"></i>校正の回をすべて見る（${KK.repo.calruns.list().length} 回）</button></div>` : ''}
         <div class="panel-group"><button class="btn btn--block" data-calp-tpl><i class="fa-solid fa-pen-ruler"></i>帳票の様式を直す</button>
-          <div class="sub">ページのセルを押して直します。{管理番号}・{測定値} などの変数が使えます（いまは${KK.report.isCustom() ? '直した様式' : '既定の様式'}）</div></div>`;
+          <div class="sub">ページのセルを押して直します。{管理番号}・{測定値} などの変数が使えます（様式 ${KK.report.list().length} つ。ラインごとに選べます）</div></div>`;
     },
     wire(el) {
       el.addEventListener('click', (e) => {

@@ -103,7 +103,12 @@
     }
     /** 期限までの残り日数を指定して前回校正日を作る（負なら期限切れ） */
     function calForDaysLeft(intervalMonths, daysLeft) {
-      const due = new Date(Date.parse(today) + daysLeft * 86400000).toISOString().slice(0, 10);
+      // 期限は月末にそろうので、狙いの日を含む月の末日が期限になるように校正日を作る（期限切れの例は前の月へずらす）
+      let due = new Date(Date.parse(today) + daysLeft * 86400000).toISOString().slice(0, 10);
+      // 狙いに近い月末を選ぶ：期限切れの例は今日より前の月末、まだ先の例は今日以降で狙いに近い方
+      const prev = U.addMonths(due, -1);
+      if (daysLeft < 0 ? U.endOfMonth(due) >= today
+        : U.endOfMonth(prev) >= today && Date.parse(U.endOfMonth(due)) - Date.parse(due) > Date.parse(due) - Date.parse(U.endOfMonth(prev))) due = prev;
       return U.addMonths(due, -intervalMonths);
     }
     function asset(a) {
@@ -224,7 +229,7 @@
       b.asset({ categoryId: 'cat-calmicro', locationId: room, serial: 'CM55102', model: 'CM-25 基準棒付', maker: 'サンプル精機', daysLeft: 35, props: { stdName: '校正用マイクロメータ①', range: '0-25 mm' } });
       b.asset({ categoryId: 'cat-calfeeler', locationId: room, serial: 'TG-7781', model: 'CF-100 校正用すきまゲージ', maker: 'サンプルゲージ', daysLeft: 280, props: { stdName: '校正用すきまゲージ①' } });
       // 標準器名を入れていない標準器（移し替えた直後の状態の例）。表では製造番号を出し、「標準器名 未入力」で絞り込める
-      b.asset({ categoryId: 'cat-calfeeler', locationId: room, serial: 'TG-8102', model: 'CF-050 校正用すきまゲージ', maker: 'サンプルゲージ', daysLeft: -20, note: '外部校正に出し忘れ。期限切れの間に使った記録がある' });
+      b.asset({ categoryId: 'cat-calfeeler', locationId: room, serial: 'TG-8102', model: 'CF-050 校正用すきまゲージ', maker: 'サンプルゲージ', daysLeft: -75, note: '外部校正に出し忘れ。期限切れの間に使った記録がある' });
       return b.out;
     }
   });
@@ -304,9 +309,11 @@
         'cat-calmicro': ['BS-210455-02', 'BS-210455-20']
       };
       const ops = [];
+      // 期限切れの標準器（TG-8102）は、その期限より後に校正したすきまゲージに付ける（期限切れ中の使用の例）
+      const expired = bySerial('TG-8102'); const expiredDue = expired ? KK.rules.dueDate(expired) : '';
       repo.assets.list().filter((a) => a.sample && a.lastCalDate).forEach((a) => {
         let serials = plan[a.categoryId];
-        if (a.categoryId === 'cat-feeler') serials = [KK.util.daysBetween(a.lastCalDate, KK.util.today()) < 20 ? 'TG-8102' : 'TG-7781'];
+        if (a.categoryId === 'cat-feeler') serials = [expiredDue && a.lastCalDate > expiredDue ? 'TG-8102' : 'TG-7781'];
         if (!serials) return;
         const ids = serials.map(bySerial).filter(Boolean).map((s) => s.id);
         if (!ids.length) return;

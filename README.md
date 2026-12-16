@@ -72,6 +72,7 @@
   - 保管庫へ戻すと保管中になり、保管庫では別の項目で見分ける分類はラインで見分ける項目の値を外す
 - **校正の記録**（`js/domain/calrec.js`）：校正区分・校正会社・結果は記録ごとに持つ（機器の校正区分は定期校正の区分のまま）
   - 目的 `purpose`：`periodic` 定期校正／`verify` 精度確認（社内校正の機器を突発的に外部へ出すなど）
+  - 次回期限は保存せず、`KK.rules.dueFrom(校正日, 周期)` で毎回求める。校正日 + 周期の日を含む月の末日（2026-11-10 + 12 か月 → 2027-11-30）。標準器の「校正時に有効か」も同じ期限で判定する
   - `updatesDue`：期限の起点にするか。定期校正は常に true、精度確認は既定 false（記録ごとに選ぶ）。false の記録は前回校正日・次回期限・標準器の有効性の判定に使わない（`KK.trace.dueCalibrations`）
   - 最新の校正記録が不合格なら札を出す（`KK.calRecord.failOf`）。直前の社内校正と使用標準器を調査の起点として示す
   - 成績書は `attachments.eventId` で記録に結び付ける。記録の入力で作った記録（`source: 'record'`）は消せ、前回校正日を動かしていれば戻す
@@ -110,7 +111,7 @@
   - **総合判定**は自動（すべて〇・－なら合格、×が 1 つでもあれば不合格）。**校正完了日**は全台が終わった時点で、機器の校正日のうち最も遅い日。違う日の機器は帳票の備考に出す（`KK.calRun.remarks`）
   - 標準器は**測定点ごと**に結び付け、**校正日の時点で**期限切れ・保管庫・外部に出している物は選べない（`KK.trace.unusableReason`）。測定機器を標準器にしたときの記録の名前は「ライン名－管理番号」
   - 見出しの項目は meta の `calHeaderFields`（足せる。バックアップに含む）。日付・実施者・承認者は次の回に引き継ぐ
-  - **帳票**（`reports` の `rpt-main`。無ければ既定の様式）：ブロック式。帯 `page`／`device`（機器ごとに繰り返し）／`point`（測定点の行）／`remarks`（ページの余りを埋める）／`footer`。行 `{ h(mm), cells[{ t, span, align, valign, bold, size(pt), border, bg }] }`、列の格子 `cols`（mm）。変数は `KK.reportVars`（登録簿）。**機器 1 台はページで分けない**（`KK.report.paginate`）。PDF は印刷の窓（「PDF に保存」）で出す
+  - **帳票**（`reports`。標準は `rpt-main`（無ければ既定の様式）、ほかは写して作った様式 `rpt-…`（`name`・`order`）。ラインごとの様式は設定 `reportByLoc`（`{ 設置先id: 様式id }`。無ければ標準）。`KK.report.list/duplicate/rename/remove/forLoc/setForLoc`）：ブロック式。帯 `page`／`device`（機器ごとに繰り返し）／`point`（測定点の行）／`remarks`（ページの余りを埋める）／`footer`。行 `{ h(mm), cells[{ t, span, align, valign, bold, size(pt), border, bg }] }`、列の格子 `cols`（mm）。変数は `KK.reportVars`（登録簿）。**機器 1 台はページで分けない**（`KK.report.paginate`）。PDF は印刷の窓（「PDF に保存」）で出す
 - **外部に出す**（`js/domain/outside.js`）：戻り予定を過ぎると `KK.rules.status` が `late`（日数）を返し、札を警告色にする。状態 `out` と `out{ date, dest, destId, returnDue, purpose, note, prevState }`。構成の子も一緒に出す。戻すと `prevState` に戻る。外部に出している間は割り当て・標準器・ラインの校正から外れる
 
 | ストア | 内容 |
@@ -123,7 +124,7 @@
 | `models` | 型式（categoryId, modelNo, name, makerId, range{min,max}, unit, resolution, props{}） |
 | `companies` | 会社（name, short, phone, address, url, accreditation, contacts[], props{}） |
 | `calruns` | ラインの校正の回（上を参照） |
-| `reports` | 帳票の様式（`rpt-main`） |
+| `reports` | 帳票の様式（`rpt-main` と写して作った様式） |
 | `meta` | 設定（画面の状態、前回の書き出し日、単位の選択肢 `units`、最小表示量の候補 `resSteps`、写真・書類の種類 `attachKinds`、大分類の共通項目 `kindDefs` など） |
 
 サンプルの記録には `sample: true` が付き、これを手がかりにサンプルだけを消す。
@@ -270,7 +271,8 @@ CDN に届かない環境では、`FA_DIR` に `@fortawesome/fontawesome-free` �
 | 項目の削除 | decided | 自分で足した項目だけ「項目を削除」（危険色・元に戻す付き。値は機器に残る）。最初からある項目は「使わない」だけ |
 | Edge の実機確認 | blocked | 開発環境は Chromium。Edge も同じエンジンだが、file:// での IndexedDB を実機で確かめてほしい |
 | 帳票の PDF を直接ファイルに書き出す | accepted | file:// で動かすため、ライブラリを使わず印刷の窓の「PDF に保存」を使う。1 クリックで保存したい要望が強ければ、PDF 生成のライブラリを同梱する（容量と保守が増える） |
-| 帳票の様式を複数持つ（ラインや分類ごとに別の様式） | separate | 今は 1 つ（`rpt-main`）。様式を選ぶ欄を足せば `reports` に複数持てる形にしてある |
+| 帳票の様式を複数持つ（ラインごとに別の様式） | decided | 帳票の窓の様式の欄で切り替え、「⋮」で写す・名前を変える・消す（元に戻せる）。「〇〇 の様式にする」でラインに割り当てる（`reportByLoc`）。分類ごとの様式は持たない（帳票はライン単位のため） |
+| 次回期限の決め方 | decided | 校正日 + 周期の日を含む月の末日（`KK.rules.dueFrom`）。月のうちに校正すれば期限内。標準器の「校正時に有効か」も同じ |
 | 帳票のセルの結合（縦方向） | separate | 横は span で結合できる。縦の結合は行の高さで代える。必要になったら行に rowspan を足す |
 | 外部に出している機器の戻り予定の通知 | resolved | 過ぎたら札を「戻り予定超過 n日」（黄）にし、件数ボタン「戻り予定を過ぎた」と設置先の印に出す。詳細の「戻り予定を変える」で延ばせる（`KK.outside.reschedule`） |
 | ラインの校正の回の一覧（過去の回を探す画面） | resolved | 脇の「校正の回をすべて見る」で一覧の窓（ライン・年・状態・言葉で絞る。開く・帳票の 2 操作だけ） |

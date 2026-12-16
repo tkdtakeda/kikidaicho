@@ -39,7 +39,7 @@
       const last = R().calDate(a);
       if (a.lastCalDate && date < a.lastCalDate) return { before, after: before, moves: false, reason: `前回校正日（${a.lastCalDate}）より前のため、期限は変わりません` };
       if (!a.lastCalDate && last && date < last) return { before, after: before, moves: false, reason: `親の校正日（${last}）より前のため、期限は変わりません` };
-      const after = U.addMonths(date, R().interval(a));
+      const after = R().dueFrom(date, R().interval(a));
       return { before, after, moves: after !== before, reason: '' };
     },
 

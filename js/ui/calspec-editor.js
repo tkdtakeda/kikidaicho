@@ -61,17 +61,27 @@
 
   function bodyHtml() {
     const n = ctx.items.length;
-    const sameCat = ctx.owner.store === 'models' ? KK.repo.models.forCategory(KK.repo.models.get(ctx.owner.id)?.categoryId).filter((m) => m.id !== ctx.owner.id && m.calSpec?.items?.length) : [];
+    // 写せる元：同じ分類の型式を先に、ほかの分類の型式・分類（型式を使わない分類）を後に。自分は除く
+    const selfCat = ctx.owner.store === 'models' ? KK.repo.models.get(ctx.owner.id)?.categoryId : ctx.owner.id;
+    const srcModels = KK.repo.models.list().filter((m) => !(ctx.owner.store === 'models' && m.id === ctx.owner.id) && m.calSpec?.items?.length);
+    const srcCats = KK.repo.categories.list().filter((c) => !(ctx.owner.store === 'categories' && c.id === ctx.owner.id) && c.calSpec?.items?.length);
+    const opt = (store, id, label, items) => `<option value="${store}:${id}">${esc(label)}（${esc(S().summary(items))}）</option>`;
+    const same = srcModels.filter((m) => m.categoryId === selfCat);
+    const other = srcModels.filter((m) => m.categoryId !== selfCat);
+    const sources = [...same, ...other, ...srcCats];
+    const copyOpts = `${same.length ? `<optgroup label="同じ分類の型式">${same.map((m) => opt('models', m.id, KK.inherit.modelLabel(m), m.calSpec.items)).join('')}</optgroup>` : ''}
+      ${other.length ? `<optgroup label="ほかの分類の型式">${other.map((m) => opt('models', m.id, `${KK.repo.categories.get(m.categoryId)?.name || ''}：${KK.inherit.modelLabel(m)}`, m.calSpec.items)).join('')}</optgroup>` : ''}
+      ${srcCats.length ? `<optgroup label="分類（型式を使わない分類）">${srcCats.map((c) => opt('categories', c.id, c.name, c.calSpec.items)).join('')}</optgroup>` : ''}`;
     const used = ctx.owner.store === 'models' ? KK.directory.modelUsage(ctx.owner.id) : KK.repo.categories.usage(ctx.owner.id);
     return `<div class="cs-top">
         <span class="sub">${used} 台が使う校正内容です。変えたらすぐに保存し、次の校正から使います（済んだ記録は、記録したときの内容のまま）。</span>
         <span class="spacer"></span>
-        ${sameCat.length ? `<select class="input" data-cs-copy aria-label="ほかの型式から写す"><option value="">ほかの型式から写す…</option>${sameCat.map((m) => `<option value="${m.id}">${esc(KK.inherit.modelLabel(m))}（${esc(S().summary(m.calSpec.items))}）</option>`).join('')}</select>` : ''}
+        ${sources.length ? `<select class="input" data-cs-copy aria-label="ほかから写す"><option value="">ほかの型式・分類から写す…</option>${copyOpts}</select>` : ''}
       </div>
       <div class="cs-wrap"><table class="cs-grid">
         <thead><tr><th>#</th><th>種類</th><th>項目名</th><th>基準値</th><th>合格基準 <span class="sub">と範囲</span></th><th>判定する値</th><th>回数・判定に使う値</th><th>表示桁</th><th>使う標準器</th><th></th></tr></thead>
         <tbody>${ctx.items.map((it, i) => rowHtml(it, i, n)).join('')}</tbody></table>
-        ${n ? '' : '<div class="mgrid-empty">まだ項目がありません。下のボタンで、数値で測る項目（器差など）と、〇×で判定する項目（外観・摺動など）を足します。</div>'}</div>
+        ${n ? '' : `<div class="mgrid-empty">まだ項目がありません。下のボタンで、数値で測る項目（器差など）と、〇×で判定する項目（外観・摺動など）を足します。${sources.length ? '似た機器があれば、右上の「ほかの型式・分類から写す」で写してから直すと早く済みます。' : ''}</div>`}</div>
       <div class="cs-add">
         <button type="button" class="btn" data-cs-add="measure"><i class="fa-solid fa-ruler"></i>＋ 数値の項目</button>
         <button type="button" class="btn" data-cs-add="judge"><i class="fa-solid fa-list-check"></i>＋ 〇×の項目</button>
@@ -145,10 +155,13 @@
     win.addEventListener('change', (e) => {
       const t = e.target;
       if (t.matches('[data-cs-copy]')) {
-        const m = KK.repo.models.get(t.value); if (!m) return;
-        const add = m.calSpec.items.map((x) => ({ ...JSON.parse(JSON.stringify(x)), id: KK.util.uid('ci') }));
+        const [store, id] = t.value.split(':');
+        const src = store === 'categories' ? KK.repo.categories.get(id) : KK.repo.models.get(id); if (!src) return;
+        const name = store === 'categories' ? src.name : KK.inherit.modelLabel(src);
+        const add = src.calSpec.items.map((x) => ({ ...JSON.parse(JSON.stringify(x)), id: KK.util.uid('ci') }));
+        const before = ctx.items.length;
         ctx.items.push(...add); render(); KK.flash(win.querySelector('.cs-grid tbody'));
-        save(`${KK.inherit.modelLabel(m)} から ${add.length} 項目を写しました`, { now: true }); return;
+        save(`${name} から ${add.length} 項目を${before ? '後ろに足しました' : '写しました'}（基準値・合格基準を確かめてください）`, { now: true }); return;
       }
       const mk = t.dataset.csMark;
       if (mk) {

@@ -56,3 +56,5 @@
 .rp-cols { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end; }
 .rp-col { display: flex; flex-direction: column; align-items: center; width: 52px; }
 .rp-col .input { width: 52px; text-align: right; padding: 0 4px; }
+.rp-bar__tpl { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-primary); margin-left: var(--space-2); }
+.rp-bar__tpl select { min-width: 200px; }

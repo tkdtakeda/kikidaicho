@@ -72,7 +72,7 @@
       if (!date) return { key: 'unknown', label: '校正日未入力', icon: 'fa-circle-question', cls: 'muted', rank: 0 };
       const cal = trace.calDateAsOf(std, date);
       if (!cal) return { key: 'nocal', label: 'その時点の校正記録なし', icon: 'fa-circle-question', cls: 'warn', rank: 3 };
-      const due = U.addMonths(cal, R().interval(std));
+      const due = R().dueFrom(cal, R().interval(std));
       if (date > due) return { key: 'overdue', label: `校正時に期限切れ（${due} 期限）`, icon: 'fa-circle-exclamation', cls: 'danger', rank: 4, due };
       return { key: 'ok', label: '校正時に有効', icon: 'fa-circle-check', cls: 'ok', rank: 2, due };
     },

@@ -142,22 +142,76 @@
     PAPER, BANDS, BORDERS, ALIGNS, VALIGNS,
     cell: C,
     defaultTemplate,
-    /** 今使う様式（保存したものが無ければ既定） */
-    template() {
-      const t = repo().reports.get('rpt-main');
+    MAIN: 'rpt-main',
+    /**
+     * 様式は複数持てる。'rpt-main'（標準の様式）は消せず、保存していなければ既定の中身を使う。
+     * ラインごとに使う様式を覚える（meta の reportByLoc：{ locationId: 様式id }）。覚えていなければ標準の様式。
+     */
+    list() {
+      const stored = repo().reports.list().filter((r) => r.id !== 'rpt-main');
+      const main = repo().reports.get('rpt-main') || defaultTemplate();
+      return [main, ...stored].map((t) => ({ id: t.id, name: t.name || '（名前なし）' }));
+    },
+    /** 様式（無い id なら標準の様式） */
+    template(id = 'rpt-main') {
+      const t = repo().reports.get(id) || (id !== 'rpt-main' ? repo().reports.get('rpt-main') : null);
       return t ? normalize(t) : defaultTemplate();
     },
     async save(tpl) {
-      const prev = repo().reports.get('rpt-main') || null;
-      await repo().reports.save({ ...normalize(tpl), id: 'rpt-main', updatedAt: U.nowIso() });
-      return () => (prev ? repo().reports.save(prev) : repo().commit([repo().del('reports', 'rpt-main')], 'reports'));
+      const id = tpl.id || 'rpt-main';
+      const prev = repo().reports.get(id) || null;
+      await repo().reports.save({ ...normalize(tpl), id, updatedAt: U.nowIso() });
+      return () => (prev ? repo().reports.save(prev) : repo().commit([repo().del('reports', id)], 'reports'));
     },
-    async reset() {
-      const prev = repo().reports.get('rpt-main'); if (!prev) return () => {};
-      await repo().commit([repo().del('reports', 'rpt-main')], 'reports');
+    /** 既定の中身に戻す（名前は残す）。標準の様式は保存を消す */
+    async reset(id = 'rpt-main') {
+      const prev = repo().reports.get(id); if (!prev) return () => {};
+      if (id === 'rpt-main') await repo().commit([repo().del('reports', id)], 'reports');
+      else await repo().reports.save({ ...defaultTemplate(), id, name: prev.name, updatedAt: U.nowIso() });
       return () => repo().reports.save(prev);
     },
-    isCustom: () => !!repo().reports.get('rpt-main'),
+    /** 既定の中身から変えたか（標準の様式は保存があるか） */
+    isCustom(id = 'rpt-main') {
+      const t = repo().reports.get(id); if (!t) return false;
+      if (id === 'rpt-main') return true;
+      const body = (x) => { const { cols, margin, paper, orient, bands } = normalize(x); return JSON.stringify({ cols, margin, paper, orient, bands }); };
+      return body(t) !== body(defaultTemplate());
+    },
+    /** 写して新しい様式を作る。新しい id を返す */
+    async duplicate(id, name) {
+      const src = report.template(id);
+      const nid = U.uid('rpt-');
+      const nm = String(name || '').trim() || `${src.name}（写し）`;
+      await repo().reports.save({ ...src, id: nid, name: nm, order: Date.now(), createdAt: U.nowIso(), updatedAt: U.nowIso() });
+      return nid;
+    },
+    async rename(id, name) {
+      const nm = String(name || '').trim(); if (!nm) throw new Error('名前を入れてください');
+      if (report.list().some((t) => t.id !== id && t.name === nm)) throw new Error('同じ名前の様式があります');
+      const prev = repo().reports.get(id) || null;
+      await repo().reports.save({ ...report.template(id), id, name: nm, updatedAt: U.nowIso() });
+      return () => (prev ? repo().reports.save(prev) : repo().commit([repo().del('reports', id)], 'reports'));
+    },
+    /** 消す（標準の様式は消せない）。この様式を使っていたラインは標準の様式に戻る。取り消し用の関数を返す */
+    async remove(id) {
+      if (id === 'rpt-main') throw new Error('標準の様式は消せません（中身は「既定の様式に戻す」で戻せます）');
+      const prev = repo().reports.get(id); if (!prev) throw new Error('見つかりません');
+      const map = { ...repo().settings.get('reportByLoc', {}) };
+      const prevMap = { ...map };
+      Object.keys(map).forEach((k) => { if (map[k] === id) delete map[k]; });
+      await repo().commit([repo().del('reports', id)], 'reports');
+      await repo().settings.set('reportByLoc', map);
+      return async () => { await repo().reports.save(prev); await repo().settings.set('reportByLoc', prevMap); };
+    },
+    /** ラインで使う様式 */
+    forLoc(locId) { const id = repo().settings.get('reportByLoc', {})[locId]; return id && repo().reports.get(id) ? id : 'rpt-main'; },
+    async setForLoc(locId, id) {
+      const map = { ...repo().settings.get('reportByLoc', {}) };
+      if (!id || id === 'rpt-main') delete map[locId]; else map[locId] = id;
+      await repo().settings.set('reportByLoc', map);
+    },
+    /** その様式を使うラインの数 */
+    usage(id) { return Object.values(repo().settings.get('reportByLoc', {})).filter((x) => x === id).length; },
     fill, varsFor, unknownVars, paperSize, contentWidth, bandHeight,
     build, paginate, renderPages
   };
