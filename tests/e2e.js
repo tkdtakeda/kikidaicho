@@ -1300,7 +1300,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   // 校正の予定（月ごと）
   const plan = await KK(() => { const K = window.KK; const p = K.calPlan.build({ months: 6 }); const ext = p.flatMap((b) => b.external.map((x) => x.asset));
     const line2 = p.find((b) => b.internal.some((x) => x.loc.name === '検査第2ライン'));
-    return { keys: p.map((b) => b.key).join(','), storedInExt: ext.some((a) => a.state === 'stored') && K.repo.assets.list().filter((a) => a.state === 'stored' && !a.parentId && K.rules.dueDate(a)).every((a) => ext.includes(a)), childInExt: ext.some((a) => a.parentId), internalInExt: ext.some((a) => a.state === 'active' && !K.storage.isIn(a) && K.inherit.calType(a).value === 'internal'),
+    return { keys: p.map((b) => b.key).join(','), storedInExt: ext.some((a) => a.state === 'stored') && K.repo.assets.list().filter((a) => a.state === 'stored' && !a.parentId && K.rules.dueDate(a) && !K.outside.resultPending(a)).every((a) => ext.includes(a)), childInExt: ext.some((a) => a.parentId), internalInExt: ext.some((a) => a.state === 'active' && !K.storage.isIn(a) && K.inherit.calType(a).value === 'internal'),
       line2Key: line2?.key, line2Due: K.calRun.lineDue(K.repo.locations.list().find((l) => l.name === '検査第2ライン').id)?.due }; });
   check('校正の予定：期限切れ・今月から 6 か月・それより先・校正日なしで区切る', plan.keys.split(',').length === 9 && plan.keys.startsWith('overdue,') && plan.keys.endsWith(',later,nocal'), plan.keys);
   check('校正の予定：外部校正には保管中の機器が入り、社内校正の機器と構成の子は入らない', plan.storedInExt && !plan.childInExt && !plan.internalInExt, JSON.stringify(plan));
@@ -1311,6 +1311,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('「外部校正」で外部の機器だけにできる', await page.locator('#calPlanWin [data-cp-run]').count() === 0 && await page.locator('#calPlanWin [data-cp-out]').count() >= 1);
   const planPrint = await KK(() => { const K = window.KK; const orig = K.printHtml; let got = null; K.printHtml = (o) => { got = o; }; document.querySelector('#calPlanWin [data-cp-print]').click(); K.printHtml = orig; return got && { name: got.name, rows: (got.body.match(/<tr>/g) || []).length, int: got.body.includes('<td>社内</td>'), ext: got.body.includes('<td>外部</td>') }; });
   check('予定を印刷すると、今の種類（外部校正）だけを表にする', planPrint && planPrint.name.startsWith('校正の予定（外部校正）') && planPrint.ext && !planPrint.int && planPrint.rows > 3, JSON.stringify(planPrint));
+  // 外部校正から戻ったのに結果が未記録
+  const pendBefore = await KK(() => window.KK.calPlan.pendingResults().map((x) => x.asset.serial));
+  check('サンプル：外部校正から戻り結果が未記録の機器が、予定の窓の先頭に出る（外部の欄には出さない）', pendBefore.includes('SC15-40122') && await page.locator('#calPlanWin [data-cp-month="result"] [data-cp-result]').count() >= 1 &&
+    await page.locator('#calPlanWin [data-cp-month]:not([data-cp-month="result"]) [data-cp-asset]').evaluateAll((els, s) => !els.some((el) => el.textContent.includes(s)), 'SC15-40122'), JSON.stringify(pendBefore));
+  await page.click('#calPlanWin [data-cp-month="result"] [data-cp-result]');
+  const rf = await KK(() => ({ purpose: document.querySelector('#calForm [data-seg="purpose"] [aria-pressed="true"]')?.dataset.val, calType: document.querySelector('#calForm [data-seg="calType"] [aria-pressed="true"]')?.dataset.val, note: document.querySelector('#calForm [data-field="note"]')?.value || '' }));
+  check('「結果を記録」は定期校正・外部・行き先と出し入れの日付を入れて校正の窓を開く', rf.purpose === 'periodic' && rf.calType === 'external' && rf.note.includes('サンプル校正サービス'), JSON.stringify(rf));
+  await page.click('#calForm [data-seg="result"] [data-val="pass"]').catch(() => {});
+  await page.click('#calForm [data-submit]'); await page.waitForTimeout(400);
+  check('結果を記録すると「未記録」から消える', !(await KK(() => window.KK.calPlan.pendingResults().some((x) => x.asset.serial === 'SC15-40122'))) && await page.locator('#calForm').count() === 0);
   // まとめて外部へ出す
   const sendIds = await KK(() => [...document.querySelectorAll('#calPlanWin [data-cp-sel]')].slice(0, 2).map((x) => x.dataset.cpSel));
   for (const id of sendIds) await page.click(`#calPlanWin [data-cp-sel="${id}"]`);

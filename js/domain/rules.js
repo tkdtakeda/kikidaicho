@@ -176,6 +176,7 @@
       { id: 'stored', label: '保管中', icon: 'fa-box-archive', cls: 'muted' },
       { id: 'out', label: '外部に出している', icon: 'fa-truck-fast', cls: 'muted' },
       { id: 'outlate', label: '戻り予定を過ぎた', icon: 'fa-truck-fast', cls: 'warn', flag: true },
+      { id: 'calresult', label: '校正結果 未記録', icon: 'fa-file-circle-exclamation', cls: 'warn', flag: true },
       { id: 'calfail', label: '校正 不合格', icon: 'fa-circle-xmark', cls: 'danger', flag: true },
       { id: 'noident', label: '見分ける項目 未入力', icon: 'fa-id-card', cls: 'warn', flag: true }
     ],

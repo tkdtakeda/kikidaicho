@@ -79,7 +79,7 @@
     try {
       const undo = await O().back(a.id);
       const now = KK.repo.assets.get(a.id);
-      KK.toast(`${R.identity(a)} が戻りました（${KK.assetStates[now.state]?.label}）。外部校正なら「校正を記録」で結果を残してください`, { undo, action: { label: '校正を記録', icon: 'fa-file-circle-check', run: () => KK.calForm.open(a.id) } });
+      KK.toast(`${R.identity(a)} が戻りました（${KK.assetStates[now.state]?.label}）。外部校正なら「校正を記録」で結果を残してください`, { undo, action: { label: '校正を記録', icon: 'fa-file-circle-check', run: () => recordResult(a.id) } });
     } catch (e) { KK.toast(e.message, { kind: 'warn' }); }
   }
 
@@ -107,5 +107,12 @@
     setTimeout(() => w.querySelector('[data-dt="y"]')?.focus(), 0);
   }
 
-  KK.outForm = { open, back, reschedule };
+  /** 外部校正から戻った機器の結果を記録する（定期校正・外部・行き先の会社で校正の窓を開く） */
+  function recordResult(assetId) {
+    const a = KK.repo.assets.get(assetId); if (!a) return;
+    const o = a.lastOut || {};
+    const co = o.destId && KK.repo.companies.get(o.destId) ? o.destId : (KK.repo.companies.list().find((c) => KK.util.norm(c.name) === KK.util.norm(o.dest || ''))?.id || '');
+    KK.calForm.open(a.id, { purpose: 'periodic', calType: 'external', calibratorId: co, note: o.dest ? `${o.dest} で外部校正（${o.date || ''} に出し ${o.backDate || ''} に戻る）` : '' });
+  }
+  KK.outForm = { open, back, reschedule, recordResult };
 })();

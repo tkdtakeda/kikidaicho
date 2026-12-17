@@ -19,6 +19,11 @@
 
   const plan = {
     isExternal,
+    /** 外部校正から戻ったのに結果が未記録の機器（戻った日の古い順） */
+    pendingResults() {
+      return KK.repo.assets.list().map((a) => ({ asset: a, out: KK.outside.resultPending(a) })).filter((x) => x.out)
+        .sort((x, y) => (x.out.backDate || '').localeCompare(y.out.backDate || ''));
+    },
     /** 月の見出し（2026-12 → 2026年12月（今月）） */
     monthLabel(key, today = U.today()) {
       if (key === 'overdue') return '期限切れ';
@@ -48,7 +53,8 @@
         buckets.get(key).internal.push({ key, loc: l, due: ld?.due || '', total: list.length, inMonth: key === 'later' ? ld.n : list.filter(inKey).length,
           nocal: list.filter((a) => !R().dueDate(a)).length, run: CR().current(l.id) });
       });
-      KK.repo.assets.list().filter(isExternal).forEach((a) => {
+      // 結果の記録待ち（戻ったばかり）は先頭の区切りに出すので、ここには入れない
+      KK.repo.assets.list().filter((a) => isExternal(a) && !KK.outside.resultPending(a)).forEach((a) => {
         const due = R().dueDate(a);
         buckets.get(keyOf(due)).external.push({ asset: a, due });
       });

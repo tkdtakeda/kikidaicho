@@ -28,7 +28,7 @@
     const a = x.asset; const loc = KK.repo.locations.get(a.locationId);
     const cal = KK.inherit.calibratorName(a);
     const out = a.state === 'out';
-    const tag = out ? `<span class="badge badge--muted"><i class="fa-solid fa-truck-fast"></i>外部に出している${a.out?.returnDue ? `（戻り ${esc(a.out.returnDue)}）` : ''}</span>`
+    const tag = out ? `<span class="badge ${KK.outside.late(a) ? 'badge--warn' : 'badge--muted'}" title="外部に出している（${esc(a.out?.dest || '')}）"><i class="fa-solid fa-truck-fast"></i>${a.out?.returnDue ? `戻り ${esc(a.out.returnDue.slice(5).replace('-', '/'))}` : '外部'}</span>`
       : a.state === 'stored' || KK.storage.isIn(a) ? '<span class="badge badge--muted"><i class="fa-solid fa-box-archive"></i>保管中</span>' : '';
     const why = KK.outside.blocked(a);
     const ok = canSend(a);
@@ -91,7 +91,12 @@
     const list = P().build({ months: f.months }); last = list;
     // 出せなくなった物（出した・廃棄した）は選びから外す
     [...sel].forEach((id) => { if (!canSend(KK.repo.assets.get(id))) sel.delete(id); });
-    const body = list.map(sectionHtml).join('');
+    const pend = f.side === 'int' ? [] : P().pendingResults();
+    const pendHtml = pend.length ? `<section class="cp-month is-warn" data-cp-month="result"><h4><i class="fa-solid fa-file-circle-exclamation"></i>外部校正から戻り、結果が未記録（${pend.length} 台）</h4>
+      <div class="cp-col">${pend.map((x) => `<div class="cp-row" data-cp-asset="${x.asset.id}"><span class="cp-chk"></span>
+        <div class="cp-row__main"><b>${esc(KK.trace.displayName(x.asset))}</b> <span class="sub nowrap">${esc(x.out.backDate || '')} に戻る</span><div class="sub cp-row__path">${esc(KK.repo.locations.get(x.asset.locationId)?.name || '')} ・ ${esc(x.out.dest || '')}</div></div>
+        <button type="button" class="btn btn--small btn--primary" data-cp-result="${x.asset.id}"><i class="fa-solid fa-file-circle-check"></i>結果を記録</button></div>`).join('')}</div></section>` : '';
+    const body = pendHtml + list.map(sectionHtml).join('');
     const top = win.querySelector('.cp-wrap')?.scrollTop || 0;
     win.querySelector('.floating__body').innerHTML = `
       <div class="crl-bar">
@@ -128,6 +133,7 @@
       const s = e.target.closest('[data-cp-side]'); if (s) { f.side = s.dataset.cpSide; render(); return; }
       const run = e.target.closest('[data-cp-run]');
       if (run) { KK.state.set({ locationId: run.dataset.cpRun, selectedId: null }); KK.calRunUi.open(run.dataset.cpRun); return; }
+      const rs = e.target.closest('[data-cp-result]'); if (rs) { KK.outForm.recordResult(rs.dataset.cpResult); return; }
       const bk = e.target.closest('[data-cp-back]'); if (bk) { KK.outForm.back(bk.dataset.cpBack); return; }
       const out = e.target.closest('[data-cp-out]'); if (out) { KK.outForm.open(out.dataset.cpOut); return; }
       const ar = e.target.closest('[data-cp-asset]');

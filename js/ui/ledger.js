@@ -108,6 +108,8 @@
     const failed = new Set(scoped.filter((a) => KK.calRecord.failOf(a)).map((a) => a.id));
     counts.calfail = failed.size;
     counts.outlate = [...statusOf.values()].filter((x) => x.late).length;
+    const noResult = new Set(scoped.filter((a) => KK.outside.resultPending(a)).map((a) => a.id));
+    counts.calresult = noResult.size;
     const noIdent = new Set(scoped.filter((a) => R.missingIdentity(a)).map((a) => a.id));
     counts.noident = noIdent.size;
     // 未入力の項目名がそろっていれば「標準器名 未入力」のように出す
@@ -116,6 +118,7 @@
     const match = st.statusFilter === 'all' ? scoped
       : st.statusFilter === 'calfail' ? scoped.filter((a) => failed.has(a.id))
         : st.statusFilter === 'noident' ? scoped.filter((a) => noIdent.has(a.id))
+        : st.statusFilter === 'calresult' ? scoped.filter((a) => noResult.has(a.id))
         : st.statusFilter === 'outlate' ? scoped.filter((a) => statusOf.get(a.id).late)
         : scoped.filter((a) => statusOf.get(a.id).key === st.statusFilter);
     const filtering = st.statusFilter !== 'all' || !!st.query || st.kinds.length > 0 || !!st.calTypeFilter || !!st.calibratorFilter;

@@ -50,6 +50,10 @@
       const x = b.asset({ categoryId: 'cat-micro', locationId: KK.storage.ID, serial: 'SN25-80901', model: 'SM-25D デジタル外側マイクロ', maker: 'サンプル精機', state: 'stored', daysLeft: -30, props: { range: '0-25 mm', tolerance: '2' }, note: '保管庫の予備。期限が切れたため外部校正に出している' });
       x.state = 'out';
       x.out = { date: U.addMonths(b.today, -1), dest: 'サンプル校正サービス', destId: null, returnDue: new Date(Date.parse(b.today) - 5 * 86400000).toISOString().slice(0, 10), purpose: 'calibration', note: '発送伝票 12-3456（サンプル）。戻り予定を過ぎている例（台帳の「戻り予定を過ぎた」に出る）', prevState: 'stored' };
+      // 外部校正から戻ったが、結果（証明書・合否）をまだ記録していない機器（台帳の「校正結果 未記録」・予定の窓の先頭に出る）
+      const y = b.asset({ categoryId: 'cat-caliper', locationId: KK.storage.ID, serial: 'SC15-40122', model: 'SC-150D デジタルノギス', maker: 'サンプル精機', state: 'stored', daysLeft: -8, props: { range: '0-150 mm', display: 'デジタル' }, note: '保管庫の予備。外部校正から戻ったが、結果の記録がまだ' });
+      const backDate = new Date(Date.parse(b.today) - 2 * 86400000).toISOString().slice(0, 10);
+      y.lastOut = { date: new Date(Date.parse(b.today) - 16 * 86400000).toISOString().slice(0, 10), dest: 'サンプル校正サービス', destId: null, returnDue: backDate, purpose: 'calibration', note: '', prevState: 'stored', backDate };
       return b.out;
     },
 

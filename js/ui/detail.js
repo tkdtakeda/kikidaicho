@@ -65,6 +65,12 @@
   }
   /** 外部に出している：行き先・出した日・戻る予定（過ぎていれば注意） */
   function outHtml(a) {
+    const pend = KK.outside.resultPending(a);
+    if (pend) {
+      return `<section class="notice notice--warn out-card"><i class="fa-solid fa-file-circle-exclamation"></i><div>
+        <b>外部校正から戻りました。結果がまだ記録されていません</b>：${esc(pend.dest || '')}・${esc(pend.date || '')} に出し ${esc(pend.backDate || '')} に戻る
+        <div class="out-card__acts"><button class="btn btn--small btn--primary" data-out-result><i class="fa-solid fa-file-circle-check"></i>校正の結果を記録</button></div></div></section>`;
+    }
     if (a.state !== 'out') return '';
     const o = a.out || {}; const late = KK.outside.late(a);
     return `<section class="notice ${late ? 'notice--warn' : 'notice--info'} out-card"><i class="fa-solid fa-truck-fast"></i><div>
@@ -373,6 +379,7 @@
       else if (t.closest('[data-cal-record]')) KK.calForm.open(KK.state.get().selectedId);
       else if (t.closest('[data-assign-one]')) KK.assignUi.open([KK.state.get().selectedId]);
       else if (t.closest('[data-out-back]')) KK.outForm.back(KK.state.get().selectedId);
+      else if (t.closest('[data-out-result]')) KK.outForm.recordResult(KK.state.get().selectedId);
       else if (t.closest('[data-out-due]')) KK.outForm.reschedule(KK.state.get().selectedId);
       else if (t.closest('[data-open-run]')) { const r = KK.repo.calruns.get(t.closest('[data-open-run]').dataset.openRun); if (r) KK.calRunUi.open(r.locationId, { runId: r.id, assetId: KK.state.get().selectedId }); else KK.toast('ラインの校正の回が見つかりません（消されています）', { kind: 'warn' }); }
       else if (t.closest('[data-del-ev]')) {

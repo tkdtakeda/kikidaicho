@@ -121,11 +121,12 @@
   function open(assetId, preset = {}) {
     const a = KK.repo.assets.get(assetId); if (!a) return;
     const purpose = preset.purpose || 'verify';
-    const calType = purpose === 'verify' ? 'external' : KK.inherit.calType(a).value;
+    // preset：外部から戻った機器の結果を記録するときなど、目的・区分・校正会社・メモを決めて開く
+    const calType = preset.calType || (purpose === 'verify' ? 'external' : KK.inherit.calType(a).value);
     const lastCo = KK.repo.settings.get('lastVerifyCalibrator', '');
-    const calibratorId = purpose === 'verify' ? (KK.repo.companies.get(lastCo) ? lastCo : '') : (KK.inherit.calibrator(a).value || '');
+    const calibratorId = preset.calibratorId || (purpose === 'verify' ? (KK.repo.companies.get(lastCo) ? lastCo : '') : (KK.inherit.calibrator(a).value || ''));
     ctx = { assetId, pending: [], tried: false, std: { selected: [], open: false, query: '', error: '' },
-      v: { purpose, calType, date: KK.util.today(), calibratorId, result: '', certNo: '', note: '', updatesDue: false, standards: [] } };
+      v: { purpose, calType, date: KK.util.today(), calibratorId, result: '', certNo: '', note: preset.note || '', updatesDue: false, standards: [] } };
     win = KK.floating({ id: 'calForm', title: `校正を記録する：${R.category(a).name} ${R.identity(a)}`, icon: 'fa-file-circle-check', width: 600, body: '',
       foot: `<span class="sub foot__hint">Ctrl+Enter で記録</span><button type="button" class="btn" data-close-cal>閉じる</button>
         <button type="button" class="btn btn--primary" data-submit><i class="fa-solid fa-check"></i>記録する</button>`,

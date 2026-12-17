@@ -68,14 +68,23 @@
       before.forEach((x) => {
         const prev = x.out?.prevState && x.out.prevState !== 'out' ? x.out.prevState : (KK.storage.isIn(x) ? 'stored' : 'active');
         const { out, ...rest } = x;
-        ops.push(repo().put('assets', { ...rest, state: prev, updatedAt: U.nowIso() }));
+        // 最後に出した記録を残す（外部校正から戻ったのに結果が未記録の機器を見つけるため）
+        ops.push(repo().put('assets', { ...rest, state: prev, lastOut: { ...out, backDate: date }, updatedAt: U.nowIso() }));
         const e = ev(x.id, `外部から戻った（${out?.dest || ''}）→ ${KK.assetStates[prev]?.label}`, date);
         ops.push(repo().put('events', e)); evIds.push(e.id);
       });
       await repo().commit(ops, 'assets');
       return () => repo().commit([...before.map((x) => repo().put('assets', x)), ...evIds.map((e) => repo().del('events', e))], 'assets');
     },
-    /** 戻る予定を過ぎているか */
+    /**
+     * 外部校正から戻ったのに、校正の結果をまだ記録していない（出した日以後の校正の記録が無い）。
+     * 構成の子は親で記録するので対象外。該当すれば最後に出した記録（lastOut）を返す
+     */
+    resultPending(a) {
+      const o = a?.lastOut;
+      if (!o || o.purpose !== 'calibration' || a.parentId || a.state === 'retired' || a.state === 'out') return null;
+      return KK.trace.calibrations(a).some((e) => e.date >= o.date) ? null : o;
+    },
     /** 戻る予定を変える（延びた・決まった）。取り消し用の関数を返す */
     async reschedule(id, returnDue) {
       const a = repo().assets.get(id);
