@@ -1309,6 +1309,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('校正の予定の窓に、月ごとの区切りと「校正する」「外部へ出す」が出る', await page.locator('#calPlanWin .cp-month').count() >= 7 && await page.locator('#calPlanWin [data-cp-run]').count() >= 1 && await page.locator('#calPlanWin [data-cp-out]').count() >= 1);
   await page.click('#calPlanWin [data-cp-side="ext"]');
   check('「外部校正」で外部の機器だけにできる', await page.locator('#calPlanWin [data-cp-run]').count() === 0 && await page.locator('#calPlanWin [data-cp-out]').count() >= 1);
+  const planPrint = await KK(() => { const K = window.KK; const orig = K.printHtml; let got = null; K.printHtml = (o) => { got = o; }; document.querySelector('#calPlanWin [data-cp-print]').click(); K.printHtml = orig; return got && { name: got.name, rows: (got.body.match(/<tr>/g) || []).length, int: got.body.includes('<td>社内</td>'), ext: got.body.includes('<td>外部</td>') }; });
+  check('予定を印刷すると、今の種類（外部校正）だけを表にする', planPrint && planPrint.name.startsWith('校正の予定（外部校正）') && planPrint.ext && !planPrint.int && planPrint.rows > 3, JSON.stringify(planPrint));
   await page.click('#calPlanWin [data-close]');
   // 様式を複数持ち、ラインごとに選ぶ
   await page.click('#reportWin [data-tpl-more]'); await page.click('.menu >> text=写して');

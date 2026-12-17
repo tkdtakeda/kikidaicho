@@ -54,6 +54,31 @@
       </div></section>`;
   }
 
+  // ── 印刷（PDF）：画面と同じ範囲・種類で、表 1 枚にする。紙で回して印を付けられるよう「済」の空欄を置く ──
+  const PRINT_CSS = `body{font-family:"Yu Gothic UI","Meiryo",sans-serif;font-size:9pt;color:#000;margin:0}
+    h1{font-size:14pt;margin:0 0 2mm}.meta{display:flex;justify-content:space-between;font-size:8.5pt;margin-bottom:3mm}
+    table{width:100%;border-collapse:collapse}th,td{border:0.3mm solid #555;padding:1mm 1.5mm;vertical-align:top}
+    th{background:#e8edf3;font-weight:600;text-align:left}thead{display:table-header-group}tr{page-break-inside:avoid}
+    .m td{background:#f2f4f7;font-weight:600}.m.od td{background:#fbe3e3}.none{color:#777}.c{text-align:center}.n{text-align:right}.s{color:#444;font-size:8pt}`;
+  function print() {
+    const list = P().build({ months: f.months });
+    const showIn = f.side !== 'ext'; const showEx = f.side !== 'int';
+    const rows = list.map((b) => {
+      const ins = showIn ? b.internal : []; const exs = showEx ? b.external : [];
+      if (!ins.length && !exs.length && ['overdue', 'later', 'nocal'].includes(b.key)) return '';
+      const head = `<tr class="m${b.key === 'overdue' ? ' od' : ''}"><td colspan="7">${esc(b.label)}${ins.length + exs.length ? `（${ins.length + exs.length} 件）` : ''}</td></tr>`;
+      if (!ins.length && !exs.length) return `${head}<tr><td colspan="7" class="none">予定なし</td></tr>`;
+      return head + ins.map((x) => `<tr><td>社内</td><td><b>${esc(x.loc.name)}</b><div class="s">${esc(KK.repo.locations.path(x.loc.id))}</div></td><td class="n">${x.total} 台</td><td>${esc(x.due || '—')}</td><td>${x.run ? `途中 ${KK.calRun.progressWith(x.run).done} / ${KK.calRun.progressWith(x.run).total}` : ''}</td><td></td><td class="c"></td></tr>`).join('')
+        + exs.map((x) => { const a = x.asset; return `<tr><td>外部</td><td><b>${esc(KK.trace.displayName(a))}</b><div class="s">${esc(KK.repo.locations.get(a.locationId)?.name || '')}</div></td><td class="n">1 台</td><td>${esc(x.due || '—')}</td><td>${a.state === 'out' ? `外部に出している${a.out?.returnDue ? `（戻り ${esc(a.out.returnDue)}）` : ''}` : a.state === 'stored' || KK.storage.isIn(a) ? '保管中' : ''}</td><td>${esc(KK.inherit.calibratorName(a) || '')}</td><td class="c"></td></tr>`; }).join('');
+    }).join('');
+    const months = list.filter((b) => /^\d/.test(b.key)).map((b) => b.key);
+    const range = `${months[0].replace('-', '年')}月〜${months[months.length - 1].replace('-', '年')}月`.replace(/年0/g, '年');
+    const kind = f.side === 'int' ? '（社内校正）' : f.side === 'ext' ? '（外部校正）' : '';
+    const body = `<h1>校正の予定${kind}</h1><div class="meta"><span>${esc(range)}　期限は各月の末日。社内校正はラインで最も早い機器の月に置く</span><span>作成日 ${esc(KK.util.today())}</span></div>
+      <table><thead><tr><th style="width:9mm">種類</th><th>ライン／機器</th><th style="width:14mm">台数</th><th style="width:22mm">期限</th><th style="width:34mm">状態</th><th style="width:30mm">校正会社</th><th style="width:9mm">済</th></tr></thead><tbody>${rows}</tbody></table>`;
+    KK.printHtml({ name: `校正の予定${kind}_${KK.util.today()}`, body, css: PRINT_CSS, page: 'size:A4;margin:12mm' });
+  }
+
   function render() {
     const list = P().build({ months: f.months });
     const body = list.map(sectionHtml).join('');
@@ -61,8 +86,9 @@
       <div class="crl-bar">
         <div class="seg seg--small" role="radiogroup" aria-label="出す範囲">${[[3, '3 か月'], [6, '6 か月'], [12, '12 か月']].map(([v, l]) => `<button type="button" class="seg__btn" data-cp-months="${v}" aria-pressed="${f.months === v}">${l}</button>`).join('')}</div>
         <div class="seg seg--small" role="radiogroup" aria-label="種類">${[['', 'すべて'], ['int', '社内校正'], ['ext', '外部校正']].map(([v, l]) => `<button type="button" class="seg__btn" data-cp-side="${v}" aria-pressed="${f.side === v}">${l}</button>`).join('')}</div>
-        <span class="spacer"></span>
         <span class="sub">期限は月末。社内校正はラインで最も早い機器の月に置きます</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn--small" data-cp-print title="今の範囲・種類で表にして印刷の窓を開きます（「PDF に保存」で PDF）"><i class="fa-solid fa-print"></i>印刷・PDF</button>
       </div>
       <div class="crl-wrap cp-wrap">${body || '<div class="empty"><i class="fa-solid fa-calendar-check empty__icon"></i><p>予定がありません。</p></div>'}</div>`;
   }
@@ -72,6 +98,7 @@
     win = KK.floating({ id: 'calPlanWin', title: '校正の予定（月ごと）', icon: 'fa-calendar-days', width: 1000, body: '', onClose: () => { win = null; if (unsub) unsub(); unsub = null; } });
     win.classList.add('floating--tall');
     win.addEventListener('click', (e) => {
+      if (e.target.closest('[data-cp-print]')) { print(); return; }
       const m = e.target.closest('[data-cp-months]'); if (m) { f.months = Number(m.dataset.cpMonths); render(); return; }
       const s = e.target.closest('[data-cp-side]'); if (s) { f.side = s.dataset.cpSide; render(); return; }
       const run = e.target.closest('[data-cp-run]');

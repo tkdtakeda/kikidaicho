@@ -311,19 +311,7 @@
     const data = dataOf(); if (!data.devices.length) return;
     const out = RP().renderPages(c.tpl, data, { design: false });
     const name = `${c.tpl.name || '校正記録'}_${data.loc?.name || ''}_${data.run.completedDate || KK.calRun.completedDateOf(data.run) || KK.util.today()}`;
-    const f = document.createElement('iframe');
-    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
-    document.body.appendChild(f);
-    const doc = f.contentDocument;
-    doc.open();
-    doc.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>${esc(name)}</title><style>@page{size:${out.size.w}mm ${out.size.h}mm;margin:0}${PRINT_CSS}</style></head><body>${out.pages.join('')}</body></html>`);
-    doc.close();
-    const prevTitle = document.title; document.title = name; // 保存するときのファイル名の案になる
-    setTimeout(() => {
-      try { f.contentWindow.focus(); f.contentWindow.print(); } catch (err) { KK.toast(`印刷の窓を開けませんでした：${err.message}`, { kind: 'danger' }); }
-      setTimeout(() => { document.title = prevTitle; f.remove(); }, 1500);
-    }, 50);
-    KK.toast('印刷の窓で「PDF に保存」を選ぶと、PDF になります', { kind: 'ok' });
+    KK.printHtml({ name, body: out.pages.join(''), css: PRINT_CSS, page: `size:${out.size.w}mm ${out.size.h}mm;margin:0` });
   }
 
   function open(opt = {}) {
