@@ -7,6 +7,7 @@
   'use strict';
   const KK = window.KK;
   const U = KK.util;
+  const R = () => KK.rules;
   const repo = () => KK.repo;
 
   const PURPOSES = {
@@ -37,12 +38,15 @@
       return err;
     },
     /** 外部へ出す（構成の子も一緒）。取り消し用の関数を返す */
-    async send(id, v) {
-      const a = repo().assets.get(id);
-      const why = outside.blocked(a); if (why) throw new Error(why);
+    send(id, v) { return outside.sendMany([id], v); },
+    /** まとめて外部へ出す（同じ行き先・日付・用件）。1 回で書き、1 回で取り消せる。出せない物が 1 つでもあれば何もしない */
+    async sendMany(idList, v) {
+      const list = [...new Set(idList)].map((id) => repo().assets.get(id));
+      if (!list.length) throw new Error('出す機器を選んでください');
+      list.forEach((a) => { const why = outside.blocked(a); if (why) throw new Error(`${a ? R().identity(a) : ''}：${why}`); });
       const err = outside.validate(v); if (Object.keys(err).length) throw new Error(Object.values(err)[0]);
-      const info = { date: v.date, dest: String(v.dest).trim(), destId: v.destId || null, returnDue: v.returnDue || '', purpose: PURPOSES[v.purpose] ? v.purpose : 'other', note: String(v.note || '').trim(), prevState: a.state };
-      const ids = [a.id, ...repo().assets.descendants(a.id).filter((d) => d.state !== 'retired').map((d) => d.id)];
+      const info = { date: v.date, dest: String(v.dest).trim(), destId: v.destId || null, returnDue: v.returnDue || '', purpose: PURPOSES[v.purpose] ? v.purpose : 'other', note: String(v.note || '').trim() };
+      const ids = [...new Set(list.flatMap((a) => [a.id, ...repo().assets.descendants(a.id).filter((d) => d.state !== 'retired').map((d) => d.id)]))];
       const before = ids.map((x) => repo().assets.get(x));
       const ops = []; const evIds = [];
       before.forEach((x) => {

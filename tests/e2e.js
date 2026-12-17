@@ -1311,6 +1311,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('「外部校正」で外部の機器だけにできる', await page.locator('#calPlanWin [data-cp-run]').count() === 0 && await page.locator('#calPlanWin [data-cp-out]').count() >= 1);
   const planPrint = await KK(() => { const K = window.KK; const orig = K.printHtml; let got = null; K.printHtml = (o) => { got = o; }; document.querySelector('#calPlanWin [data-cp-print]').click(); K.printHtml = orig; return got && { name: got.name, rows: (got.body.match(/<tr>/g) || []).length, int: got.body.includes('<td>社内</td>'), ext: got.body.includes('<td>外部</td>') }; });
   check('予定を印刷すると、今の種類（外部校正）だけを表にする', planPrint && planPrint.name.startsWith('校正の予定（外部校正）') && planPrint.ext && !planPrint.int && planPrint.rows > 3, JSON.stringify(planPrint));
+  // まとめて外部へ出す
+  const sendIds = await KK(() => [...document.querySelectorAll('#calPlanWin [data-cp-sel]')].slice(0, 2).map((x) => x.dataset.cpSel));
+  for (const id of sendIds) await page.click(`#calPlanWin [data-cp-sel="${id}"]`);
+  check('予定の窓で機器に印を付けると「まとめて外部へ出す」と台数が出る', (await page.locator('#calPlanWin .cp-selbar').textContent()).includes('2 台を選択中'));
+  await page.click('#calPlanWin [data-cp-sendsel]');
+  await page.fill('#outForm [data-field="dest"]', 'まとめ校正所'); await page.click('#outForm [data-submit]'); await page.waitForTimeout(300);
+  const sentMany = await KK((ids) => ids.map((id) => window.KK.repo.assets.get(id)).map((a) => a.state === 'out' && a.out.dest === 'まとめ校正所'), sendIds);
+  check('まとめて外部へ出すと、選んだ機器が同じ行き先で「外部に出している」になり、選びが消える', sendIds.length === 2 && sentMany.every(Boolean) && await page.locator('#calPlanWin .cp-selbar').count() === 0 && (await toastText()).includes('2 台を外部'), JSON.stringify(sentMany));
+  await page.locator('.toast__undo').last().click(); await page.waitForTimeout(300);
+  check('まとめて出したものは「元に戻す」で一度に戻る', await KK((ids) => ids.every((id) => window.KK.repo.assets.get(id).state !== 'out'), sendIds));
   await page.click('#calPlanWin [data-close]');
   // 様式を複数持ち、ラインごとに選ぶ
   await page.click('#reportWin [data-tpl-more]'); await page.click('.menu >> text=写して');

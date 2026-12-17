@@ -12,6 +12,8 @@
   let win = null;
   let unsub = null;
   const f = { months: 6, side: '' };
+  const sel = new Set(); // まとめて外部へ出す機器
+  const canSend = (a) => a && a.state !== 'out' && !KK.outside.blocked(a);
 
   function lineHtml(x, showDue) {
     const path = KK.repo.locations.path(x.loc.id);
@@ -29,11 +31,13 @@
     const tag = out ? `<span class="badge badge--muted"><i class="fa-solid fa-truck-fast"></i>外部に出している${a.out?.returnDue ? `（戻り ${esc(a.out.returnDue)}）` : ''}</span>`
       : a.state === 'stored' || KK.storage.isIn(a) ? '<span class="badge badge--muted"><i class="fa-solid fa-box-archive"></i>保管中</span>' : '';
     const why = KK.outside.blocked(a);
-    return `<div class="cp-row" data-cp-asset="${a.id}">
+    const ok = canSend(a);
+    return `<div class="cp-row${sel.has(a.id) ? ' is-sel' : ''}" data-cp-asset="${a.id}">
+      ${ok ? `<input type="checkbox" class="cp-chk" data-cp-sel="${a.id}" ${sel.has(a.id) ? 'checked' : ''} aria-label="まとめて出す機器に入れる" title="まとめて外部へ出す機器に入れる">` : '<span class="cp-chk"></span>'}
       <div class="cp-row__main"><b>${esc(KK.trace.displayName(a))}</b>${showDue && x.due ? ` <span class="sub nowrap">期限 ${esc(x.due)}</span>` : ''}
         <div class="sub cp-row__path">${esc(loc?.name || '')}${cal ? ` ・ ${esc(cal)}` : ''}</div></div>
       ${tag}
-      ${out ? '' : `<button type="button" class="btn btn--small" data-cp-out="${a.id}" ${why ? `disabled title="${esc(why)}"` : 'title="校正・修理などで外部へ出す"'}><i class="fa-solid fa-truck-fast"></i>外部へ出す</button>`}
+      ${out ? `<button type="button" class="btn btn--small" data-cp-back="${a.id}" title="外部から戻ってきた（今日の日付。校正の結果は「校正を記録」で残す）"><i class="fa-solid fa-truck-ramp-box"></i>戻ってきた</button>` : `<button type="button" class="btn btn--small" data-cp-out="${a.id}" ${why ? `disabled title="${esc(why)}"` : 'title="校正・修理などで外部へ出す"'}><i class="fa-solid fa-truck-fast"></i>外部へ出す</button>`}
     </div>`;
   }
 
@@ -45,12 +49,15 @@
       if (b.key === 'overdue' || b.key === 'nocal' || b.key === 'later') return '';
       return `<section class="cp-month cp-month--empty"><h4>${esc(b.label)}</h4><span class="sub">予定なし</span></section>`;
     }
-    const col = (title, icon, n, html, empty) => `<div class="cp-col"><div class="cp-col__head"><i class="fa-solid ${icon}"></i>${title} <b>${n}</b></div>${n ? html : `<div class="sub cp-none">${empty}</div>`}</div>`;
+    const sendable = b.external.filter((x) => canSend(x.asset)).map((x) => x.asset.id);
+    const allSel = sendable.length && sendable.every((id) => sel.has(id));
+    const pickAll = (ext) => (ext && sendable.length > 1 ? `<label class="cp-all" title="この区切りの出せる機器をまとめて選ぶ"><input type="checkbox" data-cp-selall="${b.key}" ${allSel ? 'checked' : ''}>すべて選ぶ</label>` : '');
+    const col = (title, icon, n, html, empty, ext) => `<div class="cp-col"><div class="cp-col__head"><i class="fa-solid ${icon}"></i>${title} <b>${n}</b>${pickAll(ext)}</div>${n ? html : `<div class="sub cp-none">${empty}</div>`}</div>`;
     return `<section class="cp-month ${cls}" data-cp-month="${b.key}">
       <h4>${b.key === 'overdue' ? '<i class="fa-solid fa-circle-exclamation"></i>' : b.label.includes('（今月）') ? '<i class="fa-solid fa-clock"></i>' : ''}${esc(b.label)}</h4>
       <div class="cp-cols cp-cols--${f.side || 'both'}">
         ${showIn ? col('社内校正（ライン）', 'fa-clipboard-check', nIn, b.internal.map((x) => lineHtml(x, !/^\d/.test(b.key))).join(''), 'なし') : ''}
-        ${showEx ? col('外部校正（機器）', 'fa-truck-fast', nEx, b.external.map((x) => devHtml(x, !/^\d/.test(b.key))).join(''), 'なし') : ''}
+        ${showEx ? col('外部校正（機器）', 'fa-truck-fast', nEx, b.external.map((x) => devHtml(x, !/^\d/.test(b.key))).join(''), 'なし', true) : ''}
       </div></section>`;
   }
 
@@ -79,18 +86,25 @@
     KK.printHtml({ name: `校正の予定${kind}_${KK.util.today()}`, body, css: PRINT_CSS, page: 'size:A4;margin:12mm' });
   }
 
+  let last = [];
   function render() {
-    const list = P().build({ months: f.months });
+    const list = P().build({ months: f.months }); last = list;
+    // 出せなくなった物（出した・廃棄した）は選びから外す
+    [...sel].forEach((id) => { if (!canSend(KK.repo.assets.get(id))) sel.delete(id); });
     const body = list.map(sectionHtml).join('');
+    const top = win.querySelector('.cp-wrap')?.scrollTop || 0;
     win.querySelector('.floating__body').innerHTML = `
       <div class="crl-bar">
         <div class="seg seg--small" role="radiogroup" aria-label="出す範囲">${[[3, '3 か月'], [6, '6 か月'], [12, '12 か月']].map(([v, l]) => `<button type="button" class="seg__btn" data-cp-months="${v}" aria-pressed="${f.months === v}">${l}</button>`).join('')}</div>
         <div class="seg seg--small" role="radiogroup" aria-label="種類">${[['', 'すべて'], ['int', '社内校正'], ['ext', '外部校正']].map(([v, l]) => `<button type="button" class="seg__btn" data-cp-side="${v}" aria-pressed="${f.side === v}">${l}</button>`).join('')}</div>
-        <span class="sub">期限は月末。社内校正はラインで最も早い機器の月に置きます</span>
+        <span class="sub cp-hint" title="期限は各月の末日です。社内校正はラインで最も早い機器の月に置きます。外部校正の機器は印を付けてまとめて外部へ出せます"><i class="fa-solid fa-circle-info"></i>期限は月末</span>
         <span class="spacer"></span>
+        ${sel.size ? `<span class="cp-selbar"><b>${sel.size}</b> 台を選択中<button type="button" class="btn btn--small btn--ghost" data-cp-unsel title="選びを外す"><i class="fa-solid fa-xmark"></i></button>
+          <button type="button" class="btn btn--small btn--primary" data-cp-sendsel><i class="fa-solid fa-truck-fast"></i>まとめて外部へ出す</button></span>` : ''}
         <button type="button" class="btn btn--small" data-cp-print title="今の範囲・種類で表にして印刷の窓を開きます（「PDF に保存」で PDF）"><i class="fa-solid fa-print"></i>印刷・PDF</button>
       </div>
       <div class="crl-wrap cp-wrap">${body || '<div class="empty"><i class="fa-solid fa-calendar-check empty__icon"></i><p>予定がありません。</p></div>'}</div>`;
+    win.querySelector('.cp-wrap').scrollTop = top;
   }
 
   function open() {
@@ -99,10 +113,22 @@
     win.classList.add('floating--tall');
     win.addEventListener('click', (e) => {
       if (e.target.closest('[data-cp-print]')) { print(); return; }
+      const ck = e.target.closest('[data-cp-sel]');
+      if (ck) { if (ck.checked) sel.add(ck.dataset.cpSel); else sel.delete(ck.dataset.cpSel); render(); return; }
+      const all = e.target.closest('[data-cp-selall]');
+      if (all) {
+        const b = last.find((x) => x.key === all.dataset.cpSelall);
+        (b?.external || []).filter((x) => canSend(x.asset)).forEach((x) => (all.checked ? sel.add(x.asset.id) : sel.delete(x.asset.id)));
+        render(); return;
+      }
+      if (e.target.closest('.cp-all')) return;
+      if (e.target.closest('[data-cp-unsel]')) { sel.clear(); render(); return; }
+      if (e.target.closest('[data-cp-sendsel]')) { KK.outForm.open([...sel]); return; }
       const m = e.target.closest('[data-cp-months]'); if (m) { f.months = Number(m.dataset.cpMonths); render(); return; }
       const s = e.target.closest('[data-cp-side]'); if (s) { f.side = s.dataset.cpSide; render(); return; }
       const run = e.target.closest('[data-cp-run]');
       if (run) { KK.state.set({ locationId: run.dataset.cpRun, selectedId: null }); KK.calRunUi.open(run.dataset.cpRun); return; }
+      const bk = e.target.closest('[data-cp-back]'); if (bk) { KK.outForm.back(bk.dataset.cpBack); return; }
       const out = e.target.closest('[data-cp-out]'); if (out) { KK.outForm.open(out.dataset.cpOut); return; }
       const ar = e.target.closest('[data-cp-asset]');
       if (ar) { const a = KK.repo.assets.get(ar.dataset.cpAsset); if (a) KK.state.set({ locationId: a.locationId, selectedId: a.id }); return; }

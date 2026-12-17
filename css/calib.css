@@ -198,3 +198,8 @@ body:has(.floating) .toasts { bottom: 84px; }
 .cp-row__path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-row .badge, .cp-row .btn { flex: none; }
 .cp-none { padding: 4px 0; }
+.cp-chk { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--color-primary); cursor: pointer; }
+.cp-row.is-sel { background: var(--color-primary-soft); }
+.cp-all { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.cp-all input { accent-color: var(--color-primary); margin: 0; }
+.cp-selbar { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px 2px 2px var(--space-2); border-radius: var(--radius-m); background: var(--color-primary-soft); color: var(--color-primary); animation: crSumIn var(--motion-mid) ease-out; }
