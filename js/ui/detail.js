@@ -63,6 +63,13 @@
       <table class="meas__t">${ms.map((m) => `<tr class="${m.result === 'ng' ? 'is-ng' : ''}"><td>${esc(m.name)}</td><td class="num">${esc(m.kind === 'judge' ? (KK.calSpec.MARKS[m.mark]?.text || '') : (m.values || []).filter(Boolean).join(' / '))}</td>
         <td class="sub">${esc(m.kind === 'judge' ? '' : m.spec)}</td><td><b>${mark(m.result)}</b></td></tr>`).join('')}</table></details>`;
   }
+  /** このラインの校正が進行中で、この機器が対象なら「ラインの校正で入力」を先に出す（回の外で記録してしまわないように） */
+  function runBtn(a) {
+    const r = !a.parentId && KK.calRun.current(a.locationId);
+    if (!r || !KK.calRun.targets(a.locationId).list.some((x) => x.id === a.id)) return '';
+    const done = r.entries?.[a.id]?.status === 'done';
+    return `<button class="btn btn--primary" data-cal-inrun title="進行中のラインの校正（${KK.calRun.progressWith(r).done} / ${KK.calRun.progressWith(r).total} 台）でこの機器を${done ? '見る' : '入力する'}"><i class="fa-solid fa-clipboard-check"></i>ラインの校正で${done ? '見る' : '入力'}</button>`;
+  }
   /** 外部に出している：行き先・出した日・戻る予定（過ぎていれば注意） */
   function outHtml(a) {
     const pend = KK.outside.resultPending(a);
@@ -199,7 +206,7 @@
             <div><div class="due-card__label">次回期限</div><div class="due-card__date">${esc(R.dueDate(a) || '—')}</div></div>
             <div>${KK.badge(st)}${roll.viaChild ? `<div class="sub" style="margin-top:4px">構成の中に ${KK.badge(roll)} があります</div>` : ''}</div>
             <dl class="props props--compact">${propRow('前回校正', calInfo)}${propRow('校正周期', `${R.interval(a)} か月${a.intervalMonths ? '' : KK.inherit.tag('category')}`)}</dl>
-            <div class="due-card__actions"><button class="btn" data-cal-record title="定期校正・精度確認（突発の外部校正など）の結果を記録"><i class="fa-solid fa-file-circle-check"></i>校正を記録</button>${certBtn('最新の証明書')}</div>
+            <div class="due-card__actions">${runBtn(a)}<button class="btn${runBtn(a) ? ' btn--ghost' : ''}" data-cal-record title="定期校正・精度確認（突発の外部校正など）の結果を記録"><i class="fa-solid fa-file-circle-check"></i>校正を記録</button>${certBtn('最新の証明書')}</div>
           </section></div>`;
     // 期限の札を隠した中身：セットと同じであることと、次回期限・状態だけを 1 行で出す
     const inheritCard = parent ? `<section class="notice notice--info inherit-card"><i class="fa-solid fa-box-open"></i>
@@ -376,6 +383,7 @@
       if (t.closest('[data-close]')) KK.state.set({ selectedId: null });
       else if (t.closest('[data-edit]')) KK.assetForm.openEdit(KK.state.get().selectedId);
       else if (t.closest('[data-more]')) moreMenu(t.closest('[data-more]'));
+      else if (t.closest('[data-cal-inrun]')) { const a = KK.repo.assets.get(KK.state.get().selectedId); if (a) KK.calRunUi.open(a.locationId, { assetId: a.id }); }
       else if (t.closest('[data-cal-record]')) KK.calForm.open(KK.state.get().selectedId);
       else if (t.closest('[data-assign-one]')) KK.assignUi.open([KK.state.get().selectedId]);
       else if (t.closest('[data-out-back]')) KK.outForm.back(KK.state.get().selectedId);

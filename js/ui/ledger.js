@@ -149,8 +149,12 @@
     const loc = repo.locations.get(st.locationId);
     const name = isAll ? 'すべての設置先' : loc?.name;
     const crumb = isAll ? '' : repo.locations.path(st.locationId);
-    const chips = R.statusFilters.filter((f) => f.id === 'all' || view.counts[f.id] || st.statusFilter === f.id).map((f) =>
-      `<button class="chip chip--${f.cls}" data-status="${f.id}" aria-pressed="${st.statusFilter === f.id}"><i class="fa-solid ${f.icon}"></i>${esc(view.labels?.[f.id] || f.label)}<b>${f.id === 'all' ? view.counts.all : (view.counts[f.id] || 0)}</b></button>`).join('');
+    // 状態（どれか 1 つ）と、要対応の印（状態に重なる）を分けて並べ、まとまりで読めるようにする
+    const chipOf = (f) => `<button class="chip chip--${f.cls}${f.flag ? ' chip--flag' : ''}" data-status="${f.id}" aria-pressed="${st.statusFilter === f.id}"><i class="fa-solid ${f.icon}"></i>${esc(view.labels?.[f.id] || f.label)}<b>${f.id === 'all' ? view.counts.all : (view.counts[f.id] || 0)}</b></button>`;
+    const shown = R.statusFilters.filter((f) => f.id === 'all' || view.counts[f.id] || st.statusFilter === f.id);
+    const flags = shown.filter((f) => f.flag);
+    const chips = shown.filter((f) => !f.flag).map(chipOf).join('')
+      + (flags.length ? `<span class="place__flags" role="group" aria-label="要対応"><span class="place__flags-label">要対応</span>${flags.map(chipOf).join('')}</span>` : '');
     const active = [];
     if (st.query) active.push(`検索「${esc(st.query)}」${st.searchScope === 'all' ? '（すべての設置先）' : ''}`);
     if (st.kinds.length) active.push(st.kinds.map((k) => KK.kinds.get(k)?.label).join('・') + 'のみ');

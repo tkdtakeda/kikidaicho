@@ -538,3 +538,10 @@ tr[data-legacy="1"][data-auto="0"] .ctab__old { display: inline; }
 .cf-link input { margin: 0; accent-color: var(--color-primary); }
 /* 仕組みで使う種類（名前を変えられない） */
 .optl__name.is-fixed { background: var(--color-surface-sub); color: var(--color-text-mid); cursor: not-allowed; }
+/* 要対応の印（状態に重なるもの）は区切って後ろにまとめる */
+.place__flags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-left: var(--space-2); border-left: 1px solid var(--color-border); }
+.place__flags-label { font-size: var(--font-size-small); color: var(--color-text-sub); }
+/* 詳細が表に重なる幅では、見出し（件数ボタン）だけは詳細の下に隠さない */
+@media (max-width: 1599px) {
+  .has-detail .ledger__head { padding-right: var(--drawer-width); }
+}
