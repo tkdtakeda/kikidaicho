@@ -1315,11 +1315,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   const pendBefore = await KK(() => window.KK.calPlan.pendingResults().map((x) => x.asset.serial));
   check('サンプル：外部校正から戻り結果が未記録の機器が、予定の窓の先頭に出る（外部の欄には出さない）', pendBefore.includes('SC15-40122') && await page.locator('#calPlanWin [data-cp-month="result"] [data-cp-result]').count() >= 1 &&
     await page.locator('#calPlanWin [data-cp-month]:not([data-cp-month="result"]) [data-cp-asset]').evaluateAll((els, s) => !els.some((el) => el.textContent.includes(s)), 'SC15-40122'), JSON.stringify(pendBefore));
+  await KK(async () => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.serial === 'SC15-40122'); await K.repo.attachments.add(K.attach.make(a, new File([new Blob(['%PDF-1.4'], { type: 'application/pdf' })], '先に付けた証明書.pdf', { type: 'application/pdf' }))); });
   await page.click('#calPlanWin [data-cp-month="result"] [data-cp-result]');
+  await page.waitForSelector('#calForm [data-link]');
+  check('先に付けた証明書が「校正を記録」の窓に出て、初めから選ばれている', await page.locator('#calForm [data-link]').isChecked());
   const rf = await KK(() => ({ purpose: document.querySelector('#calForm [data-seg="purpose"] [aria-pressed="true"]')?.dataset.val, calType: document.querySelector('#calForm [data-seg="calType"] [aria-pressed="true"]')?.dataset.val, note: document.querySelector('#calForm [data-field="note"]')?.value || '' }));
   check('「結果を記録」は定期校正・外部・行き先と出し入れの日付を入れて校正の窓を開く', rf.purpose === 'periodic' && rf.calType === 'external' && rf.note.includes('サンプル校正サービス'), JSON.stringify(rf));
   await page.click('#calForm [data-seg="result"] [data-val="pass"]').catch(() => {});
   await page.click('#calForm [data-submit]'); await page.waitForTimeout(400);
+  const linkedAtt = await KK(async () => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.serial === 'SC15-40122'); const x = (await K.repo.attachments.forAsset(a.id)).find((y) => y.name === '先に付けた証明書.pdf'); return { linked: !!x?.eventId, date: x?.date, ev: K.trace.calibrations(a).some((e) => e.id === x?.eventId) }; });
+  check('記録すると、先に付けた証明書がその記録に結び付き、校正日がそろう', linkedAtt.linked && linkedAtt.ev && linkedAtt.date === new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), JSON.stringify(linkedAtt));
   check('結果を記録すると「未記録」から消える', !(await KK(() => window.KK.calPlan.pendingResults().some((x) => x.asset.serial === 'SC15-40122'))) && await page.locator('#calForm').count() === 0);
   // まとめて外部へ出す
   const sendIds = await KK(() => [...document.querySelectorAll('#calPlanWin [data-cp-sel]')].slice(0, 2).map((x) => x.dataset.cpSel));

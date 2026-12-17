@@ -61,7 +61,20 @@
     },
 
     /** 記録する。成績書（files）は記録に結び付けて添付する。保存した記録を返す */
-    async save(assetId, v, files = []) {
+    /**
+     * 先に付けてある校正証明書のうち、どの校正の記録にも結び付いていないもの（新しい順）。
+     * suggested：いちばん新しい校正の記録より後に付けたもの（その結果の証明書らしい）
+     */
+    async linkableCerts(assetId) {
+      const a = repo().assets.get(assetId); if (!a) return [];
+      const lastAt = KK.trace.calibrations(a).map((e) => e.createdAt || '').sort().pop() || '';
+      return (await repo().attachments.forAsset(assetId))
+        .filter((x) => !x.eventId && KK.attach.kindOf(x) === KK.attach.CERT)
+        .map((x) => ({ id: x.id, name: x.name, createdAt: x.createdAt, suggested: x.createdAt > lastAt }))
+        .sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+    },
+    /** 記録する。files：新しく付ける成績書。linkIds：先に付けてある証明書を、この記録に結び付ける（取り消せば元に戻す） */
+    async save(assetId, v, files = [], linkIds = []) {
       const a = repo().assets.get(assetId);
       if (!a) throw new Error('機器が見つかりません');
       const err = cal.validate(a, v);
@@ -78,7 +91,9 @@
         updatesDue, prevLastCalDate: prev, ...stamp
       };
       e.text = [cal.titleOf(e), calibratorLabel, RESULTS[e.result].label, e.certNo && `成績書 ${e.certNo}`].filter(Boolean).join(' ');
-      const ops = [repo().put('events', e)];
+      const linked = (await Promise.all(linkIds.map((id) => repo().attachments.get(id)))).filter((x) => x && x.assetId === assetId && !x.eventId);
+      if (linked.length) e.links = linked.map((x) => ({ id: x.id, prevDate: x.date || '' }));
+      const ops = [repo().put('events', e), ...linked.map((x) => repo().put('attachments', { ...x, eventId: e.id, kind: KK.attach.CERT, date: v.date }))];
       if (moves) ops.push(repo().put('assets', { ...a, lastCalDate: v.date, updatedAt: U.nowIso() }));
       await repo().commit(ops, 'assets');
       for (const f of files) {
@@ -93,7 +108,12 @@
       if (!e || e.source !== 'record') throw new Error('この記録は消せません');
       const a = repo().assets.get(e.assetId);
       const atts = (await repo().attachments.forAsset(e.assetId)).filter((x) => x.eventId === e.id);
-      const ops = [repo().del('events', e.id), ...atts.map((x) => repo().del('attachments', x.id))];
+      // 先に付けてあった証明書は消さず、結び付きを外して元の校正日に戻す。記録から付けたものは消す
+      const links = new Map((e.links || []).map((l) => [l.id, l.prevDate]));
+      const ops = [repo().del('events', e.id), ...atts.map((x) => {
+        if (!links.has(x.id)) return repo().del('attachments', x.id);
+        const { eventId, ...rest } = x; return repo().put('attachments', { ...rest, date: links.get(x.id) });
+      })];
       let next = null;
       if (a && e.updatesDue && a.lastCalDate === e.date) {
         const others = KK.trace.dueCalibrations(a).filter((x) => x.id !== e.id).map((x) => x.date);

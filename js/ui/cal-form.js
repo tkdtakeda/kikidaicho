@@ -44,7 +44,8 @@
       <div class="field span-6"><label>所見</label><textarea class="input input--area" data-field="note" rows="2" placeholder="${v.result === 'fail' ? '例：外径 25 mm で +6 µm（許容 ±2 µm）。社内校正の値と比べて調査' : ''}">${esc(v.note)}</textarea></div>
       <div class="field span-6"><label>成績書</label>
         <label class="drop" data-form-drop><i class="fa-solid fa-file-arrow-up"></i> Ctrl+V で貼り付け／ドラッグ＆ドロップ／<u>ファイルを選ぶ</u><input type="file" multiple hidden accept="image/*,application/pdf"></label>
-        <div class="pending">${ctx.pending.map((f, i) => `<span class="pending__item"><i class="fa-solid fa-paperclip"></i>${esc(f.name)}<button type="button" class="btn btn--ghost btn--icon" data-unpend="${i}" title="外す"><i class="fa-solid fa-xmark"></i></button></span>`).join('')}</div></div>
+        <div class="pending">${ctx.pending.map((f, i) => `<span class="pending__item"><i class="fa-solid fa-paperclip"></i>${esc(f.name)}<button type="button" class="btn btn--ghost btn--icon" data-unpend="${i}" title="外す"><i class="fa-solid fa-xmark"></i></button></span>`).join('')}</div>
+        ${ctx.links.length ? `<div class="cf-links"><span class="sub"><i class="fa-solid fa-link"></i>付けてある証明書をこの記録に結び付ける：</span>${ctx.links.map((x) => `<label class="pending__item cf-link${ctx.linkSel.has(x.id) ? ' is-on' : ''}" title="${esc(x.createdAt.slice(0, 10))} に付けた証明書${x.suggested ? '（前の校正の記録より後に付けたので、初めから選んでいます）' : ''}"><input type="checkbox" data-link="${x.id}" ${ctx.linkSel.has(x.id) ? 'checked' : ''}><i class="fa-solid fa-file-pdf"></i>${esc(x.name)}</label>`).join('')}</div>` : ''}</div>
     </form>`;
   }
 
@@ -97,7 +98,7 @@
     const first = showErrors(err);
     if (Object.keys(err).length) { (first?.querySelector?.('input, button') || first)?.focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
     try {
-      const res = await C().save(ctx.assetId, v, ctx.pending);
+      const res = await C().save(ctx.assetId, v, ctx.pending, [...ctx.linkSel]);
       // 精度確認で選んだ校正会社を次の既定にする
       if (v.purpose === 'verify' && v.calType === 'external') KK.repo.settings.set('lastVerifyCalibrator', v.calibratorId).catch(() => {});
       const label = `${R.category(a).name} ${R.identity(a)}`;
@@ -125,7 +126,7 @@
     const calType = preset.calType || (purpose === 'verify' ? 'external' : KK.inherit.calType(a).value);
     const lastCo = KK.repo.settings.get('lastVerifyCalibrator', '');
     const calibratorId = preset.calibratorId || (purpose === 'verify' ? (KK.repo.companies.get(lastCo) ? lastCo : '') : (KK.inherit.calibrator(a).value || ''));
-    ctx = { assetId, pending: [], tried: false, std: { selected: [], open: false, query: '', error: '' },
+    ctx = { assetId, pending: [], links: [], linkSel: new Set(), tried: false, std: { selected: [], open: false, query: '', error: '' },
       v: { purpose, calType, date: KK.util.today(), calibratorId, result: '', certNo: '', note: preset.note || '', updatesDue: false, standards: [] } };
     win = KK.floating({ id: 'calForm', title: `校正を記録する：${R.category(a).name} ${R.identity(a)}`, icon: 'fa-file-circle-check', width: 600, body: '',
       foot: `<span class="sub foot__hint">Ctrl+Enter で記録</span><button type="button" class="btn" data-close-cal>閉じる</button>
@@ -134,6 +135,16 @@
     render();
     KK.wireFormAssist(win);
     KK.combo.wire(win, { calibrator: KK.directoryUi.companySource('calibrator') });
+    // 先に付けてある証明書（記録に結び付いていないもの）を読み、前の記録より後に付けたものを初めから選ぶ
+    const myCtx = ctx;
+    C().linkableCerts(assetId).then((list) => {
+      if (ctx !== myCtx || !list.length) return;
+      ctx.links = list; list.filter((x) => x.suggested).forEach((x) => ctx.linkSel.add(x.id));
+      // 描き直しで入力の場所を失わないよう、今いる欄を覚えて戻す
+      const ae = document.activeElement; const inWin = win.contains(ae);
+      const key = inWin ? (ae.dataset.field ? `[data-field="${ae.dataset.field}"]` : ae.dataset.val && ae.closest('[data-seg]') ? `[data-seg="${ae.closest('[data-seg]').dataset.seg}"] [data-val="${ae.dataset.val}"]` : ae.dataset.dt ? `[data-dt="${ae.dataset.dt}"]` : '') : '';
+      read(); render(key || '[data-seg="result"] [data-val]');
+    }).catch(() => {});
     win.addEventListener('click', (e) => {
       const b = e.target.closest('[data-seg] [data-val]');
       if (b) {
@@ -155,6 +166,7 @@
     });
     win.addEventListener('change', (e) => {
       if (e.target.type === 'file') { addPending(e.target.files); e.target.value = ''; return; }
+      if (e.target.matches('[data-link]')) { const id = e.target.dataset.link; if (e.target.checked) ctx.linkSel.add(id); else ctx.linkSel.delete(id); e.target.closest('.cf-link').classList.toggle('is-on', e.target.checked); KK.flash(e.target.closest('.cf-link')); return; }
       if (e.target.matches('[data-recount]') || e.target.closest('[data-field="date"]')) { read(); redrawDue(); }
       if (e.target.matches('[data-field="calibratorId"]')) read();
       if (ctx.tried) showErrors(C().validate(KK.repo.assets.get(ctx.assetId), read()));
