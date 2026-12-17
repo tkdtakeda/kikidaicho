@@ -71,7 +71,7 @@
         const on = chosen.includes(c.asset.id);
         return `<label class="std-row${c.reason ? ' is-disabled' : ''}${c.hit ? ' is-hit' : ''}" style="--depth:${c.asset.parentId ? 1 : 0}" title="${esc(c.reason)}">
           <input type="checkbox" data-pick="${c.asset.id}" ${on ? 'checked' : ''} ${c.reason && !on ? 'disabled' : ''}>
-          <span class="std-row__name"><b>${esc(c.label)}</b> <span class="sub">${esc(R.category(c.asset).name)} ${esc(KK.inherit.modelText(c.asset))}</span></span>
+          <span class="std-row__name"><b>${esc(c.label)}</b>${c.near ? ' <span class="tag" title="校正する機器と同じラインにある">同じライン</span>' : ''} <span class="sub">${esc(R.category(c.asset).name)} ${esc(KK.inherit.modelText(c.asset))}</span></span>
           ${c.reason ? `<span class="std-row__why"><i class="fa-solid fa-ban"></i>${esc(c.reason)}</span>` : KK.badge(KK.trace.statusAsOf(c.asset, date))}</label>`;
       }).join('') : `<div class="sub std-empty">${source === 'measure' ? 'ラインにある測定機器がありません' : '標準器が登録されていません'}${q ? '（探す文字に一致しません）' : ''}</div>`}</div>
     </div>`;

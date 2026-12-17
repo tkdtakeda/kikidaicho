@@ -1240,6 +1240,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('進行中のラインの機器の詳細に「ラインの校正で入力」が主ボタンで出る', await page.locator('#detail [data-cal-inrun].btn--primary').count() === 1 && await page.locator('#detail [data-cal-record].btn--ghost').count() === 1);
   await page.click('#detail [data-cal-inrun]'); await page.waitForSelector('#calRunWin');
   check('「ラインの校正で入力」でその機器を選んだ校正の窓が開く', (await page.locator('#calRunWin .cr-item[aria-current="true"]').textContent()).includes('S-101'));
+  // 標準器：最初の 1 つで同じ種類の空の行にも入る・同じラインの測定機器が先
+  await page.click('#calRunWin .cr-item:has-text("S-101")'); await page.waitForTimeout(300);
+  await page.locator('#calRunWin tr.cr-row >> nth=1').locator('[data-std-open]').click(); await page.waitForTimeout(200);
+  check('測定機器を標準器にするときは、同じラインの物が先に並ぶ', (await page.locator('#calRunWin .std-row').first().textContent()).includes('検査第2ライン'));
+  await page.locator('#calRunWin [data-pick]:not([disabled])').first().check(); await page.waitForTimeout(300);
+  const fillN = await page.locator('#calRunWin tr.cr-row .std-picked [data-std-rm]').count();
+  check('最初の標準器を選ぶと、同じ種類を使う空の行にも入り、通知で戻せる', fillN >= 3 && (await toastText()).includes('にも「'), String(fillN));
+  await page.locator('.toast__undo').last().click(); await page.waitForTimeout(300);
+  check('戻すと、ほかの行の標準器は外れる', (await page.locator('#calRunWin tr.cr-row .std-picked [data-std-rm]').count()) === 1);
   await page.click('#calRunWin [data-close]'); await page.waitForTimeout(200);
   check('件数ボタンは状態と「要対応」に分かれて並ぶ', await page.locator('.place__chips > .chip:not(.chip--flag)').count() >= 1 && await page.locator('.place__chips .chip--flag').evaluateAll((els) => els.every((e) => e.closest('.place__flags'))));
   check('校正完了日と違う日に校正した機器が備考に出る', cb.remarks.length === 1 && cb.remarks[0].includes('M-101'), cb.remarks.join(' / '));

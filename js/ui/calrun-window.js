@@ -255,8 +255,22 @@
     if (pk) {
       const it = S().of(c.asset).items.find((x) => x.id === c.pop?.itemId); if (!it) return;
       const v = c.entry.values[it.id];
+      const wasEmpty = !(v.stds || []).length;
       v.stds = t.checked ? KK.trace.normalize([...(v.stds || []), pk]) : v.stds.filter((x) => x !== pk);
+      // 最初の 1 つを選んだら、同じ種類の標準器を使う空の行にも入れる（同じ物で続けて測ることが多いため。通知で戻せる）
+      const filled = t.checked && wasEmpty && it.std?.source ? S().of(c.asset).items
+        .filter((x) => x.id !== it.id && x.std?.source === it.std.source && !(c.entry.values[x.id]?.stds || []).length) : [];
+      filled.forEach((x) => { c.entry.values[x.id].stds = [...v.stds]; });
       touch(); render(`[data-pick="${pk}"]`); KK.flash(win.querySelector(`tr[data-item="${it.id}"] .std-picked`));
+      if (filled.length) {
+        filled.forEach((x) => KK.flash(win.querySelector(`tr[data-item="${x.id}"] .std-picked`)));
+        const assetId = c.assetId; const name = KK.trace.label(KK.repo.assets.get(pk));
+        KK.toast(`同じ種類の標準器を使う ${filled.length} 行（${filled.map((x) => x.name).join('・')}）にも「${name}」を入れました`, { undo: () => {
+          if (!c || c.assetId !== assetId) return;
+          filled.forEach((x) => { const vv = c.entry.values[x.id]; if (vv) vv.stds = []; });
+          touch(); render();
+        } });
+      }
       return;
     }
     if (t.matches('[data-skip]')) return;

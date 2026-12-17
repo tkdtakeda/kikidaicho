@@ -137,8 +137,10 @@
       const banned = new Set([selfId, ...(selfId ? repo().assets.descendants(selfId).map((d) => d.id) : [])]);
       const ok = (a) => !banned.has(a.id) && a.state !== 'retired' && (want === 'measure' ? T().isMeasureStandard(a) : T().isStandard(a));
       const cat = item?.std?.categoryId;
-      return repo().assets.list().filter(ok).map((a) => ({ asset: a, source: want, label: T().label(a), reason: T().unusableReason(a, date), hit: !!cat && a.categoryId === cat }))
-        .sort((x, y) => (y.hit - x.hit) || (!!x.reason - !!y.reason) || x.label.localeCompare(y.label, 'ja', { numeric: true }));
+      // 測定機器を標準器にするときは、同じラインにある物を先に（手元にあって使いやすい）
+      const myLoc = selfId ? repo().assets.get(selfId)?.locationId : '';
+      return repo().assets.list().filter(ok).map((a) => ({ asset: a, source: want, label: T().label(a), reason: T().unusableReason(a, date), hit: !!cat && a.categoryId === cat, near: want === 'measure' && !!myLoc && a.locationId === myLoc }))
+        .sort((x, y) => (y.hit - x.hit) || (!!x.reason - !!y.reason) || (y.near - x.near) || x.label.localeCompare(y.label, 'ja', { numeric: true }));
     },
     /** 標準器の検査：点ごとに選んだ物が、その校正日に使えるか。{ itemId: 理由 } */
     stdErrors(r, a, e) {
