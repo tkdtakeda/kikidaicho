@@ -114,6 +114,9 @@
 .cr-src { margin-top: var(--space-2); font-size: var(--font-size-small); }
 .cr-foot__msg { display: inline-flex; align-items: center; gap: var(--space-1); }
 .cr-foot__why { color: var(--color-text-sub); font-size: var(--font-size-small); display: inline-flex; gap: 4px; align-items: center; }
+.cr-foot__why--go { color: var(--color-text-sub); }
+.cr-foot__why--go b { color: var(--color-primary); font-weight: 600; margin-left: 4px; }
+.cr-foot__why--go:hover b { text-decoration: underline; }
 .cr-total { display: inline-flex; gap: 4px; align-items: center; }
 .cr-total--ok { color: var(--color-ok); }
 .cr-total--danger { color: var(--color-danger); }

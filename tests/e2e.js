@@ -1240,6 +1240,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('進行中のラインの機器の詳細に「ラインの校正で入力」が主ボタンで出る', await page.locator('#detail [data-cal-inrun].btn--primary').count() === 1 && await page.locator('#detail [data-cal-record].btn--ghost').count() === 1);
   await page.click('#detail [data-cal-inrun]'); await page.waitForSelector('#calRunWin');
   check('「ラインの校正で入力」でその機器を選んだ校正の窓が開く', (await page.locator('#calRunWin .cr-item[aria-current="true"]').textContent()).includes('S-101'));
+  // 次の未入力へ：下の段のボタンで、まだの項目へ順に移る
+  await page.click('#calRunWin [data-goto-open]'); await page.waitForTimeout(200);
+  check('「次の未入力へ」で、まだ判定が出ていない項目へ移る', await page.evaluate(() => document.activeElement.closest('tr.cr-row')?.classList.contains('is-missing')) === true);
   // 標準器：最初の 1 つで同じ種類の空の行にも入る・同じラインの測定機器が先
   await page.click('#calRunWin .cr-item:has-text("S-101")'); await page.waitForTimeout(300);
   await page.locator('#calRunWin tr.cr-row >> nth=1').locator('[data-std-open]').click(); await page.waitForTimeout(200);

@@ -74,7 +74,9 @@
     return `<span class="cr-foot__msg">総合判定：${total}</span>
       <span class="cr-foot__msg sub">校正日 ${esc(CR().dateOf(r, c.entry))}</span>
       <span class="spacer"></span>
-      ${reason ? `<span class="cr-foot__why" data-why><i class="fa-solid fa-circle-info"></i>${esc(reason)}</span>` : ''}
+      ${reason ? (firstErr && firstErr[0].startsWith('item:')
+    ? `<button type="button" class="btn btn--ghost cr-foot__why cr-foot__why--go" data-why data-goto-open title="まだ判定が出ていない項目へ移ります（押すたびに次へ）"><i class="fa-solid fa-location-arrow"></i>${esc(reason)}<b>次の未入力へ</b></button>`
+    : `<span class="cr-foot__why" data-why><i class="fa-solid fa-circle-info"></i>${esc(reason)}</span>`) : ''}
       <button type="button" class="btn" data-prev ${prevOf(a.id) ? '' : 'disabled title="最初の機器です"'}><i class="fa-solid fa-arrow-up"></i>前の機器</button>
       <button type="button" class="btn btn--primary" data-done ${can ? '' : 'disabled'} title="${esc(reason || 'Ctrl+Enter')}"><i class="fa-solid ${done && !dirty ? (nextTodo ? 'fa-arrow-down' : 'fa-file-pdf') : 'fa-check'}"></i>${esc(label)}</button>`;
   }
@@ -165,7 +167,7 @@
   function select(assetId, focus = true) {
     if (c.asset) stage();
     const a = KK.repo.assets.get(assetId); if (!a) return;
-    c.assetId = a.id; c.asset = a; c.tried = false; c.pop = null; c.dirty = false;
+    c.assetId = a.id; c.asset = a; lastItem = ''; c.tried = false; c.pop = null; c.dirty = false;
     c.entry = CR().entryOf(c.run, a);
     // 標準器：まだ選んでいない点には、前に同じ項目で使った物（使えるものだけ）を入れておく
     if (c.entry.status !== 'done') S().of(a).items.forEach((it) => { const v = c.entry.values[it.id]; if (!(v.stds || []).length) v.stds = CR().suggestStds(c.run, a, it); });
@@ -224,6 +226,7 @@
     const t = e.target;
     const dev = t.closest('[data-dev]'); if (dev) { select(dev.dataset.dev); return; }
     if (t.closest('[data-done]')) { complete(); return; }
+    if (t.closest('[data-goto-open]')) { gotoOpen(document.activeElement?.closest?.('tr.cr-row')?.dataset.item || lastItem); return; }
     if (t.closest('[data-prev]')) { const p = prevOf(c.assetId); if (p) select(p.id); return; }
     if (t.closest('[data-report]')) { report(); return; }
     if (t.closest('[data-open-spec]')) { openSpec(); return; }
@@ -333,6 +336,30 @@
       render(focusSelOf(ae));
     }, 0);
   }
+  /**
+   * まだ判定が出ていない項目へ移る。afterId の次から探し、無ければ先頭に戻る。
+   * 移った行は光らせ、空いている欄（無ければ〇×）にフォーカスする。移れたら true
+   */
+  let lastItem = ''; // 最後にさわった行（「次の未入力へ」の起点）
+  function gotoOpen(afterId, wrapped) {
+    const err = CR().check(c.run, c.asset, c.entry);
+    const rows = [...win.querySelectorAll('tr.cr-row')];
+    const open = rows.filter((tr) => err['item:' + tr.dataset.item]);
+    if (!open.length) return false;
+    const idx = rows.findIndex((tr) => tr.dataset.item === afterId);
+    const tr = open.find((x) => rows.indexOf(x) > idx) || open[0];
+    open.forEach((x) => x.classList.add('is-missing'));
+    const vals = [...tr.querySelectorAll('.cr-val')];
+    const el = vals.find((v) => !v.value.trim()) || vals[0] || tr.querySelector('.cr-mark');
+    el?.focus(); el?.select?.();
+    tr.scrollIntoView({ block: 'nearest' }); KK.flash(tr);
+    if (wrapped && rows.indexOf(tr) <= idx) {
+      const msg = `最後まで来たので、まだの項目（${tr.querySelector('.cr-name')?.textContent.trim() || ''}）に戻りました。残り ${open.length} 件`;
+      if (![...document.querySelectorAll('.toast__msg')].some((m) => m.textContent === msg)) KK.toast(msg, { kind: 'info' }); // 同じ知らせを重ねない
+    }
+    return true;
+  }
+
   function onKey(e) {
     if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); win.querySelector('[data-done]:not([disabled])')?.click(); return; }
     if (e.key === 'Escape' && c.pop) { e.stopPropagation(); e.preventDefault(); const id = c.pop.itemId; c.pop = null; render(`tr[data-item="${id}"] [data-std-open]`); return; }
@@ -356,12 +383,13 @@
       const nx = stops[stops.indexOf(cur) + 1];
       // 描き直しで要素が入れ替わっても辿れるよう、要素ではなく探し方で覚える
       const nextSel = nx ? `tr[data-item="${nx.closest('tr').dataset.item}"] ${nx.matches('.cr-val') ? `.cr-val[data-val="${nx.dataset.val}"]` : `.cr-mark[data-mark="${nx.dataset.mark}"]`}` : '';
+      const curItem = cur?.closest('tr')?.dataset.item;
       if (e.target.matches('.cr-val')) e.target.dispatchEvent(new Event('change', { bubbles: true })); // 桁をそろえて判定を出してから移る
       setTimeout(() => {
         const next = nextSel && win.querySelector(nextSel);
         if (next) { next.focus(); next.select?.(); return; }
         const done = win.querySelector('[data-done]:not([disabled])');
-        if (done) { done.focus(); KK.flash(done); } else (win.querySelector('.cr-row.is-missing .cr-val, .cr-row.is-missing .cr-mark') || win.querySelector('[data-entry-note]'))?.focus();
+        if (done) { done.focus(); KK.flash(done); } else if (!gotoOpen(curItem, true)) win.querySelector('[data-entry-note]')?.focus();
       }, 0);
     }
   }
@@ -412,6 +440,7 @@
     win.addEventListener('input', onInput);
     win.addEventListener('focusout', onFocusOut);
     win.addEventListener('keydown', onKey, true);
+    win.addEventListener('focusin', (e) => { const tr = e.target.closest?.('tr.cr-row'); if (tr) lastItem = tr.dataset.item; });
     win.addEventListener('toggle', (e) => { if (e.target.matches?.('[data-skip]')) c.skippedOpen = e.target.open; }, true);
     const first = opt.assetId ? KK.repo.assets.get(opt.assetId) : (CR().targets(r.locationId).list.find((a) => r.entries?.[a.id]?.status !== 'done') || null);
     if (first) select(first.id); else render();
