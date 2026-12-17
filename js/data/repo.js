@@ -117,6 +117,9 @@
       return all.filter((x) => x.assetId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
     async get(id) { return (await db.getAll('attachments')).find((x) => x.id === id) || null; },
+    all: () => db.getAll('attachments'),
+    /** 種類ごとの件数（本体を読まずに数える） */
+    kindCounts() { const m = new Map(); attMeta.forEach((x) => { const k = KK.attach.kindOf(x); m.set(k, (m.get(k) || 0) + 1); }); return m; },
     add: (att) => commit([db.put('attachments', att)], 'attachments'),
     remove: (id) => commit([db.del('attachments', id)], 'attachments'),
     /** 種類・校正日・代表などを直す（本体はそのまま） */

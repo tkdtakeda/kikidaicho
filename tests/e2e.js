@@ -322,6 +322,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('使用中の分類は削除できず理由が出る', await page.locator('.menu__item:has-text("分類を削除")').isDisabled() && (await page.locator('.menu__item:has-text("分類を削除")').textContent()).includes('使っている'));
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await page.click('.rail__btn[data-panel="master"]');
+  // 写真・書類の種類の名前を直す
+  const kr = await KK(async () => { const A = window.KK.attach; const before = A.kindUsage('取扱説明書');
+    const undo = await A.renameKind('取扱説明書', '説明書');
+    const mid = { kinds: A.kinds().join(','), used: A.kindUsage('説明書'), fixed: A.removeBlock('外観写真') !== '', blocked: A.removeBlock('説明書') !== '' || before === 0 };
+    let err = ''; try { await A.renameKind('校正証明書', 'x'); } catch (e) { err = e.message; }
+    await undo(); return { ...mid, before, err, back: A.kinds().includes('取扱説明書') && A.kindUsage('取扱説明書') === before }; });
+  check('写真・書類の種類の名前を変えると、その種類の写真・書類も変わり、元に戻せる（仕組みで使う種類は変えられない）', kr.kinds.includes('説明書') && kr.used === kr.before && kr.fixed && kr.err.includes('仕組み') && kr.back, JSON.stringify(kr));
   // ── トレーサビリティ（校正に使った標準器） ──
   const idOf = (serial) => KK((x) => window.KK.repo.assets.list().find((a) => a.serial === x)?.id, serial);
   await page.click('.locnav__item:has-text("組立ライン")');

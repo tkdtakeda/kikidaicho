@@ -536,3 +536,5 @@ tr[data-legacy="1"][data-auto="0"] .ctab__old { display: inline; }
 .cf-link { cursor: pointer; opacity: .7; padding-right: var(--space-2); }
 .cf-link.is-on { opacity: 1; background: var(--color-primary-soft); color: var(--color-primary); }
 .cf-link input { margin: 0; accent-color: var(--color-primary); }
+/* 仕組みで使う種類（名前を変えられない） */
+.optl__name.is-fixed { background: var(--color-surface-sub); color: var(--color-text-mid); cursor: not-allowed; }

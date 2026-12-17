@@ -12,11 +12,12 @@
   const { esc } = KK.util;
   const A = () => KK.attach;
   const ADD_KIND = '__addkind';
+  const EDIT_KINDS = '__editkinds';
 
   function kindOptions(cur) {
     const list = A().kinds();
     const all = list.includes(cur) ? list : [...list, cur];
-    return all.map((k) => `<option${k === cur ? ' selected' : ''}>${esc(k)}</option>`).join('') + `<option value="${ADD_KIND}">＋ 種類を追加…</option>`;
+    return all.map((k) => `<option${k === cur ? ' selected' : ''}>${esc(k)}</option>`).join('') + `<option value="${ADD_KIND}">＋ 種類を追加…</option><option value="${EDIT_KINDS}">✎ 種類の名前を直す・消す…</option>`;
   }
 
   function cardHtml(x, url, latest) {
@@ -95,6 +96,7 @@
       const id = idOf(t); if (!id) return;
       if (t.matches('[data-att-date]')) { run(() => source.update(id, { date: t.value }), id); return; }
       if (!t.matches('[data-att-kind]')) return;
+      if (t.value === EDIT_KINDS) { t.value = t.dataset.prev; KK.attachKindsUi.open(); return; }
       if (t.value === ADD_KIND) {
         t.value = t.dataset.prev;
         KK.masters.openAdder(t, {

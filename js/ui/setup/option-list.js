@@ -11,20 +11,20 @@
   /**
    * options：選択肢の並び、useOf(o)：使っている数（なければ 0）、blockOf(o)：削除できない理由
    */
-  function html(options, { useOf = () => 0, blockOf = () => '' } = {}) {
+  function html(options, { useOf = () => 0, blockOf = () => '', label = '選択肢 <span class="sub">名前を直すと、使っている型式・機器の値も変わります</span>', useTitle = 'この値を使っている型式・機器', addLabel = '選択肢を足す' } = {}) {
     const n = options.length;
-    return `<div class="field optl"><label>選択肢 <span class="sub">名前を直すと、使っている型式・機器の値も変わります</span></label>
+    return `<div class="field optl"><label>${label}</label>
       <ol class="optl__list">${options.map((o, i) => {
         const use = useOf(o); const why = blockOf(o);
         return `<li class="optl__row" data-opt="${esc(o)}">
           <input class="input optl__name" data-opt-name value="${esc(o)}" aria-label="選択肢 ${i + 1}" title="Enter で次へ／Alt+↑↓で並べ替え">
-          <span class="optl__use sub" title="この値を使っている型式・機器">${use ? `${use} 件` : ''}</span>
+          <span class="optl__use sub" title="${esc(useTitle)}">${use ? `${use} 件` : ''}</span>
           <button type="button" class="btn btn--ghost btn--icon" data-opt-move="-1" title="上へ (Alt+↑)"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up"></i></button>
           <button type="button" class="btn btn--ghost btn--icon" data-opt-move="1" title="下へ (Alt+↓)"${i === n - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down"></i></button>
           <button type="button" class="btn btn--ghost btn--icon optl__del${why ? ' is-blocked' : ''}" data-opt-del title="${esc(why || '削除')}"${why ? ' aria-disabled="true"' : ''}><i class="fa-solid fa-trash-can"></i></button></li>`;
       }).join('')}</ol>
       ${n ? '' : '<div class="hint">まだ選択肢がありません。下の欄で足してください</div>'}
-      <div class="optl__add"><input class="input" data-opt-new placeholder="選択肢を足す（Enter）" aria-label="足す選択肢" autocomplete="off">
+      <div class="optl__add"><input class="input" data-opt-new placeholder="${esc(addLabel)}（Enter）" aria-label="${esc(addLabel)}" autocomplete="off">
         <button type="button" class="btn btn--small" data-opt-add><i class="fa-solid fa-plus"></i>追加</button></div></div>`;
   }
 

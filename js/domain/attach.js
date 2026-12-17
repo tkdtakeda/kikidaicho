@@ -12,7 +12,10 @@
 
   const PHOTO = '外観写真';
   const CERT = '校正証明書';
-  const DEFAULT_KINDS = [PHOTO, CERT, '取扱説明書', 'その他'];
+  const OTHER = 'その他';
+  const DEFAULT_KINDS = [PHOTO, CERT, '取扱説明書', OTHER];
+  /** 仕組みが名前で見分けている種類（名前を変える・消すことはできない） */
+  const FIXED = [PHOTO, CERT, OTHER];
   const MAX = 10 * 1024 * 1024;
 
   const isImage = (x) => String(x?.type || '').startsWith('image/');
@@ -31,8 +34,40 @@
       await KK.repo.settings.set('attachKinds', [...list, v]);
       return v;
     },
+    /** 名前を変えられない・消せない理由（無ければ空） */
+    fixedReason: (k) => (FIXED.includes(k) ? `「${k}」は仕組みで使う種類のため、名前を変えたり消したりできません` : ''),
+    /** その種類を使っている写真・書類の数 */
+    kindUsage: (k) => KK.repo.attachments.kindCounts().get(k) || 0,
+    removeBlock(k) { const f = attach.fixedReason(k); if (f) return f; const n = attach.kindUsage(k); return n ? `${n} 件の写真・書類が使っているため消せません（先に種類を変えてください）` : ''; },
+    /** 種類の名前を変える（使っている写真・書類の種類も一緒に変える）。取り消し用の関数を返す */
+    async renameKind(from, to) {
+      const v = String(to || '').trim();
+      const why = attach.fixedReason(from); if (why) throw new Error(why);
+      if (!v) throw new Error('種類の名前を入れてください');
+      const list = attach.kinds();
+      if (list.some((k) => k !== from && U.norm(k) === U.norm(v))) throw new Error(`「${v}」は既にあります`);
+      const touched = (await KK.repo.attachments.all()).filter((x) => x.kind === from);
+      if (touched.length) await KK.repo.commit(touched.map((x) => KK.repo.put('attachments', { ...x, kind: v })), 'attachments');
+      await KK.repo.settings.set('attachKinds', list.map((k) => (k === from ? v : k)));
+      return async () => {
+        if (touched.length) await KK.repo.commit(touched.map((x) => KK.repo.put('attachments', x)), 'attachments');
+        await KK.repo.settings.set('attachKinds', list);
+      };
+    },
+    /** 並べ替える */
+    async moveKind(k, to) {
+      const list = attach.kinds().filter((x) => x !== k); list.splice(Math.max(0, Math.min(to, list.length)), 0, k);
+      await KK.repo.settings.set('attachKinds', list);
+    },
+    /** 種類を消す（使っていないものだけ）。取り消し用の関数を返す */
+    async removeKind(k) {
+      const why = attach.removeBlock(k); if (why) throw new Error(why);
+      const list = attach.kinds();
+      await KK.repo.settings.set('attachKinds', list.filter((x) => x !== k));
+      return () => KK.repo.settings.set('attachKinds', list);
+    },
     /** ファイルから種類を見当づける（画像 → 外観写真、PDF → 校正証明書） */
-    guess: (f) => (isImage(f) ? PHOTO : isPdf(f) ? CERT : 'その他'),
+    guess: (f) => (isImage(f) ? PHOTO : isPdf(f) ? CERT : OTHER),
     kindOf: (x) => x.kind || (x.eventId ? CERT : attach.guess(x)),
     dateOf: (x) => x.date || (x.eventId ? KK.repo.events.get(x.eventId)?.date || '' : ''),
     /** 付けられるファイルだけを選ぶ。{ ok: [File], msg: 付けられなかった理由 } */
