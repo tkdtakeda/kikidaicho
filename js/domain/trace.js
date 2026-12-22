@@ -9,12 +9,17 @@
   const repo = () => KK.repo;
 
   const label = (a) => `${R().category(a).name} ${R().identity(a)}`;
+  const isKind = (a) => R().category(a).kind === 'standard';
+  /** 標準器としての名前。測定機器は番号がラインごとなので「ライン名－管理番号」で残す */
+  const stdLabel = (a) => (isKind(a) ? label(a) : `${repo().locations.get(a.locationId)?.name || ''}－${R().identity(a)}`);
 
   const trace = {
-    label,
+    label, stdLabel,
 
-    /** 標準器として選べるか（大分類が標準器） */
-    isStandard: (a) => R().category(a).kind === 'standard',
+    /** 標準器として選べるか：大分類が標準器、または「標準器として使う」の印（asStandard）を付けた測定機器・試験機器 */
+    isStandard: (a) => isKind(a) || !!a.asStandard,
+    /** 大分類が標準器か（標準器なら印は要らない） */
+    isStandardKind: isKind,
 
     /** 自分の校正記録（新しい順） */
     calibrations: (a) => repo().events.forAsset(a.id).filter((e) => e.type === 'calibration'),
@@ -43,8 +48,9 @@
       const p = a.parentId && repo().assets.get(a.parentId);
       return p ? trace.failAsOf(p, date) : null;
     },
-    /** その日の校正に標準器として使えない理由（不合格・使用停止）。使えれば ''。止めたのが後日の不合格なら、それより前の校正には使える */
-    blockReason(a, date) {
+    /** その日の校正に標準器として使えない理由（不合格・使用停止）。使えれば ''。
+     * strict（校正の記録）では期限切れも使えない。台帳に過去の事実を入れるときは警告だけにする。止めたのが後日の不合格なら、それより前の校正には使える */
+    blockReason(a, date, strict = false) {
       const day = date || U.today();
       if (trace.failAsOf(a, day)) return '不合格のため使えません';
       const stopped = [a, ...repo().assets.ancestors(a.id)].some((x) => {
@@ -52,12 +58,19 @@
         const f = KK.calRecord.failOf(x);
         return !(f && f.date > day);
       });
-      return stopped ? '使用停止中のため使えません' : '';
+      if (stopped) return '使用停止中のため使えません';
+      const s = strict && trace.statusAsOf(a, day);
+      return s && s.key === 'overdue' ? `校正の期限切れ（${s.due}）のため使えません` : '';
+    },
+    /** 前回の社内校正で使った標準器のうち、今日も使えるもの（記録の窓の最初の選択） */
+    lastStandards(a) {
+      const e = trace.calibrations(a).find((x) => (x.standards || []).length);
+      return (e?.standards || []).filter((id) => { const s = repo().assets.get(id); return s && s.state !== 'retired' && trace.isStandard(s) && !trace.blockReason(s, U.today(), true); });
     },
     /** 選んだ標準器の中に使えないものがあれば、その名前と理由 */
-    unusable(ids, date) {
+    unusable(ids, date, strict = false) {
       return ids.map((id) => repo().assets.get(id)).filter(Boolean)
-        .map((s) => { const why = trace.blockReason(s, date); return why && `${label(s)}は${why}`; }).filter(Boolean).join('／');
+        .map((s) => { const why = trace.blockReason(s, date, strict); return why && `${stdLabel(s)}は${why}`; }).filter(Boolean).join('／');
     },
 
     /** 標準器が、校正日の時点で有効だったか */
@@ -72,15 +85,15 @@
       return { key: 'ok', label: '校正時に有効', icon: 'fa-circle-check', cls: 'ok', rank: 2, due };
     },
 
-    /** 選択肢：標準器の木（セットと中のゲージ）。自分自身と自分の構成は除く */
-    candidates(selfId) {
+    /** 選択肢：標準器の木（セットと中のゲージ）。自分自身と自分の構成は除く。from: 'standard' 標準器／'measure' 印を付けた測定機器 */
+    candidates(selfId, from = 'standard') {
       const banned = new Set();
       if (selfId) {
         banned.add(selfId);
         repo().assets.descendants(selfId).forEach((d) => banned.add(d.id));
         repo().assets.ancestors(selfId).forEach((d) => banned.add(d.id));
       }
-      const ok = (a) => trace.isStandard(a) && !banned.has(a.id) && a.state !== 'retired';
+      const ok = (a) => trace.isStandard(a) && isKind(a) === (from === 'standard') && !banned.has(a.id) && a.state !== 'retired';
       const tops = repo().assets.list().filter((a) => ok(a) && !(a.parentId && ok(repo().assets.get(a.parentId) || {})))
         .sort(R().compareIdentity);
       return tops.map((t) => ({ asset: t, children: repo().assets.descendants(t.id).filter(ok) }));
@@ -116,7 +129,7 @@
     /** 校正記録に付ける標準器の情報（削除されても名前が残るよう、名前の写しも持つ） */
     stamp(ids) {
       const list = trace.normalize(ids || []);
-      return { standards: list, standardLabels: list.map((id) => { const s = repo().assets.get(id); return s ? label(s) : '（不明）'; }) };
+      return { standards: list, standardLabels: list.map((id) => { const s = repo().assets.get(id); return s ? stdLabel(s) : '（不明）'; }) };
     },
 
     /** 記録に書かれた標準器を、表示用に { id, asset, label } で返す */

@@ -49,7 +49,7 @@
       <i class="fa-solid ${p.icon} timeline__icon"></i><b>${esc(C.titleOf(e))}</b> ${co} ${res ? KK.badge(res) : ''} ${e.certNo ? `<span class="sub">成績書 ${esc(e.certNo)}</span>` : ''} ${due}${certSlot(e)}
       <button class="btn btn--ghost btn--icon timeline__del" data-del-ev="${e.id}" title="この記録を消す（入力の誤りを直すとき）"><i class="fa-solid fa-trash-can"></i></button>
       ${e.note ? `<br><span class="timeline__note">${esc(e.note).replace(/\n/g, '<br>')}</span>` : ''}
-      ${stds.length ? `<br><span class="sub"><i class="fa-solid fa-scale-balanced"></i> 使用標準器：${stds.map((s) => s.asset ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button>` : esc(s.label)).join('、')}</span>` : ''}</span></li>`;
+      ${stds.length ? `<br><span class="sub"><i class="fa-solid fa-scale-balanced"></i> 使用標準器：${stds.map((s) => s.asset ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button>` : esc(s.label)).join('、')}</span>` : ''}${KK.calMeasure.recordHtml(e.measures)}</span></li>`;
   }
 
   /** 最新の校正が不合格：調べる起点として、直前の社内校正とその標準器を出す */
@@ -210,6 +210,8 @@
               ${commonRows(a, cat, show)}
               ${specRows(a, show)}
               ${(cat.fields || []).filter((f) => show(`f:p:${f.key}`) && !KK.calAlias.redundant(a, f)).map((f) => propFieldRow(a, f)).join('')}
+              ${!KK.childView.applies(a) || KK.calSpec.summary(a) ? propRow('校正の基準', `${esc(KK.calSpec.summary(a))} <button class="btn btn--ghost btn--small" data-calspec="${KK.calSpec.summary(a) ? `asset:${a.id}` : `${KK.measure.ownerOf(a).type}:${KK.measure.ownerOf(a).id}`}"><i class="fa-solid fa-list-check"></i>${KK.calSpec.summary(a) ? '見る・例外を決める' : '項目と合格基準を決める'}</button>`) : ''}
+              ${a.asStandard ? propRow('標準器として使う', `はい <span class="sub">（記録には「${esc(KK.trace.stdLabel(a))}」と残ります）</span>`) : ''}
               ${show('f:state') ? propRow('状態', esc(KK.assetStates[a.state]?.label)) : ''}
               ${show('f:idText') ? propRow('見分け方', `<span class="sub">${esc(idText(a))}</span>`) : ''}
               ${a.note && show('f:note') ? propRow('備考', esc(a.note).replace(/\n/g, '<br>')) : ''}
@@ -321,11 +323,17 @@
       await svc.setState([a.id], state);
       KK.toast(`${R.identity(a)} を${KK.assetStates[state].label}にしました`, { undo: () => KK.repo.restore({ assets: [a] }) });
     };
+    const setAsStandard = (on) => async () => {
+      const put = (v) => KK.repo.commit([KK.repo.put('assets', { ...KK.repo.assets.get(a.id), asStandard: v, updatedAt: KK.util.nowIso() })], 'assets');
+      await put(on);
+      KK.toast(on ? `${KK.trace.stdLabel(a)} を、校正の標準器として選べるようにしました` : `${R.identity(a)} を標準器の候補から外しました（過去の記録は残ります）`, { undo: () => put(!on) });
+    };
     KK.menu(anchor, [
       { icon: 'fa-plus', label: KK.contentsTable.has(R.category(a)) ? '中身を入れる（セットの窓）' : '構成に子を追加', run: () => KK.assetForm.openNew({ parentId: a.id }) },
       { icon: 'fa-copy', label: '複製して登録', run: () => KK.assetForm.openCopy(a.id) },
       { sep: true },
       { icon: 'fa-file-circle-check', label: '校正を記録', run: () => KK.calForm.open(a.id) },
+      KK.trace.isStandardKind(a) ? null : a.asStandard ? { icon: 'fa-scale-unbalanced', label: '標準器として使うのをやめる', run: setAsStandard(false) } : { icon: 'fa-scale-balanced', label: '標準器として使う', run: setAsStandard(true) },
       { sep: true },
       KK.storage.isIn(a)
         ? { icon: 'fa-truck-arrow-right', label: 'ラインに割り当てる', disabled: !!KK.storage.movable(a), reason: KK.storage.movable(a), run: () => KK.assignUi.open([a.id]) }

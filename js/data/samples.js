@@ -198,6 +198,18 @@
           purpose: 'verify', calType: 'external', calibratorId: co, calibratorLabel: 'サンプル校正サービス', result, certNo, note, updatesDue: false, prevLastCalDate: x.lastCalDate,
           ...stop, standards: [], standardLabels: [], text: `精度確認（外部） サンプル校正サービス ${result === 'pass' ? '合格' : '不合格'} 成績書 ${certNo}${stop.stateTo ? ' → 使用停止' : ''}` });
       };
+      // 校正の項目と合格基準（型式ごと）と、測定値の入った定期校正の記録
+      const items = (from, tol) => [0, 5, 10, 15, 20, 25].map((n) => ({ id: U.uid('ci'), type: 'value', label: '', nominal: String(from + n), unit: 'mm', lower: `-${tol}`, upper: tol, tolUnit: 'µm' }))
+        .concat([['外観', '傷・打痕・さびがないこと'], ['作動', 'スピンドルが全域で滑らかに動くこと']].map(([label, criterion]) => ({ id: U.uid('ci'), type: 'check', label, criterion })));
+      b.out.models.forEach((m) => { if (m.modelNo === 'SM-25D') m.calItems = items(0, '2'); if (m.modelNo === 'SM-50D') m.calItems = items(25, '3'); });
+      const done = pick(2, 'M-001'); const spec = b.out.models.find((m) => m.id === done.modelId)?.calItems;
+      const ev0 = b.out.events.find((e) => e.assetId === done.id && e.type === 'calibration' && e.date === done.lastCalDate);
+      if (spec && ev0) {
+        const values = Object.fromEntries(spec.map((it, i) => [it.id, it.type === 'check' ? 'ok' : (Number(it.nominal) + [0, 0.001, 0, -0.001, 0.001, 0.002][i]).toFixed(3)]));
+        Object.assign(ev0, { source: 'record', purpose: 'periodic', calType: 'internal', calibratorId: null, calibratorLabel: '', result: 'pass', certNo: '', note: '', updatesDue: true,
+          prevLastCalDate: U.addMonths(done.lastCalDate, -12), standards: [], standardLabels: [], measures: KK.measure.snapshot(spec, values), text: `定期校正（社内） 合格 測定 ${spec.length} 項目` });
+      }
+      const asStd = pick(0, 'D-001'); if (asStd) asStd.asStandard = true; // 測定機器を標準器として使う例
       verify(pick(0, 'M-002'), 20, 'pass', '社内校正値と外部校正値の差は 0.5 µm 以内', 'SC-2026-0412');
       verify(pick(1, 'M-001'), 5, 'fail', '25 mm で +6 µm（許容 ±2 µm）。社内校正の結果と食い違うため調査中', 'SC-2026-0457');
       return b.out;

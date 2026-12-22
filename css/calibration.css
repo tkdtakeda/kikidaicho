@@ -1,0 +1,47 @@
+/* ── 校正：測定値の表・項目と合格基準の窓 ── */
+.mtbl { width: 100%; border-collapse: collapse; font-size: var(--font-size-small); }
+.mtbl th, .mtbl td { padding: 3px var(--space-2); border-bottom: 1px solid var(--color-border); text-align: left; font-weight: 400; vertical-align: middle; }
+.mtbl thead th { color: var(--color-text-sub); white-space: nowrap; }
+.mtbl tbody th { font-weight: 600; }
+.mrec .mtbl th, .mrec .mtbl td { padding: 3px 4px; }
+.mrec .mtbl tbody th { min-width: 56px; }
+.mtbl .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mtbl__in { width: 150px; }
+.mtbl__in .input { text-align: right; min-width: 0; }
+.mtbl tr[data-j="ng"] { background: var(--color-danger-soft); }
+.mjudge { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 600; }
+.mjudge--ok { color: var(--color-ok); }
+.mjudge--ng { color: var(--color-danger); }
+.mcheck:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
+.mcheck .seg__btn i { margin: 0; }
+.mcheck .seg__btn[data-m-set="ok"][aria-pressed="true"] { background: var(--color-ok-soft); color: var(--color-ok); }
+.mcheck .seg__btn[data-m-set="ng"][aria-pressed="true"] { background: var(--color-danger-soft); color: var(--color-danger); }
+.mhead { display: flex; align-items: center; gap: var(--space-2); }
+.mbox { max-height: 42vh; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-m); }
+.mbox .mtbl thead th { position: sticky; top: 0; background: var(--color-surface-sub); z-index: 1; }
+/* 記録しようとしたあとは、直すところ（未入力・数値でない読み）だけを囲む */
+.mbox.is-tried tr[data-j=""] :is(.input, .seg), .mbox tr[data-j="bad"] .input { border-color: var(--color-danger); box-shadow: 0 0 0 2px var(--color-danger-soft); }
+.seg__btn:disabled { color: var(--color-text-sub); cursor: not-allowed; opacity: .5; }
+.mrec { margin-top: 2px; }
+.mrec summary { cursor: pointer; font-size: var(--font-size-small); color: var(--color-text-mid); }
+.mrec .is-ng { color: var(--color-danger); }
+
+.cs-tbl { width: 100%; border-collapse: collapse; margin: var(--space-2) 0; }
+.cs-tbl th, .cs-tbl td { padding: 2px 3px; text-align: left; }
+.cs-tbl thead th { font-size: var(--font-size-small); font-weight: 400; color: var(--color-text-sub); }
+.cs-tbl .input { width: 100%; min-width: 0; }
+.cs-tbl input[type="checkbox"] { width: auto; }
+.cs-tbl .k-nominal, .cs-tbl .k-lower, .cs-tbl .k-upper { width: 84px; }
+.cs-tbl .k-nominal .input, .cs-tbl .k-lower .input, .cs-tbl .k-upper .input, .cs-tbl [data-ov] { text-align: right; }
+.cs-tbl .k-criterion { width: 220px; }
+.cs-tbl .is-na { background: var(--color-surface-sub); }
+.cs-tbl .is-off { color: var(--color-text-sub); }
+.cs-tbl .is-bad .input { border-color: var(--color-danger); }
+.cs-type, .cs-act { white-space: nowrap; }
+.cs-add { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.cs-add select { width: 240px; }
+.cs-empty { padding: var(--space-3) 0; }
+
+/* 広い窓を開いている間は、通知を左端に細く出す（窓の中の欄を隠さない）。
+   通常の位置は common.js が style で入れるため、ここだけ !important で上書きする */
+@media (min-width: 1200px) { body:has(#calForm, #calSpec) .toasts { left: var(--space-2) !important; max-width: 340px; } }

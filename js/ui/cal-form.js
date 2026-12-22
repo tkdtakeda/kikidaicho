@@ -39,22 +39,50 @@
   function bodyHtml() {
     const a = KK.repo.assets.get(ctx.assetId); const v = ctx.v;
     const ext = v.calType === 'external';
+    const items = KK.measure.itemsFor(a);
     return `<form class="form-grid" novalidate autocomplete="off">
       <div class="field span-6"><label>目的<span class="req">*</span></label>${seg('purpose', v.purpose, Object.entries(C().PURPOSES))}
         <span class="hint">${v.purpose === 'verify' ? esc(C().PURPOSES.verify.hint) + '。機器の校正区分（定期校正の区分）は変えません' : '周期どおりの校正。次回期限をこの校正日から数え直します'}</span></div>
       <div class="field span-2"><label>校正区分<span class="req">*</span></label>${seg('calType', v.calType, Object.entries(KK.calTypes))}</div>
       <div class="field span-4"><label>校正日<span class="req">*</span></label>${KK.dateInputHtml('date', v.date)}</div>
-      <div class="field span-6"><label>校正会社${ext ? '<span class="req">*</span>' : ' <span class="sub">（社内校正のため不要）</span>'}</label>
-        ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: ext ? v.calibratorId : '', label: ext ? KK.inherit.companyName(v.calibratorId) : '', disabled: !ext, placeholder: ext ? '会社名で探す' : '社内校正' })}</div>
+      ${items.length && !ext ? '' : `<div class="field span-6"><label>校正会社${ext ? '<span class="req">*</span>' : ' <span class="sub">（社内校正のため不要）</span>'}</label>
+        ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: ext ? v.calibratorId : '', label: ext ? KK.inherit.companyName(v.calibratorId) : '', disabled: !ext, placeholder: ext ? '会社名で探す' : '社内校正' })}</div>`}
+      ${ext ? '' : '<div class="field span-6"><label>校正に使った標準器</label><div data-std-host></div></div>'}
+      ${measureHtml(a, items, ext)}
       <div class="field span-2"><label>結果<span class="req">*</span></label>${seg('result', v.result, Object.entries(C().RESULTS))}</div>
       <div class="field span-4"><label>成績書番号</label><input class="input" data-field="certNo" value="${esc(v.certNo)}" data-next></div>
       <div class="field span-6"><label>次回期限</label><div data-due>${dueHtml(a, v)}</div></div>
-      ${ext ? '' : '<div class="field span-6"><label>校正に使った標準器</label><div data-std-host></div></div>'}
       <div class="field span-6"><label>所見</label><textarea class="input input--area" data-field="note" rows="2" placeholder="${v.result === 'fail' ? '例：外径 25 mm で +6 µm（許容 ±2 µm）。社内校正の値と比べて調査' : ''}">${esc(v.note)}</textarea></div>
       <div class="field span-6"><label>成績書</label>
         <label class="drop" data-form-drop><i class="fa-solid fa-file-arrow-up"></i> Ctrl+V で貼り付け／ドラッグ＆ドロップ／<u>ファイルを選ぶ</u><input type="file" multiple hidden accept="image/*,application/pdf"></label>
         <div class="pending">${ctx.pending.map((f, i) => `<span class="pending__item"><i class="fa-solid fa-paperclip"></i>${esc(f.name)}<button type="button" class="btn btn--ghost btn--icon" data-unpend="${i}" title="外す"><i class="fa-solid fa-xmark"></i></button></span>`).join('')}</div></div>
     </form>`;
+  }
+
+  /** 測定値の欄。項目がなければ、決める場所へ案内する */
+  function measureHtml(a, items, ext) {
+    const o = KK.measure.ownerOf(a);
+    if (!items.length) {
+      return ext ? '' : `<div class="field span-6"><label>測定値</label><div class="mhead"><span class="sub">${o.items.length ? 'この機器では、すべての項目を外しています' : 'この機器の校正の項目と合格基準は、まだ決めていません（決めなくても記録できます）'}</span>
+        <button type="button" class="btn btn--small" data-calspec="${o.items.length ? `asset:${esc(a.id)}` : `${o.type}:${esc(o.id)}`}"><i class="fa-solid fa-list-check"></i>項目と合格基準を決める</button></div></div>`;
+    }
+    return `<div class="field span-6"><div class="mhead"><label>測定値${ext ? '（成績書の値を残すとき。空欄でもよい）' : '<span class="req">*</span>'}</label><span data-m-sum></span><span class="spacer"></span>
+      <button type="button" class="btn btn--ghost btn--small" data-calspec="asset:${esc(a.id)}" title="この機器だけの合格範囲・使わない項目"><i class="fa-solid fa-list-check"></i>基準</button></div>
+      <div class="mbox" data-m-host></div></div>`;
+  }
+  /** 測定値から全体の合否を決める。不合格があれば「不合格」に固定し、なければ作業者が不合格にもできる */
+  function applyJudge() {
+    const box = win.querySelector('[data-m-sum]'); if (!box) return;
+    const v = ctx.v; const t = KK.measure.tally(KK.measure.itemsFor(KK.repo.assets.get(ctx.assetId)), v.values);
+    const auto = t.ng ? 'fail' : !t.missing && !t.bad ? (ctx.failByHand ? 'fail' : 'pass') : '';
+    const next = auto || (ctx.autoResult ? '' : v.result);
+    ctx.autoResult = !!auto;
+    box.innerHTML = t.ng ? `<span class="mjudge mjudge--ng"><i class="fa-solid fa-xmark"></i>不合格 ${t.ng} 項目</span>` : t.missing || t.bad ? `<span class="sub">残り ${t.missing + t.bad} / ${t.total} 項目</span>` : `<span class="mjudge mjudge--ok"><i class="fa-regular fa-circle"></i>${t.total} 項目すべて合格</span>`;
+    win.querySelectorAll('[data-seg="result"] [data-val]').forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.val === next); b.setAttribute('aria-checked', b.dataset.val === next);
+      const lock = b.dataset.val === 'pass' && t.ng > 0; b.disabled = lock; b.title = lock ? '不合格の項目があるため、合格にはできません' : '';
+    });
+    if (next !== v.result) { v.result = next; redrawDue(); }
   }
 
   /** 画面の値を ctx.v に読む */
@@ -70,12 +98,15 @@
     return v;
   }
 
-  let stdCtl = null;
+  let stdCtl = null; let measCtl = null;
   function render(focusSel) {
     win.querySelector('.floating__body').innerHTML = bodyHtml();
     const host = win.querySelector('[data-std-host]');
     stdCtl = host ? KK.stdPicker.mount(host, ctx.std, { getDate: () => ctx.v.date, selfId: ctx.assetId }) : null;
-    if (ctx.tried) showErrors(C().validate(KK.repo.assets.get(ctx.assetId), ctx.v));
+    const mh = win.querySelector('[data-m-host]'); const a = KK.repo.assets.get(ctx.assetId);
+    measCtl = mh ? KK.calMeasure.mount(mh, { items: KK.measure.itemsFor(a), asset: a, values: ctx.v.values, onChange: () => { mh.closest('.field').querySelector('.field-error')?.remove(); applyJudge(); } }) : null;
+    applyJudge();
+    if (ctx.tried) showErrors(C().validate(a, ctx.v));
     if (focusSel) win.querySelector(focusSel)?.focus();
   }
   function redrawDue() {
@@ -88,11 +119,11 @@
     win.querySelectorAll('.field-error').forEach((x) => { if (!x.closest('[data-std-host]')) x.remove(); });
     win.querySelectorAll('.is-invalid').forEach((x) => x.classList.remove('is-invalid'));
     ctx.std.error = err.standards || ''; stdCtl && stdCtl.redraw();
-    const where = { purpose: '[data-seg="purpose"]', calType: '[data-seg="calType"]', date: '[data-field="date"]', result: '[data-seg="result"]', calibratorId: '[data-combo="calibrator"]' };
+    const where = { purpose: '[data-seg="purpose"]', calType: '[data-seg="calType"]', date: '[data-field="date"]', result: '[data-seg="result"]', calibratorId: '[data-combo="calibrator"]', measures: '[data-m-host]' };
     let first = null;
     Object.entries(err).forEach(([k, msg]) => {
       const el = where[k] && win.querySelector(where[k]); if (!el) return;
-      el.classList.add('is-invalid'); first = first || el;
+      el.classList.add(k === 'measures' ? 'is-tried' : 'is-invalid'); first = first || el;
       el.closest('.field').insertAdjacentHTML('beforeend', `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(msg)}</span>`);
     });
     return first;
@@ -104,6 +135,7 @@
     const a = KK.repo.assets.get(ctx.assetId);
     const err = C().validate(a, v);
     const first = showErrors(err);
+    if (err.measures && first?.matches('[data-m-host]')) { measCtl.focusBad(); return; /* 理由は表の下に出ている */ }
     if (Object.keys(err).length) { (first?.querySelector?.('input, button') || first)?.focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
     try {
       const res = await C().save(ctx.assetId, v, ctx.pending);
@@ -129,18 +161,21 @@
 
   function open(assetId, preset = {}) {
     const a = KK.repo.assets.get(assetId); if (!a) return;
-    const purpose = preset.purpose || 'verify';
+    // 校正の項目を決めた社内校正の機器は、定期校正から始める（いちばん多い作業）
+    const items = KK.measure.itemsFor(a);
+    const purpose = preset.purpose || (items.length && KK.inherit.calType(a).value === 'internal' ? 'periodic' : 'verify');
     const calType = purpose === 'verify' ? 'external' : KK.inherit.calType(a).value;
     const lastCo = KK.repo.settings.get('lastVerifyCalibrator', '');
     const calibratorId = purpose === 'verify' ? (KK.repo.companies.get(lastCo) ? lastCo : '') : (KK.inherit.calibrator(a).value || '');
-    ctx = { assetId, pending: [], tried: false, std: { selected: [], open: false, query: '', error: '' },
-      v: { purpose, calType, date: KK.util.today(), calibratorId, result: '', certNo: '', note: '', updatesDue: false, standards: [] } };
+    ctx = { assetId, pending: [], tried: false, std: { selected: KK.trace.lastStandards(a), open: false, query: '', error: '', strict: true },
+      v: { purpose, calType, date: KK.util.today(), calibratorId, result: '', certNo: '', note: '', updatesDue: false, standards: [], values: {} } };
     const my = ctx; let kept = null;
-    win = KK.floating({ id: 'calForm', title: `校正を記録する：${R.category(a).name} ${R.identity(a)}`, icon: 'fa-file-circle-check', width: 600, body: '',
+    win = KK.floating({ id: 'calForm', title: `校正を記録する：${R.category(a).name} ${R.identity(a)}`, icon: 'fa-file-circle-check', width: items.length ? 820 : 600, body: '',
       foot: `<span class="sub foot__hint">Ctrl+Enter で記録</span><button type="button" class="btn" data-close-cal>閉じる</button>
         <button type="button" class="btn btn--primary" data-submit><i class="fa-solid fa-check"></i>記録する</button>`,
-      onClose: () => { if (ctx === my) { kept = stdCtl; win = null; ctx = null; } },
-      guard: { onReopen: (w) => { win = w; ctx = my; stdCtl = kept; } } });
+      onClose: () => { if (ctx === my) { kept = { stdCtl, measCtl }; win = null; ctx = null; } },
+      guard: { onReopen: (w) => { win = w; ctx = my; ({ stdCtl, measCtl } = kept); } } });
+    ctx.spec = JSON.stringify(items);
     render();
     KK.wireFormAssist(win);
     KK.combo.wire(win, { calibrator: KK.directoryUi.companySource('calibrator') });
@@ -150,6 +185,7 @@
         read();
         const name = b.closest('[data-seg]').dataset.seg; const val = b.dataset.val;
         ctx.v[name] = val;
+        if (name === 'result') ctx.failByHand = val === 'fail';
         if (name === 'purpose') {
           // 目的に合わせて区分・会社の既定を入れ直す（あとで変えられる）
           ctx.v.calType = val === 'verify' ? 'external' : KK.inherit.calType(a).value;
@@ -174,8 +210,16 @@
     win.addEventListener('paste', (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addPending(files); } });
     win.addEventListener('dragover', (e) => { if (e.target.closest('[data-form-drop]')) e.preventDefault(); });
     win.addEventListener('drop', (e) => { if (e.target.closest('[data-form-drop]')) { e.preventDefault(); addPending(e.dataTransfer.files); } });
-    setTimeout(() => win?.querySelector('[data-seg="result"] [data-val]')?.focus(), 0);
+    setTimeout(() => (measCtl ? measCtl.focusFirst() : win?.querySelector('[data-seg="result"] [data-val]')?.focus()), 0);
   }
+
+  // 開いたまま基準を変えたら、測定値の表を描き直す（入れた値は残る）
+  KK.bus.on('data:changed', ({ what }) => {
+    if (!win || !ctx || !['models', 'categories', 'assets', 'replace'].includes(what) || !KK.repo.assets.get(ctx.assetId)) return;
+    const now = JSON.stringify(KK.measure.itemsFor(KK.repo.assets.get(ctx.assetId)));
+    if (now === ctx.spec) return;
+    ctx.spec = now; read(); win.style.width = now === '[]' ? '600px' : '820px'; render();
+  });
 
   KK.calForm = { open };
 })();

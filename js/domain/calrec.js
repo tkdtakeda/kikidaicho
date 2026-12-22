@@ -55,9 +55,16 @@
       if (!RESULTS[v.result]) err.result = '合格・不合格を選んでください';
       if (v.calType === 'external' && !v.calibratorId) err.calibratorId = '外部校正では校正会社を選んでください';
       if (v.calType === 'internal' && (v.standards || []).length) {
-        const c = KK.trace.conflict(v.standards) || KK.trace.unusable(v.standards, v.date);
+        const c = KK.trace.conflict(v.standards) || KK.trace.unusable(v.standards, v.date, true);
         if (c) err.standards = c;
       }
+      // 測定値：社内校正では全項目が要る。1 つでも不合格なら、全体を合格にはできない
+      const items = KK.measure.itemsFor(a);
+      const t = KK.measure.tally(items, v.values || {});
+      if (t.bad) err.measures = `数値でない読みが ${t.bad} 項目あります`;
+      else if (v.calType === 'internal' && t.missing) err.measures = `未入力が ${t.missing} 項目あります（この機器で測らない項目は「基準」で外せます）`;
+      else if (t.ng && v.result === 'pass') err.measures = `不合格の項目が ${t.ng} あるため、合格にはできません`;
+      if (err.measures) delete err.result; // 測定値が決まれば結果も決まるので、先に測定値だけを直してもらう
       return err;
     },
 
@@ -84,14 +91,15 @@
       const prev = a.lastCalDate || '';
       const moves = updatesDue && (!prev || v.date > prev) && !(!prev && R().calDate(a) && v.date < R().calDate(a));
       const stamp = v.calType === 'internal' ? KK.trace.stamp(v.standards || []) : { standards: [], standardLabels: [] };
+      const measures = KK.measure.snapshot(KK.measure.itemsFor(a), v.values || {});
       const calibratorLabel = v.calType === 'external' ? KK.inherit.companyName(v.calibratorId) : '';
       const e = {
         id: U.uid('e'), assetId, type: 'calibration', date: v.date, createdAt: U.nowIso(), source: 'record',
         purpose: v.purpose, calType: v.calType, calibratorId: v.calType === 'external' ? v.calibratorId : null, calibratorLabel,
         result: v.result, certNo: (v.certNo || '').trim(), note: (v.note || '').trim(),
-        updatesDue, prevLastCalDate: prev, ...(stateTo ? { stateFrom: a.state, stateTo } : {}), ...stamp
+        updatesDue, prevLastCalDate: prev, ...(stateTo ? { stateFrom: a.state, stateTo } : {}), ...(measures.length ? { measures } : {}), ...stamp
       };
-      e.text = [cal.titleOf(e), calibratorLabel, RESULTS[e.result].label, e.certNo && `成績書 ${e.certNo}`, stateTo && `→ ${KK.assetStates[stateTo].label}`].filter(Boolean).join(' ');
+      e.text = [cal.titleOf(e), calibratorLabel, RESULTS[e.result].label, measures.length && `測定 ${measures.length} 項目`, e.certNo && `成績書 ${e.certNo}`, stateTo && `→ ${KK.assetStates[stateTo].label}`].filter(Boolean).join(' ');
       const ops = [repo().put('events', e)];
       if (moves || stateTo) ops.push(repo().put('assets', { ...a, ...(moves ? { lastCalDate: v.date } : {}), ...(stateTo ? { state: stateTo } : {}), updatedAt: U.nowIso() }));
       await repo().commit(ops, 'assets');
