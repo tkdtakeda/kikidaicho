@@ -8,6 +8,13 @@
 .mtbl .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mtbl__in { width: 150px; }
 .mtbl__in .input { text-align: right; min-width: 0; }
+.mreads { flex-wrap: wrap; }
+.mreads .input[data-r]:only-of-type { flex: 0 0 110px; width: 110px; }
+.mreads:has([data-r="1"]) { min-width: 272px; }
+.mreads .input[data-r]:not(:only-of-type) { flex: 0 0 78px; width: 78px; }
+.mtbl [data-rj="ng"].input { border-color: var(--color-danger); color: var(--color-danger); font-weight: 600; }
+.temp-row { display: flex; align-items: center; gap: var(--space-2); }
+.temp-row .unit-input { width: 110px; }
 .mtbl tr[data-j="ng"] { background: var(--color-danger-soft); }
 .mjudge { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 600; }
 .mjudge--ok { color: var(--color-ok); }
@@ -20,7 +27,7 @@
 .mbox { max-height: 42vh; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-m); }
 .mbox .mtbl thead th { position: sticky; top: 0; background: var(--color-surface-sub); z-index: 1; }
 /* 記録しようとしたあとは、直すところ（未入力・数値でない読み）だけを囲む */
-.mbox.is-tried tr[data-j=""] :is(.input, .seg), .mbox tr[data-j="bad"] .input { border-color: var(--color-danger); box-shadow: 0 0 0 2px var(--color-danger-soft); }
+.mbox.is-tried [data-rj=""], .mbox [data-rj="bad"] { border-color: var(--color-danger); box-shadow: 0 0 0 2px var(--color-danger-soft); }
 .seg__btn:disabled { color: var(--color-text-sub); cursor: not-allowed; opacity: .5; }
 .mrec { margin-top: 2px; }
 .mrec summary { cursor: pointer; font-size: var(--font-size-small); color: var(--color-text-mid); }
@@ -33,7 +40,9 @@
 .cs-tbl input[type="checkbox"] { width: auto; }
 .cs-tbl .k-nominal, .cs-tbl .k-lower, .cs-tbl .k-upper { width: 84px; }
 .cs-tbl .k-nominal .input, .cs-tbl .k-lower .input, .cs-tbl .k-upper .input, .cs-tbl [data-ov] { text-align: right; }
-.cs-tbl .k-criterion { width: 220px; }
+.cs-tbl .k-criterion { width: 200px; }
+.cs-tbl .k-times { width: 52px; }
+.cs-tbl .k-times .input { text-align: right; }
 .cs-tbl .is-na { background: var(--color-surface-sub); }
 .cs-tbl .is-off { color: var(--color-text-sub); }
 .cs-tbl .is-bad .input { border-color: var(--color-danger); }

@@ -76,8 +76,10 @@ const check = (name, ok, info = '') => { n++; if (!ok) ng++; console.log(`${ok ?
   // ── 測定値の入力 ──
   await page.evaluate((id) => window.KK.calForm.open(id), ids.cal); await page.waitForSelector('#calForm [data-m-in]');
   await page.waitForTimeout(100);
-  check('項目のある社内校正の機器は、定期校正で開き、最初の測定値に入力できる', await page.evaluate(() => document.activeElement.matches('[data-m-in]') && document.querySelector('#calForm [data-seg="purpose"] [aria-pressed="true"]').dataset.val === 'periodic'));
+  check('項目のある社内校正の機器は、定期校正で開き、最初に温度を入れられる', await page.evaluate(() => document.activeElement.matches('[data-field="temp"]') && document.querySelector('#calForm [data-seg="purpose"] [aria-pressed="true"]').dataset.val === 'periodic'));
   const pressed = () => page.locator('#calForm [data-seg="result"] [aria-pressed="true"]').getAttribute('data-val').catch(() => '');
+  await page.click('#calForm [data-submit]'); check('温度がないと記録しない', (await page.textContent('#calForm')).includes('温度を入れてください'));
+  await page.fill('#calForm [data-field="temp"]', '23.5'); await page.locator('#calForm [data-m-in]').first().focus();
   await page.keyboard.type('50.04'); await page.keyboard.press('Enter'); await page.keyboard.type('100.03');
   check('不合格の項目があると全体が不合格になり、合格は押せない', await pressed() === 'fail' && await page.locator('#calForm [data-seg="result"] [data-val="pass"]').isDisabled());
   await shot('m3-fail');
@@ -120,12 +122,36 @@ const check = (name, ok, info = '') => { n++; if (!ok) ng++; console.log(`${ok ?
 
   // ── 不合格の記録・開いたまま基準を変える ──
   await page.evaluate((id) => window.KK.calForm.open(id), ids.mic); await page.waitForSelector('#calForm [data-m-in]');
-  await page.locator('#calForm input[data-m-in]').first().fill('25.001');
+  await page.fill('#calForm [data-field="temp"]', '22'); await page.locator('#calForm input[data-m-in]').first().fill('25.001');
   await page.evaluate(async (id) => { const K = window.KK; const m = K.repo.models.get(K.repo.assets.get(id).modelId); await K.measure.saveItems('model', m.id, m.calItems.slice(0, 2)); }, ids.mic);
   await page.waitForTimeout(200);
   check('記録の途中で基準を変えても、入れた値は残る', await page.locator('#calForm input[data-m-in]').count() === 2 && await page.locator('#calForm input[data-m-in]').first().inputValue() === '25.001');
   await page.locator('#calForm input[data-m-in]').nth(1).fill('30.009'); await page.click('#calForm [data-submit]'); await page.waitForSelector('#calForm', { state: 'detached' });
   check('不合格の記録で、機器が使用停止になる', await page.evaluate((id) => window.KK.repo.assets.get(id).state, ids.mic) === 'stopped', await toast());
+
+  // ── 繰り返し測定・続けて記録 ──
+  const rep = await page.evaluate(async ({ cal }) => {
+    const K = window.KK; const a = K.repo.assets.get(cal); const m = K.repo.models.get(a.modelId);
+    const base = { type: 'value', label: '', unit: 'mm', lower: '-0.02', upper: '0.02', tolUnit: 'mm' };
+    await K.measure.saveItems('model', m.id, [{ ...base, id: 'r1', nominal: '50', times: '3' }, { ...base, id: 'r2', nominal: '100' }]);
+    const b = K.repo.assets.list().find((x) => x.modelId === a.modelId && x.id !== a.id && x.state === 'active' && K.calRecord.queue(x, K.util.today()).length);
+    await K.calForm.open(b.id); return { id: b.id, no: b.mgmtNo, next: K.calRecord.queue(b, K.util.today())[0].id, j: K.measure.judge({ ...base, nominal: '50', times: '3' }, ['50.01', '49.97', '50']) };
+  }, ids);
+  check('繰り返しは平均せず、1 つでも外れたら不合格。誤差はいちばん外れた読み', rep.j.judge === 'ng' && rep.j.error === '-0.03 mm', rep.j);
+  await page.waitForSelector('#calForm [data-r="2"]');
+  await page.fill('#calForm [data-field="temp"]', '21.5'); await page.keyboard.press('Enter');
+  await page.locator('#calForm [data-m-in]').first().focus();
+  await page.keyboard.type('50.01'); await page.keyboard.press('Enter'); await page.keyboard.type('50.03'); await page.keyboard.press('Enter');
+  check('回数分の欄を Enter で進み、外れた読みだけに印が付く', await page.locator('#calForm [data-rj="ng"]').count() === 1 && await page.locator('#calForm [data-r="1"]').getAttribute('data-rj') === 'ng');
+  await page.keyboard.type('50'); await page.locator('#calForm [data-r="1"]').fill('50.02'); await page.locator('#calForm tr[data-m="r2"] [data-m-in]').fill('100');
+  await shot('m7-repeat');
+  await page.click('#calForm [data-submit-next]'); await page.waitForFunction((id) => window.KK.state.get().selectedId === id, rep.next); await page.waitForTimeout(100);
+  check('「記録して次へ」で同じラインの次の機器が開き、温度と日付を引き継ぐ', await page.inputValue('#calForm [data-field="temp"]') === '21.5' && await page.locator('#calForm').count() === 1);
+  const er = await page.evaluate((id) => { const e = window.KK.trace.calibrations(window.KK.repo.assets.get(id))[0]; return [e.temp, JSON.stringify(e.measures[0].value), e.result]; }, rep.id);
+  check('温度と全部の読みが記録に残る', er.join('|') === '21.5|["50.01","50.02","50.00"]|pass', er);
+  await page.evaluate((id) => window.KK.calForm.open(id), rep.next); await page.waitForTimeout(100);
+  check('同じ日に入れた温度は、勝手に入れず候補として出す', await page.inputValue('#calForm [data-field="temp"]') === '' && (await page.textContent('#calForm [data-temp-hint]')).includes('21.5 ℃ を使う'));
+  await page.click('#calForm [data-close]');
 
   // ── 型式の表・サンプル・後片付け ──
   await page.evaluate(() => window.KK.setupUi.open({ categoryId: 'cat-micro' })); await page.waitForSelector('#setupWin .mgrid');

@@ -180,6 +180,9 @@
     }
   });
 
+  // ── 帳票（窓を開く） ──
+  KK.panelRegistry.register({ id: 'report', order: 3, group: 'work', icon: 'fa-file-lines', label: '帳票（印刷・Excel）', run: () => KK.reportUi.open() });
+
   // ── 開閉 ──
   function renderRail() {
     const groups = ['work', 'setup', 'data'];
@@ -197,6 +200,7 @@
     p.after && p.after(inner);
   }
   function open(id) {
+    const direct = KK.panelRegistry.get(id); if (direct?.run) { direct.run(); return; } // 脇パネルでなく窓を開くもの
     openId = openId === id ? null : id;
     panelEl.classList.toggle('is-open', !!openId);
     const inner = panelEl.querySelector('.sidepanel__inner');

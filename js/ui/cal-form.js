@@ -44,7 +44,8 @@
       <div class="field span-6"><label>目的<span class="req">*</span></label>${seg('purpose', v.purpose, Object.entries(C().PURPOSES))}
         <span class="hint">${v.purpose === 'verify' ? esc(C().PURPOSES.verify.hint) + '。機器の校正区分（定期校正の区分）は変えません' : '周期どおりの校正。次回期限をこの校正日から数え直します'}</span></div>
       <div class="field span-2"><label>校正区分<span class="req">*</span></label>${seg('calType', v.calType, Object.entries(KK.calTypes))}</div>
-      <div class="field span-4"><label>校正日<span class="req">*</span></label>${KK.dateInputHtml('date', v.date)}</div>
+      <div class="field span-2"><label>校正日<span class="req">*</span></label>${KK.dateInputHtml('date', v.date)}</div>
+      ${ext ? '' : `<div class="field span-2"><label>温度<span class="req">*</span></label><div class="temp-row"><div class="unit-input"><input class="input" data-field="temp" inputmode="decimal" value="${esc(v.temp)}"><span class="unit">℃</span></div><span data-temp-hint></span></div></div>`}
       ${items.length && !ext ? '' : `<div class="field span-6"><label>校正会社${ext ? '<span class="req">*</span>' : ' <span class="sub">（社内校正のため不要）</span>'}</label>
         ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: ext ? v.calibratorId : '', label: ext ? KK.inherit.companyName(v.calibratorId) : '', disabled: !ext, placeholder: ext ? '会社名で探す' : '社内校正' })}</div>`}
       ${ext ? '' : '<div class="field span-6"><label>校正に使った標準器</label><div data-std-host></div></div>'}
@@ -85,11 +86,25 @@
     if (next !== v.result) { v.result = next; redrawDue(); }
   }
 
+  /** 同じ日・同じラインで入れた温度を候補に出す（測った値なので、勝手には入れない） */
+  function tempHint() {
+    const box = win.querySelector('[data-temp-hint]'); if (!box) return;
+    const s = ctx.v.temp ? null : C().sameDayTemp(KK.repo.assets.get(ctx.assetId), ctx.v.date);
+    box.innerHTML = s ? `<button type="button" class="btn btn--small" data-use-temp="${esc(s.temp)}" title="${esc(R.identity(s.asset))} を同じ日に校正したときの温度">${esc(s.temp)} ℃ を使う</button>` : '';
+  }
+  /** 続けて校正する機器があれば「記録して次へ」を出す */
+  function nextHtml() {
+    const q = ctx.v.purpose === 'periodic' && ctx.v.calType === 'internal' && KK.util.isValidDate(ctx.v.date) ? C().queue(KK.repo.assets.get(ctx.assetId), ctx.v.date) : [];
+    const b = win.querySelector('[data-submit-next]'); b.hidden = !q.length;
+    if (q.length) { b.innerHTML = `記録して次へ：${esc(R.identity(q[0]))}<i class="fa-solid fa-arrow-right"></i>`; b.title = `このラインの残り ${q.length} 台。校正日と温度を引き継ぎます（Ctrl+Shift+Enter）`; }
+  }
+
   /** 画面の値を ctx.v に読む */
   function read() {
     const f = win.querySelector('form'); if (!f) return ctx.v;
     const v = ctx.v;
     v.date = KK.readDateInput(f.querySelector('[data-field="date"]'));
+    const tp = f.querySelector('[data-field="temp"]'); if (tp) v.temp = tp.value.trim();
     v.certNo = f.querySelector('[data-field="certNo"]').value;
     v.note = f.querySelector('[data-field="note"]').value;
     const cal = f.querySelector('[data-field="calibratorId"]'); if (cal && v.calType === 'external') v.calibratorId = cal.value;
@@ -105,7 +120,7 @@
     stdCtl = host ? KK.stdPicker.mount(host, ctx.std, { getDate: () => ctx.v.date, selfId: ctx.assetId }) : null;
     const mh = win.querySelector('[data-m-host]'); const a = KK.repo.assets.get(ctx.assetId);
     measCtl = mh ? KK.calMeasure.mount(mh, { items: KK.measure.itemsFor(a), asset: a, values: ctx.v.values, onChange: () => { mh.closest('.field').querySelector('.field-error')?.remove(); applyJudge(); } }) : null;
-    applyJudge();
+    applyJudge(); tempHint(); nextHtml();
     if (ctx.tried) showErrors(C().validate(a, ctx.v));
     if (focusSel) win.querySelector(focusSel)?.focus();
   }
@@ -113,15 +128,17 @@
     const box = win.querySelector('[data-due]'); if (!box) return;
     box.innerHTML = dueHtml(KK.repo.assets.get(ctx.assetId), ctx.v);
     stdCtl && stdCtl.redraw();
+    nextHtml();
   }
 
   function showErrors(err) {
     win.querySelectorAll('.field-error').forEach((x) => { if (!x.closest('[data-std-host]')) x.remove(); });
     win.querySelectorAll('.is-invalid').forEach((x) => x.classList.remove('is-invalid'));
     ctx.std.error = err.standards || ''; stdCtl && stdCtl.redraw();
-    const where = { purpose: '[data-seg="purpose"]', calType: '[data-seg="calType"]', date: '[data-field="date"]', result: '[data-seg="result"]', calibratorId: '[data-combo="calibrator"]', measures: '[data-m-host]' };
+    const where = { purpose: '[data-seg="purpose"]', calType: '[data-seg="calType"]', date: '[data-field="date"]', temp: '[data-field="temp"]', result: '[data-seg="result"]', calibratorId: '[data-combo="calibrator"]', measures: '[data-m-host]' };
     let first = null;
-    Object.entries(err).forEach(([k, msg]) => {
+    // 画面の上から順に直せるように並べる
+    Object.keys(where).filter((k) => err[k]).map((k) => [k, err[k]]).forEach(([k, msg]) => {
       const el = where[k] && win.querySelector(where[k]); if (!el) return;
       el.classList.add(k === 'measures' ? 'is-tried' : 'is-invalid'); first = first || el;
       el.closest('.field').insertAdjacentHTML('beforeend', `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(msg)}</span>`);
@@ -129,14 +146,14 @@
     return first;
   }
 
-  async function submit() {
+  async function submit(goNext) {
     if (KK.combo.unmatched(win)) { KK.combo.unmatched(win).focus(); KK.toast('会社の台帳にない名前です。候補から選ぶか、欄の下の「会社の台帳で追加」で足してください', { kind: 'warn' }); return; }
     const v = read(); ctx.tried = true;
     const a = KK.repo.assets.get(ctx.assetId);
     const err = C().validate(a, v);
     const first = showErrors(err);
     if (err.measures && first?.matches('[data-m-host]')) { measCtl.focusBad(); return; /* 理由は表の下に出ている */ }
-    if (Object.keys(err).length) { (first?.querySelector?.('input, button') || first)?.focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
+    if (Object.keys(err).length) { (first?.matches('input') ? first : first?.querySelector?.('input, button') || first)?.focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
     try {
       const res = await C().save(ctx.assetId, v, ctx.pending);
       // 精度確認で選んだ校正会社を次の既定にする
@@ -144,8 +161,10 @@
       const label = `${R.category(a).name} ${R.identity(a)}`;
       KK.toast(`${label} の${C().titleOf(res.event)}：${C().RESULTS[v.result].label}を記録しました${res.moved ? `。次回期限 ${R.dueDate(KK.repo.assets.get(a.id))}` : ''}${res.state ? `。状態を「${KK.assetStates[res.state].label}」にしました` : ''}`,
         { kind: v.result === 'fail' ? 'warn' : 'ok', undo: () => C().remove(res.event.id) });
+      const next = goNext ? C().queue(KK.repo.assets.get(a.id), v.date)[0] : null;
       win.close();
-      KK.state.set({ selectedId: a.id });
+      KK.state.set({ selectedId: (next || a).id });
+      if (next) open(next.id, { purpose: 'periodic', date: v.date, temp: v.temp, standards: v.standards });
     } catch (e) {
       KK.toast(`記録できませんでした：${e.message}`, { kind: 'danger' });
     }
@@ -167,12 +186,15 @@
     const calType = purpose === 'verify' ? 'external' : KK.inherit.calType(a).value;
     const lastCo = KK.repo.settings.get('lastVerifyCalibrator', '');
     const calibratorId = purpose === 'verify' ? (KK.repo.companies.get(lastCo) ? lastCo : '') : (KK.inherit.calibrator(a).value || '');
-    ctx = { assetId, pending: [], tried: false, std: { selected: KK.trace.lastStandards(a), open: false, query: '', error: '', strict: true },
-      v: { purpose, calType, date: KK.util.today(), calibratorId, result: '', certNo: '', note: '', updatesDue: false, standards: [], values: {} } };
+    const std = KK.trace.lastStandards(a);
+    // 続けて校正するとき：前にこの機器で使った標準器が分からなければ、直前の機器と同じものを選んでおく
+    const carried = (preset.standards || []).filter((id) => id !== assetId);
+    ctx = { assetId, pending: [], tried: false, std: { selected: std.length ? std : carried, open: false, query: '', error: '', strict: true },
+      v: { purpose, calType, date: preset.date || KK.util.today(), temp: preset.temp || '', calibratorId, result: '', certNo: '', note: '', updatesDue: false, standards: [], values: {} } };
     const my = ctx; let kept = null;
     win = KK.floating({ id: 'calForm', title: `校正を記録する：${R.category(a).name} ${R.identity(a)}`, icon: 'fa-file-circle-check', width: items.length ? 820 : 600, body: '',
       foot: `<span class="sub foot__hint">Ctrl+Enter で記録</span><button type="button" class="btn" data-close-cal>閉じる</button>
-        <button type="button" class="btn btn--primary" data-submit><i class="fa-solid fa-check"></i>記録する</button>`,
+        <button type="button" class="btn" data-submit-next hidden></button><button type="button" class="btn btn--primary" data-submit><i class="fa-solid fa-check"></i>記録する</button>`,
       onClose: () => { if (ctx === my) { kept = { stdCtl, measCtl }; win = null; ctx = null; } },
       guard: { onReopen: (w) => { win = w; ctx = my; ({ stdCtl, measCtl } = kept); } } });
     ctx.spec = JSON.stringify(items);
@@ -195,7 +217,10 @@
         render(`[data-seg="${name}"] [data-val="${val}"]`);
         return;
       }
-      if (e.target.closest('[data-submit]')) submit();
+      const ut = e.target.closest('[data-use-temp]');
+      if (ut) { const t = win.querySelector('[data-field="temp"]'); t.value = ut.dataset.useTemp; win.dirty = true; read(); tempHint(); KK.flash(t); measCtl ? measCtl.focusFirst() : t.focus(); return; }
+      if (e.target.closest('[data-submit-next]')) submit(true);
+      else if (e.target.closest('[data-submit]')) submit();
       else if (e.target.closest('[data-close-cal]')) win.dismiss();
       else if (e.target.closest('[data-unpend]')) { read(); ctx.pending.splice(Number(e.target.closest('[data-unpend]').dataset.unpend), 1); render(); }
     });
@@ -205,12 +230,12 @@
       if (e.target.matches('[data-field="calibratorId"]')) read();
       if (ctx.tried) showErrors(C().validate(KK.repo.assets.get(ctx.assetId), read()));
     });
-    win.addEventListener('input', (e) => { if (e.target.closest('[data-field="date"]')) { read(); redrawDue(); } });
-    win.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(); } });
+    win.addEventListener('input', (e) => { if (e.target.closest('[data-field="date"]')) { read(); redrawDue(); tempHint(); } else if (e.target.matches('[data-field="temp"]')) { read(); tempHint(); } });
+    win.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(e.shiftKey && !win.querySelector('[data-submit-next]').hidden); } });
     win.addEventListener('paste', (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addPending(files); } });
     win.addEventListener('dragover', (e) => { if (e.target.closest('[data-form-drop]')) e.preventDefault(); });
     win.addEventListener('drop', (e) => { if (e.target.closest('[data-form-drop]')) { e.preventDefault(); addPending(e.dataTransfer.files); } });
-    setTimeout(() => (measCtl ? measCtl.focusFirst() : win?.querySelector('[data-seg="result"] [data-val]')?.focus()), 0);
+    setTimeout(() => (win?.querySelector('[data-field="temp"]')?.value === '' && ctx.v.purpose === 'periodic' ? win.querySelector('[data-field="temp"]').focus() : measCtl ? measCtl.focusFirst() : win?.querySelector('[data-seg="result"] [data-val]')?.focus()), 0);
   }
 
   // 開いたまま基準を変えたら、測定値の表を描き直す（入れた値は残る）

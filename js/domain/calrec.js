@@ -64,6 +64,10 @@
       if (t.bad) err.measures = `数値でない読みが ${t.bad} 項目あります`;
       else if (v.calType === 'internal' && t.missing) err.measures = `未入力が ${t.missing} 項目あります（この機器で測らない項目は「基準」で外せます）`;
       else if (t.ng && v.result === 'pass') err.measures = `不合格の項目が ${t.ng} あるため、合格にはできません`;
+      if (v.calType === 'internal') {
+        if (!String(v.temp ?? '').trim()) err.temp = '校正したときの温度を入れてください';
+        else if (KK.num.clean(v.temp) == null) err.temp = '温度は数値で入れてください';
+      }
       if (err.measures) delete err.result; // 測定値が決まれば結果も決まるので、先に測定値だけを直してもらう
       return err;
     },
@@ -78,6 +82,21 @@
       if (v.result === 'fail') return a.state === 'stopped' ? '' : 'stopped';
       if (v.result === 'pass' && a.state === 'stopped' && cal.failOf(a)) return KK.storage.isIn(a) ? 'stored' : 'active';
       return '';
+    },
+
+    /** 同じ設置先で、同じ日に最後に入れた温度（入力の候補）。{ temp, asset } または null */
+    sameDayTemp(a, date) {
+      const list = repo().assets.list().filter((x) => x.locationId === a.locationId)
+        .flatMap((x) => KK.trace.calibrations(x).filter((e) => e.date === date && e.temp).map((e) => ({ temp: e.temp, asset: x, at: e.createdAt || '' })));
+      return list.sort((p, q) => q.at.localeCompare(p.at))[0] || null;
+    },
+    /** 続けて校正する機器：同じ設置先の社内校正の機器のうち、校正日の前後 1 か月に定期校正の記録がないもの。今の機器の次の番号から並べる */
+    queue(a, date) {
+      const near = (e) => e.source === 'record' && e.purpose !== 'verify' && e.date >= U.addMonths(date, -1) && e.date <= U.addMonths(date, 1);
+      const list = repo().assets.list().filter((x) => x.locationId === a.locationId && !KK.storage.isIn(x) && ['active', 'stopped'].includes(x.state)
+        && KK.measure.itemsFor(x).length && KK.inherit.calType(x).value === 'internal').sort(R().compareIdentity);
+      const at = list.findIndex((x) => x.id === a.id);
+      return [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].filter((x) => x.id !== a.id && !KK.trace.calibrations(x).some(near));
     },
 
     /** 記録する。成績書（files）は記録に結び付けて添付する。保存した記録を返す */
@@ -97,7 +116,8 @@
         id: U.uid('e'), assetId, type: 'calibration', date: v.date, createdAt: U.nowIso(), source: 'record',
         purpose: v.purpose, calType: v.calType, calibratorId: v.calType === 'external' ? v.calibratorId : null, calibratorLabel,
         result: v.result, certNo: (v.certNo || '').trim(), note: (v.note || '').trim(),
-        updatesDue, prevLastCalDate: prev, ...(stateTo ? { stateFrom: a.state, stateTo } : {}), ...(measures.length ? { measures } : {}), ...stamp
+        updatesDue, prevLastCalDate: prev, ...(stateTo ? { stateFrom: a.state, stateTo } : {}), ...(measures.length ? { measures } : {}),
+        ...(v.calType === 'internal' ? { temp: KK.num.clean(v.temp) } : {}), ...stamp
       };
       e.text = [cal.titleOf(e), calibratorLabel, RESULTS[e.result].label, measures.length && `測定 ${measures.length} 項目`, e.certNo && `成績書 ${e.certNo}`, stateTo && `→ ${KK.assetStates[stateTo].label}`].filter(Boolean).join(' ');
       const ops = [repo().put('events', e)];

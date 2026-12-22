@@ -9,8 +9,10 @@
   const M = () => KK.measure;
 
   const TYPES = { value: { label: '測定値', icon: 'fa-solid fa-ruler' }, check: { label: '〇×', icon: 'fa-regular fa-circle' } };
-  const COLS = [['label', '項目名'], ['nominal', '基準値'], ['unit', '単位'], ['lower', '下限'], ['upper', '上限'], ['tolUnit', '許容の単位'], ['criterion', '判定のしかた']];
-  const NOT_FOR = { value: ['criterion'], check: ['nominal', 'unit', 'lower', 'upper', 'tolUnit'] };
+  const COLS = [['label', '項目名'], ['nominal', '基準値'], ['unit', '単位'], ['lower', '下限'], ['upper', '上限'], ['tolUnit', '許容の単位'], ['times', '回数'], ['criterion', '判定のしかた']];
+  const NOT_FOR = { value: ['criterion'], check: ['nominal', 'unit', 'lower', 'upper', 'tolUnit', 'times'] };
+
+  const NUMS = ['nominal', 'lower', 'upper', 'times'];
 
   let win = null; let st = null; // { type, id, items, ov, errors }
 
@@ -28,8 +30,8 @@
       if (NOT_FOR[it.type].includes(k)) return '<td class="is-na"></td>';
       const attr = `data-k="${k}" aria-label="${label}"`;
       if (k === 'unit' || k === 'tolUnit') return `<td><select class="input" ${attr}>${unitOptions(it[k], k === 'tolUnit')}</select></td>`;
-      const ph = k === 'label' ? (it.type === 'check' ? '例：外観' : it.nominal ? '空欄なら基準値' : '例：器差') : k === 'criterion' ? '例：傷・打痕がないこと' : '';
-      return `<td class="k-${k}"><input class="input" ${attr} value="${esc(it[k] ?? '')}" placeholder="${ph}"${['nominal', 'lower', 'upper'].includes(k) ? ' inputmode="decimal"' : ''}></td>`;
+      const ph = k === 'label' ? (it.type === 'check' ? '例：外観' : it.nominal ? '空欄なら基準値' : '例：器差') : k === 'criterion' ? '例：傷・打痕がないこと' : k === 'times' ? '1' : '';
+      return `<td class="k-${k}"><input class="input" ${attr} value="${esc(it[k] ?? '')}" placeholder="${ph}"${NUMS.includes(k) ? ' inputmode="decimal"' : ''}></td>`;
     };
     const err = st.errors[it.id];
     return `<tr data-row="${esc(it.id)}" class="${err ? 'is-bad' : ''}"><td><button type="button" class="btn btn--ghost btn--small cs-type" data-type title="押すと 測定値 ⇄ 〇× を切り替えます"><i class="${TYPES[it.type].icon}"></i>${TYPES[it.type].label}</button></td>
@@ -49,7 +51,7 @@
     const src = sources(); const cat = categoryOf();
     const inherited = st.type === 'model' && !st.items.length && cat?.calItems?.length;
     return `
-      <p class="hint">〇は「読み − 基準値」が下限〜上限に入ったとき。基準値が空なら、読みそのものを比べます。上限だけ入れると下限は − 側に同じ値が入ります（片側だけにするなら消します）。</p>
+      <p class="hint">〇は「読み − 基準値」が下限〜上限に入ったとき。基準値が空なら、読みそのものを比べます。上限だけ入れると下限は − 側に同じ値が入ります（片側だけにするなら消します）。回数を 2 以上にすると、全部の読みが範囲に入れば〇です。</p>
       ${inherited ? `<div class="notice notice--info"><i class="fa-solid fa-circle-info"></i><span>この型式だけの基準はありません。分類「${esc(cat.name)}」の既定（${cat.calItems.length} 項目）を使っています。</span></div>` : ''}
       ${st.items.length ? `<table class="cs-tbl"><thead><tr><th>種類</th>${COLS.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${st.items.map(rowHtml).join('')}</tbody></table>`
         : '<p class="sub cs-empty">項目はまだありません。</p>'}
@@ -85,7 +87,7 @@
         return;
       }
       const it = st.items.find((x) => x.id === id);
-      tr.querySelectorAll('[data-k]').forEach((el) => { const s = el.value.trim(); it[el.dataset.k] = ['nominal', 'lower', 'upper'].includes(el.dataset.k) ? KK.num.clean(s) ?? s : s; });
+      tr.querySelectorAll('[data-k]').forEach((el) => { const s = el.value.trim(); it[el.dataset.k] = NUMS.includes(el.dataset.k) ? KK.num.clean(s) ?? s : s; });
     });
   }
   function render(focus) {
@@ -99,7 +101,7 @@
     const base = { id: uid('ci'), type, label: '' };
     if (type === 'check') return { ...base, criterion: '' };
     // 単位と許容は前の行と同じことが多いので写しておく
-    return { ...base, nominal: '', unit: last?.unit ?? defaultUnit(), lower: last?.lower ?? '', upper: last?.upper ?? '', tolUnit: last?.tolUnit ?? last?.unit ?? defaultUnit() };
+    return { ...base, nominal: '', unit: last?.unit ?? defaultUnit(), lower: last?.lower ?? '', upper: last?.upper ?? '', tolUnit: last?.tolUnit ?? last?.unit ?? defaultUnit(), times: last?.times ?? '' };
   }
   function add(type) { read(); const it = blank(type); st.items.push(it); render(rowSel(it.id, type === 'value' ? 'nominal' : 'label')); }
   function setType(it, type) { const b = blank(type); const label = it.label; const id = it.id; Object.keys(it).forEach((k) => delete it[k]); Object.assign(it, b, { id, label }); }
@@ -127,7 +129,7 @@
       cells.forEach((raw, j) => {
         const v = raw.trim(); const k = cols[c0 + j]?.[0];
         if (!k) { if (v) lost.push(v); return; }
-        if (k === 'unit' || k === 'tolUnit') { const u = units.get(v.normalize('NFKC').replace(/^um$/i, 'μm')); if (u === undefined) lost.push(v); else it[k] = u; } else it[k] = ['nominal', 'lower', 'upper'].includes(k) ? KK.num.clean(v) ?? v : v;
+        if (k === 'unit' || k === 'tolUnit') { const u = units.get(v.normalize('NFKC').replace(/^um$/i, 'μm')); if (u === undefined) lost.push(v); else it[k] = u; } else it[k] = NUMS.includes(k) ? KK.num.clean(v) ?? v : v;
       });
       if (it.unit !== had.unit && cells.length <= cols.findIndex(([k]) => k === 'tolUnit') - c0 && had.tolUnit === had.unit) it.tolUnit = it.unit;
     });

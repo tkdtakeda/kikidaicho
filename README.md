@@ -126,6 +126,7 @@ css/base.css         骨組み・ボタン・入力・札
 css/components.css   設置先・台帳・詳細・窓・メニュー・通知など
 css/setup.css        分類と型式の窓（一覧・チップ・型式の表・項目の小窓）
 css/calibration.css  測定値の表・校正の項目と合格基準の窓
+css/report.css       帳票の窓（紙の見た目は js/ui/report/paper.js）
 js/core/kk.js        名前空間・EventBus・登録簿・小さな道具
 js/core/state.js     画面の状態（1 か所で管理、一部はブラウザに保存）
 js/data/db.js        IndexedDB の薄い包み（保存先を触るのはここだけ）
@@ -157,6 +158,9 @@ js/ui/assign.js      ラインに割り当てる窓（割り当て先・機器�
 js/ui/cal-form.js    校正を記録する窓
 js/ui/cal-measure.js 測定値の表（入力と記録の表示）
 js/ui/cal-spec.js    校正の項目と合格基準の窓（型式・分類・機器の例外）
+js/domain/report/    帳票：vars（差し込む項目）・data（載せるデータ）・blocks（部品の登録簿）・templates（見本と保存）
+js/ui/report/        帳票：paper（割り付け・印刷）・editor（レイアウトの編集）・window（窓）
+js/data/xlsx.js      Excel の書き出し（割り付け済みのページをそのままシートにする）
 js/ui/combo.js       打ちながら探せる選択欄（型式・会社。一覧にない名前は台帳を開いて足し、足されたら自動で選ぶ）
 js/ui/master-directory.js 会社の画面と、会社の小窓
 js/ui/masters.js     設置先の窓・使っていない単位の整理・単位の欄でのその場の追加
@@ -175,6 +179,7 @@ js/app.js            起動と組み立て
 tests/e2e.js         動作確認スクリプト（本体とは別）
 tests/e2e-guard.js   守りの確認（バックアップ・2 つのタブ・入力の途中で閉じる・不合格）
 tests/e2e-measure.js 校正の測定値と合格基準の確認
+tests/e2e-report.js  帳票の確認
 mockups/             レイアウト案 5 案と評価
 ```
 
@@ -203,6 +208,7 @@ Node.js と Playwright がある環境で次を実行する。2 つは同時に�
 node tests/e2e.js        # 主要な作業経路
 node tests/e2e-guard.js  # データを失わないこと・不合格の扱い
 node tests/e2e-measure.js  # 校正の測定値・合格基準・標準器の制限
+node tests/e2e-report.js   # 帳票（校正の回・レイアウトの編集・印刷・Excel）
 ```
 
 ## 残件
@@ -255,6 +261,6 @@ node tests/e2e-measure.js  # 校正の測定値・合格基準・標準器の制
 | 2 つのタブで開いたとき | decided | 書き込みをほかのタブへ知らせて読み直す。編集の窓を開いたあとに同じ機器がほかで変わったら、保存の前に知らせ、「この内容で上書きする」を選べる |
 | 入力の途中で閉じたとき | decided | 確認は出さず、「入力に戻る」付きの通知で開き直せる（登録・編集・校正の記録。`KK.floating` の `guard`）。何も入れていなければ知らせない。タブを閉じるときだけブラウザの確認を出す |
 | 校正の不合格 | decided | 期限を延ばさず使用停止にし、標準器の候補からも外す（上の「状態」）。この決定より前に記録した定期校正の不合格は、勝手に直さない（「校正 不合格」の件数ボタンで探す） |
-| 校正の測定値と合格基準 | decided | 項目（`calItems`）は型式に持ち、無ければ分類の既定。機器は例外（`calOverrides`：範囲・使わない）だけを持つ。記録（`events.measures`）にはその時点の基準の写しを残す。1 項目 1 読み（繰り返し測るときは項目を分ける）。社内校正は全項目が必須、外部は任意。不合格があれば全体を合格にできない |
-| 校正の帳票（次に作る） | separate | 依頼者の別ツールの帳票を手本にし、変数の書き方もそろえる |
+| 校正の測定値と合格基準 | decided | 項目（`calItems`）は型式に持ち、無ければ分類の既定。機器は例外（`calOverrides`：範囲・使わない）だけを持つ。記録（`events.measures`）にはその時点の基準の写しを残す。繰り返し測る項目は `times`（回数）を持ち、全部の読みが範囲に入れば合格（平均・ばらつきは見ない）。社内校正は温度（`events.temp`）が必須。社内校正は全項目が必須、外部は任意。不合格があれば全体を合格にできない |
+| 校正の帳票 | decided | 1 枚の単位は「1 つの設置先の、1 回の校正」。ラインの校正日は最後の校正日とし、機器ごとの校正日は備考に出す。回は校正日の間が 14 日以内で続くまとまり。作り替えはツールの中だけで行う（Excel で直させない）ので、画面・印刷・Excel は同じ割り付けから作り、Excel の値は文字のまま入れる。ひな形は設定 `reportTemplates`。出した帳票そのものは残さない（記録から作り直す） |
 | Edge の実機確認 | blocked | 開発環境は Chromium。Edge も同じエンジンだが、file:// での IndexedDB を実機で確かめてほしい |

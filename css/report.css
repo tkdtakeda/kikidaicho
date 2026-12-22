@@ -1,0 +1,53 @@
+/* ── 帳票の窓（紙そのものの見た目は js/ui/report/paper.js） ── */
+.rw { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / 232px minmax(0, 1fr) auto; }
+.rw__top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-border); flex-wrap: wrap; }
+.rw-pick { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); color: var(--color-text-sub); }
+.rw-pick .input { max-width: 340px; font-size: var(--font-size-base, 13px); }
+.rw-range { display: flex; align-items: center; gap: var(--space-1); }
+.rw__list { overflow-y: auto; padding: var(--space-3); border-right: 1px solid var(--color-border); }
+.rw-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 4px var(--space-1); border: 0; border-radius: var(--radius-s); background: none; text-align: left; font: inherit; cursor: pointer; }
+.rw-item:hover { background: var(--color-primary-soft); }
+.rw-item__n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw-item .is-ok { color: var(--color-ok); } .rw-item .is-ng { color: var(--color-danger); }
+.rw-miss { margin-bottom: var(--space-3); padding: var(--space-2); border-radius: var(--radius-m); background: var(--color-warn-soft); }
+.rw-miss summary { cursor: pointer; color: var(--color-warn); font-weight: 600; }
+.rw-miss summary i { margin: 0 4px; }
+.rw-all { margin-bottom: var(--space-3); color: var(--color-ok); font-size: var(--font-size-small); display: flex; gap: 4px; align-items: center; }
+.rw__mid { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.rw__mid > .notice { margin: var(--space-2) var(--space-3) 0; }
+.rw__paper { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) 20px; background: var(--color-surface-sub); scrollbar-gutter: stable; }
+.rw-pages { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.rw-pages .rp { box-shadow: var(--shadow-panel); flex: none; }
+.rw-pages.is-edit [data-block] { cursor: pointer; }
+.rw-pages.is-edit [data-block]:hover::after, .rw-pages [data-block].is-sel::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: rgba(46, 91, 134, 0.08); }
+.rw-pages [data-block].is-sel::after { box-shadow: -3px 0 0 var(--color-primary); }
+.rw__side { width: 340px; overflow-y: auto; padding: var(--space-3); border-left: 1px solid var(--color-border); }
+#reportWin [data-edit].is-on { background: var(--color-primary-soft); color: var(--color-primary); border-color: var(--color-primary); }
+
+.re-h { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.re-h > i { color: var(--color-primary); }
+.re-label { margin: var(--space-3) 0 var(--space-1); font-size: var(--font-size-small); color: var(--color-text-sub); }
+.rw__side .field { margin-bottom: var(--space-2); }
+.re-row { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
+.re-row > .input { flex: 1; min-width: 0; }
+.re-card { padding: var(--space-2) var(--space-2) var(--space-1); margin-bottom: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-m); background: var(--color-bg); }
+.re-card:focus-within { border-color: var(--color-primary); }
+.re-inline { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); color: var(--color-text-sub); margin-bottom: var(--space-2); }
+.re-row .re-inline { margin: 0; }
+.re-num { width: 64px; }
+.re-acts { display: inline-flex; flex: none; }
+.re-acts .btn { width: 24px; }
+.re-add { width: 100%; border-style: dashed; color: var(--color-primary); }
+.re-part { display: flex; align-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-m); margin-bottom: 4px; }
+.re-part__name { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-2); border: 0; background: none; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.re-part__name:hover { color: var(--color-primary); }
+.re-part__name i { width: 16px; color: var(--color-primary); }
+.re-kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.re-vars { position: sticky; bottom: calc(-1 * var(--space-3)); max-height: 210px; overflow-y: auto; margin: var(--space-3) calc(-1 * var(--space-3)) calc(-1 * var(--space-3)); padding: 0 var(--space-3) var(--space-3); border-top: 1px solid var(--color-border-strong); background: var(--color-surface); }
+.re-vars__g { font-size: 11px; color: var(--color-text-sub); margin: var(--space-1) 0 2px; }
+.re-vars__l { display: flex; flex-wrap: wrap; gap: 4px; }
+.re-var { padding: 2px 8px; border: 1px solid var(--color-primary-line); border-radius: 12px; background: var(--color-primary-soft); color: var(--color-primary); font: inherit; font-size: var(--font-size-small); cursor: pointer; }
+.re-var:hover { background: var(--color-selected); }
+
+/* 通知は左の一覧の下に出す（紙と、下のボタンを隠さない） */
+body:has(#reportWin) .toasts { left: 24px !important; bottom: 84px; max-width: 340px; }

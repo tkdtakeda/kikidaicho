@@ -279,6 +279,36 @@
     }
   });
 
+  // ── パターン：1 ライン分の校正（帳票） ──
+  KK.samplePatterns.register({
+    id: 'round', order: 5, label: 'ライン 1 つ分の校正（帳票用）', icon: 'fa-file-lines',
+    desc: '第3加工ラインを 3 日に分けて校正した記録。3 回ずつ測るノギス、不合格 1 台、まだ校正していない 1 台を含み、帳票の見え方を確かめられる',
+    build() {
+      const b = builder(505); const line = b.loc(['製造部', '加工課', '第3加工ライン']);
+      const day = (n) => new Date(Date.parse(b.today) - n * 86400000).toISOString().slice(0, 10);
+      const value = (nominal, tol, tolUnit, times = '') => ({ id: U.uid('ci'), type: 'value', label: '', nominal, unit: 'mm', lower: `-${tol}`, upper: tol, tolUnit, times });
+      const look = () => ({ id: U.uid('ci'), type: 'check', label: '外観', criterion: '傷・打痕・さびがないこと' });
+      const specs = { 'SM-30D': [...['0', '5', '10', '15', '20', '25'].map((n) => value(n, '2', 'µm')), look()], 'SC-180D': [...['50', '100', '150'].map((n) => value(n, '0.02', 'mm', '3')), look()], 'DG-12': [...['2', '5', '10'].map((n) => value(n, '0.01', 'mm')), look()] };
+      const M_ = ['cat-micro', 'SM-30D デジタル外側マイクロ', '0-30 mm', 3]; const C_ = ['cat-caliper', 'SC-180D デジタルノギス', '0-180 mm', 2]; const D_ = ['cat-dial', 'DG-12 ダイヤルゲージ', '0-12 mm', 2];
+      const plan = [[M_, 'M-301', 4, '22.8'], [M_, 'M-302', 4, '22.8'], [M_, 'M-303', 3, '23.1'], [C_, 'N-301', 3, '23.1'], [C_, 'N-302', 2, '23.4', 'fail'], [D_, 'D-301', 2, '23.4'], [D_, 'D-302', null]];
+      plan.forEach(([[categoryId, model, range], mgmtNo, ago, temp, fail]) => {
+        const x = b.asset({ categoryId, locationId: line, mgmtNo, model, maker: 'サンプル精機', props: { range }, lastCalDate: ago == null ? U.addMonths(b.today, -11) : fail ? U.addMonths(day(ago), -12) : day(ago), ...(fail ? { state: 'stopped' } : {}) });
+        const m = b.out.models.find((k) => k.id === x.modelId); if (!m.calItems) m.calItems = specs[m.modelNo];
+        if (ago == null) return;
+        b.out.events = b.out.events.filter((e) => !(e.assetId === x.id && e.type === 'calibration' && e.date === day(ago)));
+        const digits = categoryId === 'cat-micro' ? 3 : 2; const unit = 10 ** -digits;
+        const values = Object.fromEntries(m.calItems.map((it, i) => {
+          const read = (k) => (Number(it.nominal) + (fail && i === 2 && k === 1 ? 0.03 : ((i + k) % 3 - 1) * unit)).toFixed(digits);
+          return [it.id, it.type === 'check' ? 'ok' : it.times ? [read(0), read(1), read(2)] : read(0)];
+        }));
+        b.out.events.push({ id: U.uid('e'), assetId: x.id, type: 'calibration', source: 'record', date: day(ago), createdAt: U.nowIso(), sample: true, purpose: 'periodic', calType: 'internal', calibratorId: null, calibratorLabel: '',
+          result: fail ? 'fail' : 'pass', certNo: '', note: fail ? '150 mm で許容を外れたため使用停止' : '', updatesDue: !fail, prevLastCalDate: U.addMonths(day(ago), -12), temp, standards: [], standardLabels: [],
+          ...(fail ? { stateFrom: 'active', stateTo: 'stopped' } : {}), measures: KK.measure.snapshot(m.calItems, values), text: `定期校正（社内） ${fail ? '不合格' : '合格'} 測定 ${m.calItems.length} 項目` });
+      });
+      return b.out;
+    }
+  });
+
   // ── 読み込み・消去 ──
   KK.sampleService = {
     loaded: () => KK.repo.settings.get('samplesLoaded', []),

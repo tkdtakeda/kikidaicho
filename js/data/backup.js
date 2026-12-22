@@ -14,7 +14,8 @@
     units: () => KK.units.list(),
     resSteps: () => KK.num.steps(),
     attachKinds: () => KK.attach.kinds(),
-    companyFields: () => KK.repo.settings.get('companyFields', [])
+    companyFields: () => KK.repo.settings.get('companyFields', []),
+    reportTemplates: () => KK.repo.settings.get('reportTemplates', null) || []
   };
 
   const dataUrlToBlob = async (url) => (await fetch(url)).blob();

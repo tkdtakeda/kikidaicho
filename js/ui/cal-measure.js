@@ -14,15 +14,17 @@
     '': '<span class="sub">未入力</span>'
   };
   const YES = ['1', 'o', 'O', '〇', '○', '１', 'ｏ']; const NO = ['0', 'x', 'X', '×', '０', 'ｘ'];
-  const shown = (it, v) => (it.type === 'check' ? (v === 'ok' ? '〇' : v === 'ng' ? '×' : '') : `${v}${it.unit ? ` ${it.unit}` : ''}`);
+  const shown = (it, v) => (it.type === 'check' ? (v === 'ok' ? '〇' : v === 'ng' ? '×' : '') : `${[].concat(v).join(' / ')}${it.unit ? ` ${it.unit}` : ''}`);
 
   function inputCell(it, a, v) {
     if (it.type !== 'check') {
       const d = M().digitsFor(it, a);
-      return `<div class="unit-input"><input class="input" data-m-in inputmode="decimal" value="${esc(v)}" placeholder="${filled0(d)}" aria-label="${esc(M().nameOf(it))}の読み"><span class="unit">${esc(it.unit || '')}</span></div>`;
+      const reads = M().readsOf(it, v).slice(0, M().timesOf(it)); const many = reads.length > 1;
+      const inp = (x, i) => `<input class="input" data-m-in data-r="${i}" data-rj="${M().judgeOne(it, x).judge}" inputmode="decimal" value="${esc(x)}" placeholder="${many ? `${i + 1} 回目` : filled0(d)}" aria-label="${esc(M().nameOf(it))}の読み${many ? `（${i + 1} 回目）` : ''}">`;
+      return `<div class="unit-input mreads">${reads.map(inp).join('')}<span class="unit">${esc(it.unit || '')}</span></div>`;
     }
     const b = (val, icon, label) => `<button type="button" class="seg__btn" tabindex="-1" data-m-set="${val}" aria-pressed="${v === val}" title="${label}"><i class="${icon}"></i></button>`;
-    return `<div class="seg mcheck" data-m-in tabindex="0" role="group" aria-label="${esc(M().nameOf(it))}（1 で〇、0 で×）" title="1 か O で〇、0 か X で×">${b('ok', 'fa-regular fa-circle', '〇（よい）')}${b('ng', 'fa-solid fa-xmark', '×（よくない）')}</div>`;
+    return `<div class="seg mcheck" data-m-in data-rj="${v}" tabindex="0" role="group" aria-label="${esc(M().nameOf(it))}（1 で〇、0 で×）" title="1 か O で〇、0 か X で×">${b('ok', 'fa-regular fa-circle', '〇（よい）')}${b('ng', 'fa-solid fa-xmark', '×（よくない）')}</div>`;
   }
   const filled0 = (d) => (d == null ? '' : KK.num.format('0', d).text);
 
@@ -32,7 +34,7 @@
       const v = values[it.id] ?? ''; const j = M().judge(it, v); const p = prev.get(it.id);
       return `<tr data-m="${esc(it.id)}" data-j="${j.judge}"><th scope="row">${esc(M().nameOf(it))}</th>
         <td class="num">${it.type === 'check' ? '' : esc(it.nominal ? `${it.nominal} ${it.unit || ''}` : '—')}</td>
-        <td>${esc(M().rangeText(it))}${it.special ? ' <span class="tag" title="この機器だけの合格範囲">例外</span>' : ''}</td>
+        <td>${esc(M().rangeText(it))}${M().timesOf(it) > 1 ? ` <span class="tag" title="全部の読みが範囲に入れば合格">${M().timesOf(it)} 回</span>` : ''}${it.special ? ' <span class="tag" title="この機器だけの合格範囲">例外</span>' : ''}</td>
         <td class="mtbl__in">${inputCell(it, a, v)}</td><td class="num" data-m-err>${esc(j.error)}</td><td data-m-judge>${MARK[j.judge]}</td>
         <td class="num sub">${p ? esc(shown(p, p.value)) : '—'}</td></tr>`;
     }).join('')}</tbody></table>`;
@@ -45,8 +47,9 @@
     const cells = () => [...host.querySelectorAll('[data-m-in]')];
     function set(el, v) {
       const it = itemOf(el); const tr = el.closest('[data-m]');
-      values[it.id] = v;
-      const j = M().judge(it, v);
+      if (M().timesOf(it) > 1) { const r = M().readsOf(it, values[it.id]); r[el.dataset.r] = v; values[it.id] = r; } else values[it.id] = v;
+      const j = M().judge(it, values[it.id]);
+      el.dataset.rj = M().judgeOne(it, v).judge;
       tr.dataset.j = j.judge;
       tr.querySelector('[data-m-err]').textContent = j.error;
       tr.querySelector('[data-m-judge]').innerHTML = MARK[j.judge];
@@ -60,7 +63,7 @@
     host.addEventListener('focusout', (e) => {
       if (!e.target.matches('input[data-m-in]')) return;
       const f = KK.num.format(e.target.value, M().digitsFor(itemOf(e.target), asset));
-      if (f.valid && f.text !== e.target.value) { e.target.value = f.text; values[itemOf(e.target).id] = f.text; }
+      if (f.valid && f.text !== e.target.value) { e.target.value = f.text; set(e.target, f.text); }
     });
     host.addEventListener('click', (e) => {
       const b = e.target.closest('[data-m-set]'); if (!b) return;
@@ -75,7 +78,7 @@
       const step = e.key === 'Enter' ? (e.shiftKey ? -1 : 1) : e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
       if (step && move(el, step)) { e.preventDefault(); e.stopPropagation(); }
     });
-    return { focusFirst: () => (cells().find((c) => !values[itemOf(c).id]) || cells()[0])?.focus(), focusBad: () => (host.querySelector('tr[data-j="bad"] [data-m-in]') || host.querySelector('tr[data-j=""] [data-m-in]'))?.focus() };
+    return { focusFirst: () => (cells().find((c) => c.dataset.rj === '') || cells()[0])?.focus(), focusBad: () => (host.querySelector('[data-rj="bad"]') || host.querySelector('[data-rj=""]'))?.focus() };
   }
 
   /** 記録の行に出す、測定値のまとめ（押すと開く） */

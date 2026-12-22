@@ -131,7 +131,7 @@ const suites = {
     const first = await now();
     const record = async (result) => {
       await page.click('[data-cal-record]'); await page.waitForSelector('#calForm');
-      await page.click('#calForm [data-seg="purpose"] [data-val="periodic"]'); await page.click(`#calForm [data-seg="result"] [data-val="${result}"]`);
+      await page.click('#calForm [data-seg="purpose"] [data-val="periodic"]'); await page.fill('#calForm [data-field="temp"]', '23'); await page.click(`#calForm [data-seg="result"] [data-val="${result}"]`);
       const due = await page.locator('#calForm [data-due]').textContent();
       await page.click('#calForm [data-submit]'); await page.waitForSelector('#calForm', { state: 'detached' }); await page.waitForTimeout(150);
       return due;
@@ -150,9 +150,9 @@ const suites = {
       const set = K.repo.assets.list().find((x) => x.props?.stdName === 'ブロックゲージ②'); const kid = K.repo.assets.children(set.id)[0];
       const v = (s, date) => K.calRecord.validate(m, { purpose: 'periodic', calType: 'internal', date, result: 'pass', standards: [s.id] }).standards || '';
       const ok = v(set, today);
-      await K.calRecord.save(set.id, { purpose: 'periodic', calType: 'internal', date: day(2), result: 'fail' });
+      await K.calRecord.save(set.id, { purpose: 'periodic', calType: 'internal', date: day(2), result: 'fail', temp: '23' });
       const out = { ok, set: v(set, today), kid: v(kid, today), past: v(set, day(5)) };
-      const o = K.repo.assets.get(m.id); await K.calRecord.save(o.id, { purpose: 'periodic', calType: 'internal', date: '2020-01-01', result: 'fail' });
+      const o = K.repo.assets.get(m.id); await K.calRecord.save(o.id, { purpose: 'periodic', calType: 'internal', date: '2020-01-01', result: 'fail', temp: '23' });
       out.old = K.repo.assets.get(o.id).state;
       return out;
     });

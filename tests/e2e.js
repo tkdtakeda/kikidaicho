@@ -790,6 +790,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('[data-cal-record]'); await page.waitForSelector('#calForm');
   await page.click('#calForm [data-seg="purpose"] [data-val="periodic"]');
   check('定期校正にすると機器の校正区分（社内）が入る', await page.locator('#calForm [data-seg="calType"] [aria-pressed="true"]').getAttribute('data-val') === 'internal' && await page.locator('#calForm [data-std-host]').count() === 1);
+  await page.fill('#calForm [data-field="temp"]', '23');
   await page.click('#calForm [data-seg="result"] [data-val="pass"]');
   await page.click('#calForm [data-submit]');
   await page.waitForSelector('#calForm', { state: 'detached' });
