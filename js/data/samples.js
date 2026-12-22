@@ -189,12 +189,14 @@
       // 精度確認：社内校正の機器を外部に出した記録（第2加工ラインの M-001 は不合格）
       const pick = (line, no) => b.out.assets.find((x) => x.locationId === b.loc(lines[line]) && x.mgmtNo === no && x.state === 'active');
       const verify = (x, daysAgo, result, note, certNo) => {
+        const stop = result === 'fail' ? { stateFrom: x.state, stateTo: 'stopped' } : {};
+        if (result === 'fail') x.state = 'stopped'; // 不合格の機器は使用停止にする（KK.calRecord.save と同じ）
         const date = new Date(Date.parse(b.today) - daysAgo * 86400000).toISOString().slice(0, 10);
         // 校正会社は第2加工ラインのダイヤルゲージで作られている（無ければ既存の会社から探す）
         const co = [...b.out.companies, ...KK.repo.companies.list()].find((c) => c.name === 'サンプル校正サービス')?.id || null;
         b.out.events.push({ id: U.uid('e'), assetId: x.id, type: 'calibration', source: 'record', date, createdAt: U.nowIso(), sample: true,
           purpose: 'verify', calType: 'external', calibratorId: co, calibratorLabel: 'サンプル校正サービス', result, certNo, note, updatesDue: false, prevLastCalDate: x.lastCalDate,
-          standards: [], standardLabels: [], text: `精度確認（外部） サンプル校正サービス ${result === 'pass' ? '合格' : '不合格'} 成績書 ${certNo}` });
+          ...stop, standards: [], standardLabels: [], text: `精度確認（外部） サンプル校正サービス ${result === 'pass' ? '合格' : '不合格'} 成績書 ${certNo}${stop.stateTo ? ' → 使用停止' : ''}` });
       };
       verify(pick(0, 'M-002'), 20, 'pass', '社内校正値と外部校正値の差は 0.5 µm 以内', 'SC-2026-0412');
       verify(pick(1, 'M-001'), 5, 'fail', '25 mm で +6 µm（許容 ±2 µm）。社内校正の結果と食い違うため調査中', 'SC-2026-0457');

@@ -36,9 +36,35 @@
       return p ? trace.calDateAsOf(p, date) : '';
     },
 
+    /** その日の時点で、いちばん新しい校正が不合格ならその記録（親のセットの不合格も含む）。なければ null */
+    failAsOf(a, date) {
+      const own = trace.calibrations(a).find((e) => e.date <= date);
+      if (own?.result === 'fail') return own;
+      const p = a.parentId && repo().assets.get(a.parentId);
+      return p ? trace.failAsOf(p, date) : null;
+    },
+    /** その日の校正に標準器として使えない理由（不合格・使用停止）。使えれば ''。止めたのが後日の不合格なら、それより前の校正には使える */
+    blockReason(a, date) {
+      const day = date || U.today();
+      if (trace.failAsOf(a, day)) return '不合格のため使えません';
+      const stopped = [a, ...repo().assets.ancestors(a.id)].some((x) => {
+        if (x.state !== 'stopped') return false;
+        const f = KK.calRecord.failOf(x);
+        return !(f && f.date > day);
+      });
+      return stopped ? '使用停止中のため使えません' : '';
+    },
+    /** 選んだ標準器の中に使えないものがあれば、その名前と理由 */
+    unusable(ids, date) {
+      return ids.map((id) => repo().assets.get(id)).filter(Boolean)
+        .map((s) => { const why = trace.blockReason(s, date); return why && `${label(s)}は${why}`; }).filter(Boolean).join('／');
+    },
+
     /** 標準器が、校正日の時点で有効だったか */
     statusAsOf(std, date) {
       if (!date) return { key: 'unknown', label: '校正日未入力', icon: 'fa-circle-question', cls: 'muted', rank: 0 };
+      const f = trace.failAsOf(std, date);
+      if (f) return { key: 'failed', label: `校正時に不合格（${f.date}）`, icon: 'fa-circle-xmark', cls: 'danger', rank: 5 };
       const cal = trace.calDateAsOf(std, date);
       if (!cal) return { key: 'nocal', label: 'その時点の校正記録なし', icon: 'fa-circle-question', cls: 'warn', rank: 3 };
       const due = U.addMonths(cal, R().interval(std));

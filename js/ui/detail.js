@@ -65,7 +65,7 @@
       ${prev ? `<div class="fail-card__prev">直前の社内校正：${esc(prev.date)}${stds.length ? ` ／ 使用標準器：${stds.map((s) => s.asset
         ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button> ${KK.badge(T.statusAsOf(s.asset, prev.date))}` : esc(s.label)).join('、')}` : ' ／ 使用標準器の記録なし'}</div>`
         : '<div class="fail-card__prev sub">この前の社内校正の記録はありません</div>'}
-      <div class="sub">新しい校正で合格を記録すると、この札は消えます。</div></div></section>`;
+      <div class="sub">新しい校正で合格を記録すると、この札は消え、使用停止も解けます。</div></div></section>`;
   }
 
   /** 型式・メーカー・測定範囲・最小表示量・校正区分・校正会社（引き継いだ値には出どころの札） */
@@ -315,6 +315,12 @@
       await svc.setState(ids, state);
       KK.toast(`${R.identity(a)}${kids.length ? ` と構成 ${kids.length} 個` : ''}を${label}にしました`, { undo: () => KK.repo.restore({ assets: before }) });
     };
+    /** 使用停止はその機器だけに付ける（セットを止めれば、中身も標準器に選べなくなる） */
+    const setStopped = (stop) => async () => {
+      const state = stop ? 'stopped' : KK.storage.isIn(a) ? 'stored' : 'active';
+      await svc.setState([a.id], state);
+      KK.toast(`${R.identity(a)} を${KK.assetStates[state].label}にしました`, { undo: () => KK.repo.restore({ assets: [a] }) });
+    };
     KK.menu(anchor, [
       { icon: 'fa-plus', label: KK.contentsTable.has(R.category(a)) ? '中身を入れる（セットの窓）' : '構成に子を追加', run: () => KK.assetForm.openNew({ parentId: a.id }) },
       { icon: 'fa-copy', label: '複製して登録', run: () => KK.assetForm.openCopy(a.id) },
@@ -329,6 +335,7 @@
           KK.toast(`${R.category(a).name} ${R.identity(KK.repo.assets.get(a.id) || a)} を保管庫へ戻しました${r.dropped ? `（${r.dropped.label} ${r.dropped.value} を外しました）` : ''}`, { undo: r.undo });
         } },
       a.state === 'stored' && !KK.storage.isIn(a) ? { icon: 'fa-box-open', label: '使用中に戻す', run: setState('active', '使用中') } : null,
+      a.state === 'stopped' ? { icon: 'fa-circle-play', label: '使用停止を解く', run: setStopped(false) } : a.state !== 'retired' ? { icon: 'fa-circle-pause', label: '使用停止にする', run: setStopped(true) } : null,
       a.state === 'retired' ? { icon: 'fa-rotate-left', label: '廃棄を取り消す', run: setState('active', '使用中') } : { icon: 'fa-ban', label: '廃棄にする', danger: true, run: setState('retired', '廃棄') },
       { sep: true },
       { icon: 'fa-trash-can', label: kids.length ? `削除（構成 ${kids.length} 個も）` : '削除', danger: true, run: async () => {

@@ -123,6 +123,7 @@
   KK.assetStates = {
     active: { label: '使用中' },
     stored: { label: '保管中' },
+    stopped: { label: '使用停止' }, // 校正の不合格・故障など。期限切れには数えず、標準器にも選べない
     retired: { label: '廃棄' }
   };
 })();

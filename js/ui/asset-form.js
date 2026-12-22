@@ -403,7 +403,19 @@
     });
   }
 
+  /** 窓を開いたあとに、別のタブや別の窓（校正の記録など）で同じ機器が変わったか。変わっていれば知らせて true */
+  function changedElsewhere() {
+    if (!ctx.id) return false;
+    const cur = KK.repo.assets.get(ctx.id);
+    if (!cur) { KK.toast('この機器は、別の場所で削除されています。保存していません', { kind: 'danger' }); return true; }
+    if (cur.updatedAt === ctx.base) return false;
+    KK.toast('この窓を開いたあとに、別の場所で同じ機器が変更されています。まだ保存していません', { kind: 'warn',
+      action: { icon: 'fa-floppy-disk', label: 'この内容で上書きする', run: () => { if (!win?.isConnected) return; ctx.base = KK.repo.assets.get(ctx.id)?.updatedAt; submit(); } } });
+    return true;
+  }
+
   async function submit() {
+    if (changedElsewhere()) return;
     const bad = KK.combo.unmatched(win);
     if (bad) { bad.focus(); KK.toast('一覧にない名前があります。候補から選ぶか、欄の下の案内から台帳に足してください', { kind: 'warn' }); return; }
     const v = read();
@@ -419,6 +431,7 @@
     if (first) { (first.querySelector?.('input') || first).focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
     try {
       const saved = await KK.assetService.save(v, ctx.id);
+      win.dirty = false; if (ctx.id) ctx.base = saved.updatedAt;
       await saveAttachments(saved.id);
       // 台数ぶん、同じ値で 1 台ずつ登録する（写真・書類は 1 台目に付ける）
       for (let i = 1; i < (qty || 1); i++) await KK.assetService.save(v, null);
@@ -446,10 +459,12 @@
   }
 
   function open(v, mode, id, title, standards = [], { focusContents = false } = {}) {
-    ctx = { mode, id: id || null, att: emptyAtt(), qty: 1, cont: ctx?.cont || false, lastLoc: v.locationId, std: { selected: standards.slice(), open: false, query: '', error: '' } };
+    ctx = { mode, id: id || null, base: KK.repo.assets.get(id)?.updatedAt, att: emptyAtt(), qty: 1, cont: ctx?.cont || false, lastLoc: v.locationId, std: { selected: standards.slice(), open: false, query: '', error: '' } };
     // 中身の表がある分類（セット）は、表が収まる幅で開く
     const wide = KK.contentsTable.has(KK.repo.categories.get(v.categoryId));
-    win = KK.floating({ id: 'assetForm', title, icon: mode === 'new' ? 'fa-plus' : 'fa-pen', width: wide ? 760 : 600, body: '', foot: footHtml() });
+    const my = ctx; let kept = null;
+    win = KK.floating({ id: 'assetForm', title, icon: mode === 'new' ? 'fa-plus' : 'fa-pen', width: wide ? 760 : 600, body: '', foot: footHtml(),
+      onClose: () => { kept = { stdCtl, attCtl }; }, guard: { onReopen: (w) => { win = w; ctx = my; ({ stdCtl, attCtl } = kept); } } });
     win.querySelector('.floating__body').innerHTML = bodyHtml(v);
     foldInherited(v);
     mountStd();
@@ -537,7 +552,7 @@
     });
     win.addEventListener('click', (e) => {
       if (e.target.closest('[data-submit]')) submit();
-      else if (e.target.closest('[data-close-form]')) win.close();
+      else if (e.target.closest('[data-close-form]')) win.dismiss();
       else if (e.target.closest('[data-edit-model]')) KK.setupUi.open({ modelId: read().modelId });
       else if (e.target.closest('[data-fix-conform]')) KK.setupUi.open({ categoryId: read().categoryId, goto: 'conform' });
       else if (e.target.closest('[data-goto-res]')) KK.setupUi.open({ categoryId: read().categoryId, goto: 'basic:resolution' });

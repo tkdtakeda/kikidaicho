@@ -306,21 +306,29 @@
       const vis = visibleCols(spec, box);
       const c0 = vis.findIndex((c) => c.id === el.dataset.ct);
       let tr = el.closest('[data-ct-row]');
+      const lost = []; // 列が足りない・選択肢にないため入らなかった値（黙って捨てない）
+      const filled = []; // 貼り付けた行
       lines.forEach((cells, i) => {
         if (i > 0) { ensureBlank(box, set); tr = tr.nextElementSibling || rowEls(box).pop(); }
         cells.forEach((v, j) => {
-          const c = vis[c0 + j]; if (!c) return;
+          const c = vis[c0 + j]; if (!c) { if (v.trim()) lost.push(v.trim()); return; }
           const cell = tr.querySelector(`[data-ct="${CSS.escape(c.id)}"]`); if (!cell) return;
           const val = v.trim();
-          if (cell.tagName === 'SELECT') { if ([...cell.options].some((o) => o.value === val)) cell.value = val; } else cell.value = val;
+          if (cell.tagName === 'SELECT') { if ([...cell.options].some((o) => o.value === val)) cell.value = val; else lost.push(val); } else cell.value = val;
           if (!spec.inherit && c.id === spec.fid) tr.dataset.auto = val ? '0' : '1';
           KK.flash(cell);
         });
+        filled.push(tr);
         syncRow(tr, spec, set.setIdent);
         ensureBlank(box, set);
       });
       refreshCount(box);
-      KK.toast(`${lines.length} 行を貼り付けました`);
+      // どの列に入ったかを必ず見せる（Excel と列の順が違うと、隣の列に入ってしまうため）
+      const names = vis.slice(c0, c0 + Math.max(...lines.map((l) => l.length))).map((c) => c.label).join('・');
+      const lead = spec.inherit ? vis.find((c) => c.id === spec.key) : null;
+      const noLead = lead ? filled.filter((r) => !r.querySelector(`[data-ct="${CSS.escape(lead.id)}"]`)?.value.trim()).length : 0;
+      const warn = [noLead ? `${lead.label}が空の行が ${noLead} 行あります` : '', lost.length ? `${lost.length} 個の値が入りませんでした（${lost.slice(0, 3).join('、')}${lost.length > 3 ? ' など' : ''}）` : ''].filter(Boolean);
+      KK.toast(`${lines.length} 行を「${names}」の列に貼り付けました${warn.length ? `。${warn.join('。')}。列の順が Excel と合っているか確かめてください` : ''}`, { kind: warn.length ? 'warn' : 'ok' });
     });
   }
 
@@ -406,7 +414,7 @@
     const setIdent = KK.fieldValue(saved, R.idSpec(saved).fid);
     for (const box of root.querySelectorAll('[data-ct-cat]')) {
       const ccat = KK.repo.categories.get(box.dataset.ctCat); if (!ccat) continue;
-      const set = { setId: saved.id, setIdent, locationId: saved.locationId, state: saved.state === 'retired' ? 'active' : saved.state };
+      const set = { setId: saved.id, setIdent, locationId: saved.locationId, state: ['retired', 'stopped'].includes(saved.state) ? (KK.storage.isLoc(saved.locationId) ? 'stored' : 'active') : saved.state };
       const spec = columns(ccat, set.locationId);
       for (const tr of rowEls(box)) {
         const r = readRow(tr); if (isBlankRow(r)) continue;

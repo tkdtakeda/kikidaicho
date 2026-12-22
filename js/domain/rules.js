@@ -138,6 +138,7 @@
     status(a, today = U.today()) {
       if (a.state === 'retired') return { key: 'retired', label: '廃棄', icon: 'fa-ban', cls: 'muted', rank: 0 };
       if (a.state === 'stored') return { key: 'stored', label: '保管中', icon: 'fa-box-archive', cls: 'muted', rank: 1 };
+      if (a.state === 'stopped') return { key: 'stopped', label: '使用停止', icon: 'fa-circle-pause', cls: 'danger', rank: 4.5 };
       return rules.dueStatus(a, today);
     },
     /** 期限だけで見た状態（保管中でも、使い始めたらどうなるかを示すときに使う） */
@@ -160,6 +161,7 @@
 
     statusFilters: [
       { id: 'all', label: 'すべて', icon: 'fa-layer-group', cls: '' },
+      { id: 'stopped', label: '使用停止', icon: 'fa-circle-pause', cls: 'danger' },
       { id: 'overdue', label: '期限切れ', icon: 'fa-circle-exclamation', cls: 'danger' },
       { id: 'soon', label: '期限間近', icon: 'fa-clock', cls: 'warn' },
       { id: 'nocal', label: '校正日なし', icon: 'fa-circle-question', cls: 'warn' },

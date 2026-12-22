@@ -1,7 +1,7 @@
 /* ── 動作確認スクリプト（本体とは別） ──
    使い方：Node.js と Playwright がある環境で  node tests/e2e.js
    主要な作業経路を実際のブラウザで通し、結果を一覧で出す。スクリーンショットは tests/shots/ に保存。
-   CDN に届かない環境でも動くよう、Font Awesome は FA_DIR（npm の @fortawesome/fontawesome-free）があれば差し替える。 */
+   守りの確認（バックアップ・2 つのタブ・入力の途中で閉じる・不合格）は tests/e2e-guard.js。同時に動かしてよい。 */
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
@@ -9,7 +9,6 @@ const fs = require('fs');
 const ROOT = path.resolve(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
 const SHOTS = path.join(__dirname, 'shots');
-const FA_DIR = process.env.FA_DIR || '';
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info }); };
 
@@ -20,13 +19,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/font-awesome|cdnjs/.test(m.text())) errors.push(m.text()); });
-  if (FA_DIR) {
-    await page.route('https://cdnjs.cloudflare.com/**', (r) => {
-      const rel = r.request().url().split('/6.5.1/')[1];
-      r.fulfill({ body: fs.readFileSync(path.join(FA_DIR, rel)), contentType: rel.endsWith('.css') ? 'text/css' : 'font/woff2' });
-    });
-  }
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (n) => page.screenshot({ path: path.join(SHOTS, n + '.png') });
   const toastText = async () => (await page.locator('.toast__msg').last().textContent()) || '';
   const KK = (fn, arg) => page.evaluate(fn, arg);
@@ -146,8 +139,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   const last = () => ctRows().last();
   await last().locator('[data-ct="nominal"]').fill('9');
   check('呼び寸法を入れると次の空の行が出て、表の上に「＋1 個を追加します」と出る', await ctRows().count() === 5 && (await page.locator(`${ct} [data-ct-new]`).textContent()).includes('＋1 個'));
-  await last().locator('[data-ct="serial"]').focus();
-  await page.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData('text/plain', 'BS-198812-20\t20\r\nBS-198812-25\t25\r\n');
+  await last().locator('[data-ct="nominal"]').focus();
+  await page.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData('text/plain', '20\tBS-198812-20\r\n25\tBS-198812-25\r\n');
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
   const pasted = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-ct-row]`)].map((tr) => [tr.querySelector('[data-ct="serial"]').value, tr.querySelector('[data-ct="nominal"]').value]), ct);
   check('Excel の 2 行を貼ると、製造番号と呼び寸法が埋まる', pasted[4][0] === 'BS-198812-20' && pasted[4][1] === '20' && pasted[5][0] === 'BS-198812-25' && pasted[5][1] === '25' && pasted.length === 7, JSON.stringify(pasted));
@@ -806,8 +799,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   // ── 大分類：保管庫での見分け方（分類ごと）を見分け方と同じ画面で ──
   await KK(() => window.KK.setupUi.open({ kind: 'measure' }));
   await page.waitForSelector('#setupWin');
-  check('大分類の画面で分類ごとに保管庫での見分け方を選べる（すきまゲージは管理番号）', await page.inputValue('#setupWin [data-skey="cat-feeler"]') === 'mgmtNo');
-  await page.selectOption('#setupWin [data-skey="cat-feeler"]', 'serial'); await page.waitForTimeout(250);
+  check('大分類の画面で分類ごとに保管庫での見分け方を選べる（すきまゲージは管理番号）', await page.locator('#setupWin [data-skey="cat-feeler"][aria-pressed="true"]').getAttribute('data-v') === 'mgmtNo');
+  await page.click('#setupWin [data-skey="cat-feeler"][data-v="serial"]'); await page.waitForTimeout(250);
   check('選ぶとすぐに保存し、その分類では製造番号を「使わない」にできなくなる', await KK(() => window.KK.repo.categories.get('cat-feeler').storageKey === 'serial' && !!window.KK.builtin(window.KK.repo.categories.get('cat-feeler'), 'serial').locked) &&
     (await page.locator('#setupWin .setup__status').textContent()).includes('保管庫'));
   await page.keyboard.press('Escape');
@@ -1169,12 +1162,12 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   // ── バックアップ（書き出し→読み込み） ──
   await page.click('.rail__btn[data-panel="backup"]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export]')]);
-  const file = path.join(SHOTS, 'backup.json'); await dl.saveAs(file);
+  const file = path.join(SHOTS, 'backup.zip'); await dl.saveAs(file);
   const total = await KK(() => window.KK.repo.assets.list().length);
   await page.setInputFiles('[data-import]', file);
   await page.waitForTimeout(500);
   check('書き出したファイルを読み込める', await KK(() => window.KK.repo.assets.list().length) === total, `${total} 個体`);
-  check('書き出しに大分類の共通項目が入り、読み込むと戻る', !!JSON.parse(fs.readFileSync(file, 'utf8')).kinds?.standard && await KK(() => window.KK.kindFields.identity('standard').id === 'stdName'));
+  check('書き出しに大分類の共通項目が入り、読み込むと戻る', (await KK(async () => { const z = await window.KK.zip.open((await window.KK.backupService.pack()).blob); return !!JSON.parse(await (await z.read('台帳.json')).text()).kinds?.standard; })) && await KK(() => window.KK.kindFields.identity('standard').id === 'stdName'));
   await page.click('.rail__btn[data-panel="backup"]');
 
   // ── 型式と違う値の機器：勝手に直さず、分類と型式の一覧で 1 台ずつ選んで直す ──
@@ -1213,7 +1206,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   await page.click('[data-clear-sample]');
   await page.waitForTimeout(300);
   const left = await KK(() => window.KK.repo.assets.list().map((a) => a.serial || a.mgmtNo || a.props?.stdName));
-  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 9 && left.includes('BS-198812') && left.includes('M-901') && left.includes('M-078') && left.includes('ブロックゲージ②-9') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
+  check('サンプルだけが消え、自分で登録した個体は残る', left.length === 9 && left.includes('BS-198812') && left.includes('M-901') && left.includes('M-078') && left.includes('ブロックゲージ②') && left.includes('D-050') && left.includes('M-077') && left.includes('M-009') && left.includes('BS-198812-20'), left.join(', '));
   check('サンプルの写真・書類は消え、自分で付けた写真・書類は残る', await KK(async () => { const K = window.KK; const all = []; for (const a of K.repo.assets.list()) all.push(...await K.repo.attachments.forAsset(a.id));
     return all.length === 4 && !all.some((x) => x.sample) && K.repo.attachments.summary(K.repo.assets.list().find((a) => a.serial === 'BS-198812').id).n === 4; }));
   check('自分の機器が使う型式・会社はサンプルを消しても残る', await KK(() => { const K = window.KK; const a = K.repo.assets.list().find((x) => x.mgmtNo === 'M-009'); return !!K.repo.models.get(a.modelId) && K.inherit.makerName(a) === 'サンプル精機'; }));

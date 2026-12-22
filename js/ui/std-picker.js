@@ -21,8 +21,9 @@
     const checked = m.selected.includes(a.id);
     const coveredBySet = !checked && KK.repo.assets.ancestors(a.id).some((p) => m.selected.includes(p.id));
     const block = !checked && T().blockingSet(a.id, m.selected);
-    const disabled = coveredBySet || !!block;
-    const reason = coveredBySet ? 'セット全体を選択中' : block ? `別のセット ${R().identity(block)} を選択中` : '';
+    const bad = checked ? '' : T().blockReason(a, date);
+    const disabled = coveredBySet || !!block || !!bad;
+    const reason = coveredBySet ? 'セット全体を選択中' : bad || (block ? `別のセット ${R().identity(block)} を選択中` : '');
     const st = T().statusAsOf(a, date);
     return `<label class="std-row${disabled ? ' is-disabled' : ''}" style="--depth:${depth}" title="${esc(reason)}">
         <input type="checkbox" data-std-pick="${a.id}" ${checked || coveredBySet ? 'checked' : ''} ${disabled ? 'disabled' : ''}>

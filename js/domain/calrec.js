@@ -2,6 +2,7 @@
    校正区分・校正会社・結果は記録ごとに持つ。機器の「校正区分」は定期校正の区分のまま変えない。
    精度確認（社内校正の機器を突発的に外部へ出すなど）は、既定では次回期限を動かさない。
    記録ごとに「この校正日から周期を数え直す」を選べる（updatesDue）。
+   不合格なら期限を延ばさず、機器を「使用停止」にする。その後の合格で元の状態に戻す（stateFrom・stateTo に残す）。
    事象の形：{ type:'calibration', source:'record', purpose, calType, calibratorId, calibratorLabel,
               result, certNo, note, updatesDue, prevLastCalDate, standards, standardLabels, text } */
 (function () {
@@ -54,10 +55,22 @@
       if (!RESULTS[v.result]) err.result = '合格・不合格を選んでください';
       if (v.calType === 'external' && !v.calibratorId) err.calibratorId = '外部校正では校正会社を選んでください';
       if (v.calType === 'internal' && (v.standards || []).length) {
-        const c = KK.trace.conflict(v.standards);
+        const c = KK.trace.conflict(v.standards) || KK.trace.unusable(v.standards, v.date);
         if (c) err.standards = c;
       }
       return err;
+    },
+
+    /**
+     * 記録したあとの状態。変わらなければ ''。
+     * 不合格 → 使用停止。不合格で止めた機器の合格 → 使用中（保管庫なら保管中）。
+     * これより新しい校正の記録があるとき（過去の分の入力）・廃棄済みは変えない
+     */
+    stateAfter(a, v) {
+      if (a.state === 'retired' || KK.trace.calibrations(a).some((e) => e.date > v.date)) return '';
+      if (v.result === 'fail') return a.state === 'stopped' ? '' : 'stopped';
+      if (v.result === 'pass' && a.state === 'stopped' && cal.failOf(a)) return KK.storage.isIn(a) ? 'stored' : 'active';
+      return '';
     },
 
     /** 記録する。成績書（files）は記録に結び付けて添付する。保存した記録を返す */
@@ -66,7 +79,8 @@
       if (!a) throw new Error('機器が見つかりません');
       const err = cal.validate(a, v);
       if (Object.keys(err).length) throw new Error(Object.values(err)[0]);
-      const updatesDue = v.purpose === 'periodic' ? true : !!v.updatesDue;
+      const updatesDue = v.result !== 'fail' && (v.purpose === 'periodic' || !!v.updatesDue);
+      const stateTo = cal.stateAfter(a, v);
       const prev = a.lastCalDate || '';
       const moves = updatesDue && (!prev || v.date > prev) && !(!prev && R().calDate(a) && v.date < R().calDate(a));
       const stamp = v.calType === 'internal' ? KK.trace.stamp(v.standards || []) : { standards: [], standardLabels: [] };
@@ -75,19 +89,19 @@
         id: U.uid('e'), assetId, type: 'calibration', date: v.date, createdAt: U.nowIso(), source: 'record',
         purpose: v.purpose, calType: v.calType, calibratorId: v.calType === 'external' ? v.calibratorId : null, calibratorLabel,
         result: v.result, certNo: (v.certNo || '').trim(), note: (v.note || '').trim(),
-        updatesDue, prevLastCalDate: prev, ...stamp
+        updatesDue, prevLastCalDate: prev, ...(stateTo ? { stateFrom: a.state, stateTo } : {}), ...stamp
       };
-      e.text = [cal.titleOf(e), calibratorLabel, RESULTS[e.result].label, e.certNo && `成績書 ${e.certNo}`].filter(Boolean).join(' ');
+      e.text = [cal.titleOf(e), calibratorLabel, RESULTS[e.result].label, e.certNo && `成績書 ${e.certNo}`, stateTo && `→ ${KK.assetStates[stateTo].label}`].filter(Boolean).join(' ');
       const ops = [repo().put('events', e)];
-      if (moves) ops.push(repo().put('assets', { ...a, lastCalDate: v.date, updatedAt: U.nowIso() }));
+      if (moves || stateTo) ops.push(repo().put('assets', { ...a, ...(moves ? { lastCalDate: v.date } : {}), ...(stateTo ? { state: stateTo } : {}), updatedAt: U.nowIso() }));
       await repo().commit(ops, 'assets');
       for (const f of files) {
         await repo().attachments.add({ id: U.uid('f'), assetId, eventId: e.id, name: f.name || `成績書_${v.date}.png`, type: f.type, size: f.size, blob: f, createdAt: U.nowIso(), kind: KK.attach.CERT, date: v.date });
       }
-      return { event: e, moved: moves };
+      return { event: e, moved: moves, state: stateTo };
     },
 
-    /** 記録を消す（記録の入力で作ったものだけ）。前回校正日を動かしていれば戻す。取り消し用の写しを返す */
+    /** 記録を消す（記録の入力で作ったものだけ）。前回校正日・状態を動かしていれば戻す。取り消し用の写しを返す */
     async remove(eventId) {
       const e = repo().events.get(eventId);
       if (!e || e.source !== 'record') throw new Error('この記録は消せません');
@@ -98,8 +112,11 @@
       if (a && e.updatesDue && a.lastCalDate === e.date) {
         const others = KK.trace.dueCalibrations(a).filter((x) => x.id !== e.id).map((x) => x.date);
         const back = [...others, e.prevLastCalDate || ''].filter((d) => d && d <= e.date).sort().pop() || '';
-        if (back !== a.lastCalDate) { next = { ...a, lastCalDate: back, updatedAt: U.nowIso() }; ops.push(repo().put('assets', next)); }
+        if (back !== a.lastCalDate) next = { ...a, lastCalDate: back };
       }
+      // この記録で変えた状態は、そのあと変えていなければ戻す
+      if (a && e.stateTo && a.state === e.stateTo) next = { ...(next || a), state: e.stateFrom };
+      if (next) ops.push(repo().put('assets', { ...next, updatedAt: U.nowIso() }));
       await repo().commit(ops, 'assets');
       return { assets: a && next ? [a] : [], events: [e], attachments: atts };
     },

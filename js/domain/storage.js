@@ -64,7 +64,7 @@
       const seen = new Map();
       items.forEach((it) => {
         const a = repo().assets.get(it.id);
-        const why = storage.movable(a); if (why) { err[it.id] = why; return; }
+        const why = storage.movable(a) || (a.state === 'stopped' ? '使用停止中です。合格を記録するか、停止を解いてから割り当ててください' : ''); if (why) { err[it.id] = why; return; }
         const input = storage.placed(a, locId, it.value);
         const e = R().validate(input, a.id);
         const lf = storage.lineField(a);
@@ -122,7 +122,7 @@
       const none = sf === KK.STORE_NONE;
       // 番号なしの分類は必ず外す。別の項目で見分ける分類は、その項目が入っていれば外す
       const dropVal = lf && sf !== lf.id && (none || KK.fieldValue(a, sf)) ? KK.fieldValue(a, lf.id) : '';
-      let next = { ...a, locationId: ID, state: 'stored', updatedAt: U.nowIso() };
+      let next = { ...a, locationId: ID, state: a.state === 'stopped' ? 'stopped' : 'stored', updatedAt: U.nowIso() };
       if (dropVal) next = KK.withFieldValue(next, lf.id, '');
       const e = R().validate(next, a.id);
       const sKey = none ? '' : KK.fieldErrKey(sf);
@@ -130,7 +130,7 @@
       if (msg) return { ok: false, msg: `保管庫に戻せません：${msg}${sKey && e[sKey] && !KK.fieldValue(a, sf) ? `（編集で${KK.fieldLabel(cat, sf)}を入れてください）` : ''}` };
       const today = U.today();
       const ops = [repo().put('assets', next)]; const touched = [a]; const created = [];
-      const me = ev(a.id, 'move', today, `${repo().locations.path(a.locationId)} → ${storage.NAME} に戻す（${dropVal ? `${lf.label} ${dropVal} を外す、` : ''}${none ? '番号なし・' : ''}保管中）`);
+      const me = ev(a.id, 'move', today, `${repo().locations.path(a.locationId)} → ${storage.NAME} に戻す（${dropVal ? `${lf.label} ${dropVal} を外す、` : ''}${none ? '番号なし・' : ''}${KK.assetStates[next.state].label}）`);
       ops.push(repo().put('events', me)); created.push(me.id);
       repo().assets.descendants(a.id).forEach((d) => {
         touched.push(d);

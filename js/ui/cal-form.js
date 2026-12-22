@@ -17,6 +17,15 @@
   function dueHtml(a, v) {
     const p = C().duePreview(a, v.date, v.purpose === 'periodic' || v.updatesDue);
     const fmt = (d) => esc(d || '—');
+    const st = C().stateAfter(a, v);
+    if (v.result === 'fail') {
+      return `<span class="field-warn"><i class="fa-solid fa-circle-pause"></i>不合格のため、次回期限は延ばしません（${fmt(p.before)} のまま）。${st === 'stopped'
+        ? '記録すると<b>使用停止</b>にし、標準器としても選べなくします' : st ? '' : a.state === 'stopped' ? '使用停止のままです' : '状態は変えません'}</span>`;
+    }
+    const back = st ? `<span class="hint"><i class="fa-solid fa-circle-play"></i> 合格を記録すると、使用停止を解いて<b>${esc(KK.assetStates[st].label)}</b>に戻します</span>` : '';
+    return dueOkHtml(a, v, p, fmt) + back;
+  }
+  function dueOkHtml(a, v, p, fmt) {
     if (v.purpose === 'periodic') {
       return `<span class="hint"><i class="fa-solid fa-calendar-check"></i> ${p.moves ? `次回期限：${fmt(p.before)} → <b>${fmt(p.after)}</b>` : esc(p.reason || `次回期限：${p.before || '—'}（変わりません）`)}</span>`;
     }
@@ -101,7 +110,7 @@
       // 精度確認で選んだ校正会社を次の既定にする
       if (v.purpose === 'verify' && v.calType === 'external') KK.repo.settings.set('lastVerifyCalibrator', v.calibratorId).catch(() => {});
       const label = `${R.category(a).name} ${R.identity(a)}`;
-      KK.toast(`${label} の${C().titleOf(res.event)}：${C().RESULTS[v.result].label}を記録しました${res.moved ? `。次回期限 ${R.dueDate(KK.repo.assets.get(a.id))}` : ''}`,
+      KK.toast(`${label} の${C().titleOf(res.event)}：${C().RESULTS[v.result].label}を記録しました${res.moved ? `。次回期限 ${R.dueDate(KK.repo.assets.get(a.id))}` : ''}${res.state ? `。状態を「${KK.assetStates[res.state].label}」にしました` : ''}`,
         { kind: v.result === 'fail' ? 'warn' : 'ok', undo: () => C().remove(res.event.id) });
       win.close();
       KK.state.set({ selectedId: a.id });
@@ -126,10 +135,12 @@
     const calibratorId = purpose === 'verify' ? (KK.repo.companies.get(lastCo) ? lastCo : '') : (KK.inherit.calibrator(a).value || '');
     ctx = { assetId, pending: [], tried: false, std: { selected: [], open: false, query: '', error: '' },
       v: { purpose, calType, date: KK.util.today(), calibratorId, result: '', certNo: '', note: '', updatesDue: false, standards: [] } };
+    const my = ctx; let kept = null;
     win = KK.floating({ id: 'calForm', title: `校正を記録する：${R.category(a).name} ${R.identity(a)}`, icon: 'fa-file-circle-check', width: 600, body: '',
       foot: `<span class="sub foot__hint">Ctrl+Enter で記録</span><button type="button" class="btn" data-close-cal>閉じる</button>
         <button type="button" class="btn btn--primary" data-submit><i class="fa-solid fa-check"></i>記録する</button>`,
-      onClose: () => { win = null; ctx = null; } });
+      onClose: () => { if (ctx === my) { kept = stdCtl; win = null; ctx = null; } },
+      guard: { onReopen: (w) => { win = w; ctx = my; stdCtl = kept; } } });
     render();
     KK.wireFormAssist(win);
     KK.combo.wire(win, { calibrator: KK.directoryUi.companySource('calibrator') });
@@ -149,7 +160,7 @@
         return;
       }
       if (e.target.closest('[data-submit]')) submit();
-      else if (e.target.closest('[data-close-cal]')) win.close();
+      else if (e.target.closest('[data-close-cal]')) win.dismiss();
       else if (e.target.closest('[data-unpend]')) { read(); ctx.pending.splice(Number(e.target.closest('[data-unpend]').dataset.unpend), 1); render(); }
     });
     win.addEventListener('change', (e) => {

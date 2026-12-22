@@ -43,11 +43,13 @@
   };
 
   // ── 非モーダルの窓：開いたままほかの項目に移れる。見出しをつかんで動かせる ──
+  //    guard: { onReopen } を渡した窓（登録・校正の記録）は、入力の途中で閉じても「入力に戻る」で開き直せる
   const windows = [];
-  KK.floating = function ({ id, title, icon, width = 560, body, foot = '', onClose }) {
-    let w = document.getElementById(id);
-    if (w) w.remove();
-    w = el(`<section class="floating" id="${id}" role="dialog" aria-label="${esc(title)}" style="width:${width}px">
+  const drop = (w) => { w.remove(); const i = windows.indexOf(w); if (i >= 0) windows.splice(i, 1); };
+  KK.floating = function ({ id, title, icon, width = 560, body, foot = '', onClose, guard }) {
+    const old = document.getElementById(id);
+    if (old) (old.guarded ? old.dismiss() : drop(old));
+    const w = el(`<section class="floating" id="${id}" role="dialog" aria-label="${esc(title)}" style="width:${width}px">
       <header class="floating__head"><i class="fa-solid ${icon}"></i><span class="floating__title">${esc(title)}</span><span class="spacer"></span>
         <button class="btn btn--ghost btn--icon" data-close title="閉じる (Esc)"><i class="fa-solid fa-xmark"></i></button></header>
       <div class="floating__body"></div><footer class="floating__foot"></footer></section>`);
@@ -55,15 +57,30 @@
     typeof body === 'string' ? (bodyEl.innerHTML = body) : bodyEl.appendChild(body);
     const footEl = w.querySelector('.floating__foot');
     footEl.innerHTML = foot; footEl.hidden = !foot;
-    const close = () => { w.remove(); const i = windows.indexOf(w); if (i >= 0) windows.splice(i, 1); onClose && onClose(); };
-    w.close = close;
-    w.querySelector('[data-close]').onclick = close;
+    w.close = () => { drop(w); onClose && onClose(); };
+    /** 利用者が閉じる（Esc・✕・閉じる）：入力の途中なら、戻る手段を出す */
+    w.dismiss = () => {
+      w.close();
+      if (guard && w.dirty) KK.toast(`「${title}」を保存せずに閉じました`, { kind: 'warn', action: { icon: 'fa-pen', label: '入力に戻る', run: () => reopen(w, guard) } });
+    };
+    w.guarded = !!guard;
+    if (guard) ['input', 'change', 'paste', 'drop'].forEach((t) => w.addEventListener(t, () => { w.dirty = true; }, true));
+    w.querySelector('[data-close]').onclick = w.dismiss;
     w.addEventListener('mousedown', () => raise(w));
     drag(w, w.querySelector('.floating__head'));
     document.body.appendChild(w);
     windows.push(w); raise(w);
     return w;
   };
+  function reopen(w, guard) {
+    const cur = document.getElementById(w.id);
+    if (cur === w) return;
+    if (cur) cur.dismiss();
+    document.body.appendChild(w); windows.push(w); raise(w);
+    guard.onReopen && guard.onReopen(w);
+  }
+  // 入力の途中でタブを閉じる・読み込み直すときは、ブラウザの確認を出す
+  window.addEventListener('beforeunload', (e) => { if (windows.some((w) => w.guarded && w.dirty)) e.preventDefault(); });
   function raise(w) { windows.forEach((x, i) => { x.style.zIndex = 40 + i; }); w.style.zIndex = 40 + windows.length; windows.splice(windows.indexOf(w), 1); windows.push(w); }
   function drag(w, handle) {
     handle.addEventListener('mousedown', (e) => {
@@ -78,7 +95,7 @@
       document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     });
   }
-  KK.closeTopWindow = () => { const w = windows[windows.length - 1]; if (w) { w.close(); return true; } return false; };
+  KK.dismissTopWindow = () => { const w = windows[windows.length - 1]; if (w) { w.dismiss(); return true; } return false; };
 
   // ── メニュー（⋮）：危ない操作はここに入れる ──
   KK.menu = function (anchor, items) {
