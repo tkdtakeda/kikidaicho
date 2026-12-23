@@ -47,7 +47,7 @@
     const due = e.purpose === 'verify' ? `<span class="tag" title="次回期限の扱い">${e.updatesDue ? '期限を数え直した' : '期限は変えない'}</span>` : '';
     return `<li class="timeline__rec${e.result === 'fail' ? ' is-fail' : ''}"><span class="timeline__date">${esc(e.date)}</span><span>
       <i class="fa-solid ${p.icon} timeline__icon"></i><b>${esc(C.titleOf(e))}</b> ${co} ${res ? KK.badge(res) : ''} ${e.certNo ? `<span class="sub">成績書 ${esc(e.certNo)}</span>` : ''} ${due}${certSlot(e)}
-      ${e.source === 'run' ? `<button class="btn btn--ghost btn--small" data-open-run="${e.runId}" title="ラインの校正の窓で、測定値を見る・直す"><i class="fa-solid fa-clipboard-check"></i>ラインの校正</button>`
+      ${e.source === 'run' ? `<button class="btn btn--ghost btn--small" data-open-run="${e.runId}" title="ラインの校正の窓で、測定値を見る・直す"><i class="fa-solid fa-clipboard-check"></i>ラインの校正</button>${(e.measurements || []).some((m) => m.kind !== 'judge') ? '<button class="btn btn--ghost btn--small" data-open-trend title="測定点ごとの値の移り変わりを見る"><i class="fa-solid fa-chart-line"></i>推移</button>' : ''}`
         : `<button class="btn btn--ghost btn--icon timeline__del" data-del-ev="${e.id}" title="この記録を消す（入力の誤りを直すとき）"><i class="fa-solid fa-trash-can"></i></button>`}
       ${e.source === 'run' ? measHtml(e) : ''}
       ${e.note ? `<br><span class="timeline__note">${esc(e.note).replace(/\n/g, '<br>')}</span>` : ''}
@@ -389,6 +389,7 @@
       else if (t.closest('[data-out-back]')) KK.outForm.back(KK.state.get().selectedId);
       else if (t.closest('[data-out-result]')) KK.outForm.recordResult(KK.state.get().selectedId);
       else if (t.closest('[data-out-due]')) KK.outForm.reschedule(KK.state.get().selectedId);
+      else if (t.closest('[data-open-trend]')) KK.calTrendUi.open(KK.state.get().selectedId);
       else if (t.closest('[data-open-run]')) { const r = KK.repo.calruns.get(t.closest('[data-open-run]').dataset.openRun); if (r) KK.calRunUi.open(r.locationId, { runId: r.id, assetId: KK.state.get().selectedId }); else KK.toast('ラインの校正の回が見つかりません（消されています）', { kind: 'warn' }); }
       else if (t.closest('[data-del-ev]')) {
         try {

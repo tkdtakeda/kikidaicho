@@ -106,6 +106,29 @@
           await KK.calRun.save({ ...cur, entries: { ...cur.entries, [a.id]: { ...e, status: 'draft' } } });
         }
       };
+      // 前の 2 回（約 1 年前・2 年前）。前回との比較と推移の例。標準器の記録を始める前の回とし、標準器は付けない
+      const past = async (line, back, bias) => {
+        const list = KK.calRun.targets(line.id).list;
+        const dates = new Map(list.map((a) => [a.id, U.addMonths(a.lastCalDate, -back)]));
+        // 測定値のない同じ頃の記録（台帳のサンプルが作ったもの）と重ねない
+        const dup = list.flatMap((a) => KK.trace.calibrations(a).filter((e) => e.sample && !e.source && e.date >= dates.get(a.id)).map((e) => repo.del('events', e.id)));
+        if (dup.length) await repo.commit(dup, 'sample');
+        let r = await KK.calRun.start(line.id);
+        r = { ...r, date: [...dates.values()].sort().pop(), sample: true, header: { by: '田中', approver: '佐藤', temp: '20.1', humid: '48' } };
+        await KK.calRun.save(r);
+        for (const a of list) {
+          const cur = repo.calruns.get(r.id); const e = KK.calRun.entryOf(cur, a); e.date = dates.get(a.id);
+          KK.calSpec.of(a).items.forEach((it) => {
+            const v = e.values[it.id]; v.stds = [];
+            if (it.kind === 'judge') { v.mark = 'ok'; return; }
+            const d = KK.calSpec.digitsFor(it, a) ?? 3; const range = KK.calSpec.parse(it.spec, it.nominal, it.target);
+            v.values = v.values.map(() => (Number(it.nominal) + ((Number(range.max) - Number(range.min)) / 2) * bias).toFixed(d));
+          });
+          await KK.calRun.complete(r.id, a.id, e);
+        }
+      };
+      const line2 = lineOf('検査第2ライン');
+      if (line2 && !repo.calruns.forLocation(line2.id).length) { await past(line2, 12, 0); await past(line2, 0, 0.5); }
       const d1 = new Date(Date.parse(U.today()) - 20 * 86400000).toISOString().slice(0, 10);
       const d0 = new Date(Date.parse(d1) - 86400000).toISOString().slice(0, 10);
       await runFor(lineOf('検査第1ライン'), d1, 99, d0);

@@ -23,14 +23,26 @@
     return `<span class="cr-judge cr-judge--${r.cls}" title="${esc(j.reason || '')}"><i class="fa-solid ${r.icon}"></i>${esc(r.label)}</span>`;
   }
 
-  /** 平均・最大−最小（2 回以上のとき） */
-  function statsHtml(it, j, digits) {
+  /**
+   * 前回との比較。値を入れた後にだけ出す（測る前に前回値を見せると、読み取りが引っ張られるため）。
+   * 押すと推移の窓が開く。
+   */
+  function prevHtml(it, cmp) {
+    if (!cmp) return '';
+    const X = KK.calTrend;
+    return `<button type="button" class="tree-link cr-prev" data-trend="${it.id}" title="前回 ${esc(cmp.prev.date)} の記録。押すと推移を見ます">前回 ${esc(X.show(it, cmp.prev.value))}（差 ${esc(X.signed(cmp.delta))}）</button>${cmp.jump
+      ? '<span class="cr-jump" title="前回との差が、合格基準の幅の半分を超えています。打ち間違いでなければ、機器の状態を確かめてください（判定は変わりません）"><i class="fa-solid fa-triangle-exclamation"></i>大きく変化・要確認</span>' : ''}`;
+  }
+
+  /** 平均・器差と、前回との比較 */
+  function statsHtml(it, j, cmp) {
     if (it.kind === 'judge' || !j?.stats) return '';
     const parts = [];
     // 平均は入力より 1 桁多く出す（calSpec の計算どおり）
     if (it.by === 'mean' || j.stats.max !== j.stats.min) parts.push(`平均 ${j.stats.mean}`);
     if (it.target === 'error' && j.errors?.length) parts.push(`器差 ${j.errors.map((x) => (x.startsWith('-') ? x : `+${x}`)).join(' / ')}`);
-    return parts.length ? `<div class="cr-stats sub">${esc(parts.join('　'))}</div>` : '';
+    const prev = prevHtml(it, cmp);
+    return parts.length || prev ? `<div class="cr-stats sub">${esc(parts.join('　'))}${parts.length && prev ? '　' : ''}${prev}</div>` : '';
   }
 
   function valuesHtml(it, v, digits) {
@@ -92,7 +104,7 @@
       <td class="cr-name">${esc(it.name)}${it.note ? `<div class="sub">${esc(it.note)}</div>` : ''}</td>
       <td class="num">${esc(nomText)}</td>
       <td class="cr-spec">${specCell}</td>
-      <td class="cr-in">${valuesHtml(it, v, digits)}${statsHtml(it, j, digits)}</td>
+      <td class="cr-in">${valuesHtml(it, v, digits)}${statsHtml(it, j, KK.calTrend.compare(a, it, v, { before: date, except: c.entry.eventId || '' }))}</td>
       <td class="cr-res" data-res>${judgeHtml(j)}</td>
       <td class="cr-std">${it.std?.source || (v.stds || []).length ? `<div class="std-picked">${stdChips(v, date)}<button type="button" class="btn btn--small${(v.stds || []).length ? ' btn--ghost' : ''}" data-std-open title="この点で使った標準器を選ぶ"><i class="fa-solid ${(v.stds || []).length ? 'fa-plus' : 'fa-scale-balanced'}"></i>${(v.stds || []).length ? '' : '選ぶ'}</button></div>` : '<span class="sub cr-std__none" title="校正内容で「使わない」にした項目">－</span><button type="button" class="btn btn--ghost btn--small cr-std__opt" data-std-open title="使ったときだけ結び付ける"><i class="fa-solid fa-plus"></i></button>'}
         ${stdErr ? `<div class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(stdErr)}</div>` : ''}</td></tr>

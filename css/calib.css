@@ -213,3 +213,27 @@ body:has(.floating) .toasts { bottom: 84px; }
 .cp-all { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .cp-all input { accent-color: var(--color-primary); margin: 0; }
 .cp-selbar { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px 2px 2px var(--space-2); border-radius: var(--radius-m); background: var(--color-primary-soft); color: var(--color-primary); animation: crSumIn var(--motion-mid) ease-out; }
+
+/* 前回との比較・校正値の推移 */
+.cr-prev { font-size: inherit; color: inherit; text-decoration: underline dotted; margin-right: 6px; }
+.cr-jump { color: var(--color-warn); font-weight: 600; white-space: nowrap; }
+.ct-note { margin-bottom: var(--space-2); }
+.ct-key { display: inline-block; width: 18px; height: 10px; margin-right: 5px; background: var(--color-ok-soft); border-block: 1px solid var(--color-border-strong); }
+.ct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--space-2); max-height: calc(100dvh - 210px); overflow: auto; align-items: start; }
+.ct-card { border: 1px solid var(--color-border); border-radius: var(--radius-m); padding: var(--space-2); }
+.ct-card__head { display: flex; align-items: center; gap: 6px; }
+.ct-plot { position: relative; }
+.ct-plot svg { display: block; width: 100%; height: auto; }
+.ct-band { fill: var(--color-ok-soft); opacity: .55; }
+.ct-edge { stroke: var(--color-border-strong); stroke-width: 1; }
+.ct-line { fill: none; stroke: var(--color-primary); stroke-width: 2; stroke-linejoin: round; }
+.ct-dot { fill: var(--color-primary); stroke: var(--color-surface); stroke-width: 2; }
+.ct-ng { stroke: var(--color-danger); stroke-width: 2.5; fill: none; }
+.ct-hit { fill: transparent; }
+.ct-pt { outline: none; }
+.ct-pt:hover .ct-hit, .ct-pt:focus-visible .ct-hit { fill: var(--color-primary); opacity: .15; }
+.ct-axis { fill: var(--color-text-sub); font-size: 11px; }
+.ct-last { fill: var(--color-text); font-size: 12px; font-weight: 600; }
+.ct-tip { position: absolute; pointer-events: none; white-space: nowrap; padding: 3px 8px; border-radius: var(--radius-s); background: var(--color-text); color: var(--color-on-primary); font-size: var(--font-size-small); }
+.ct-table summary { cursor: pointer; color: var(--color-text-sub); font-size: var(--font-size-small); }
+.ct-table td { padding: 2px 10px 2px 0; } .ct-table .num { text-align: right; font-variant-numeric: tabular-nums; }

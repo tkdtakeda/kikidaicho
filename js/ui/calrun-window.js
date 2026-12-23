@@ -226,6 +226,7 @@
     const t = e.target;
     const dev = t.closest('[data-dev]'); if (dev) { select(dev.dataset.dev); return; }
     if (t.closest('[data-done]')) { complete(); return; }
+    if (t.closest('[data-trend]')) { KK.calTrendUi.open(c.assetId, t.closest('[data-trend]').dataset.trend); return; }
     if (t.closest('[data-goto-open]')) { gotoOpen(document.activeElement?.closest?.('tr.cr-row')?.dataset.item || lastItem); return; }
     if (t.closest('[data-prev]')) { const p = prevOf(c.assetId); if (p) select(p.id); return; }
     if (t.closest('[data-report]')) { report(); return; }
@@ -440,6 +441,8 @@
     win.addEventListener('input', onInput);
     win.addEventListener('focusout', onFocusOut);
     win.addEventListener('keydown', onKey, true);
+    // 「前回…」を押したとき、値の欄から離れて行が描き直されるとクリックが消える。欄にフォーカスを残して防ぐ
+    win.addEventListener('mousedown', (e) => { if (e.target.closest('[data-trend]')) e.preventDefault(); });
     win.addEventListener('focusin', (e) => { const tr = e.target.closest?.('tr.cr-row'); if (tr) lastItem = tr.dataset.item; });
     win.addEventListener('toggle', (e) => { if (e.target.matches?.('[data-skip]')) c.skippedOpen = e.target.open; }, true);
     const first = opt.assetId ? KK.repo.assets.get(opt.assetId) : (CR().targets(r.locationId).list.find((a) => r.entries?.[a.id]?.status !== 'done') || null);
