@@ -48,7 +48,7 @@
    * 印刷の窓を開く（「PDF に保存」で PDF になる）。見えない iframe に描くので file:// でも動く。
    * name は保存するときのファイル名の案。page は @page の中身（例：'size:A4 landscape;margin:10mm'）
    */
-  KK.printHtml = function ({ name, body, css = '', page = 'size:A4;margin:12mm' }) {
+  KK.printHtml = function ({ name, body, css = '', page = 'size:A4;margin:12mm', hint = '印刷の窓で「PDF に保存」を選ぶと、PDF になります' }) {
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(f);
@@ -61,7 +61,7 @@
       try { f.contentWindow.focus(); f.contentWindow.print(); } catch (err) { KK.toast(`印刷の窓を開けませんでした：${err.message}`, { kind: 'danger' }); }
       setTimeout(() => { document.title = prevTitle; f.remove(); }, 1500);
     }, 50);
-    KK.toast('印刷の窓で「PDF に保存」を選ぶと、PDF になります', { kind: 'ok' });
+    KK.toast(hint, { kind: 'ok' });
   };
 
   KK.floating = function ({ id, title, icon, width = 560, body, foot = '', onClose }) {

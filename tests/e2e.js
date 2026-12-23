@@ -1551,6 +1551,31 @@ async function calibration() {
   check('「調整・修理して測り直した」は不合格の記録と処置を残し、合格を足して使用停止を解く。影響の確認は残る', fx.kept === 'fail' && fx.act === 'ジョウを調整' && fx.now === 'pass' && fx.diff && !fx.stop && fx.pend, JSON.stringify(fx));
   await page.click('#calRunWin [data-close]');
 
+  // 校正ラベル
+  const lb = await KK(() => {
+    const K = window.KK; const L = K.calLabel; const all = K.repo.assets.list(); const line = K.repo.locations.list().find((l) => l.name === '検査第2ライン'); const r = K.calRun.lastDone(line.id);
+    const od = all.find((x) => x.state === 'active' && K.rules.dueStatus(x).key === 'overdue'); const good = L.forRun(r).find((x) => !L.blocked(x));
+    const orig = K.printHtml; let got = null; K.printHtml = (o) => { got = o; };
+    K.calLabelUi.openForPlace(line.id); const w = document.querySelector('#calLabelWin'); const n = w.querySelectorAll('.lbw__row input:checked').length;
+    w.querySelector('.lbw__row input:checked').click(); w.querySelector('[data-lb-print]').click(); K.printHtml = orig;
+    const long = document.createElement('div'); long.innerHTML = K.calLabelUi.labelHtml([{ name: '管理番号', value: 'BS-198812-20-ABCDEFGH' }, { name: '有効期限', value: '2027年12月末' }], { w: 25, h: 10 }); document.body.append(long);
+    const el = long.firstChild; const fit = el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1; long.remove();
+    return { rows: good && L.rows(good), od: L.blocked(od), due: L.dueText('2027-02-28'), n, pages: (got.body.match(/class="lb"/g) || []).length, got, fit };
+  });
+  check('ラベルは管理番号と有効期限（〇年〇月末）の 2 つだけ', lb.rows && lb.rows.map((x) => x.name).join() === '管理番号,有効期限' && /^\d{4}年\d{1,2}月末$/.test(lb.rows[1].value) && lb.due === '2027年2月末', JSON.stringify(lb.rows));
+  check('期限切れの機器にはラベルを出さない', lb.od === '期限切れ', lb.od);
+  check('選んだ機器だけを、1 枚 1 ページ・25 × 10 mm で印刷する', lb.n > 1 && lb.pages === lb.n - 1 && lb.got.page.startsWith('size:25mm 10mm'), `${lb.n} ${lb.pages} ${lb.got.page}`);
+  check('長い番号も小さくして、はみ出さずに入れる', lb.fit);
+  await shot('45-callabel');
+  const lbPdf = await page.context().newPage(); await lbPdf.setContent(`<style>@page{${lb.got.page}}${lb.got.css}</style>${lb.got.body}`);
+  const pdf = (await lbPdf.pdf({ preferCSSPageSize: true })).toString('latin1'); await lbPdf.close();
+  check('PDF にしても枚数が合う（白紙が混ざらない）', (pdf.match(/\/Type\s*\/Page\b/g) || []).length === lb.pages, String((pdf.match(/\/Type\s*\/Page\b/g) || []).length));
+  await page.click('#calLabelWin .lbw__set summary'); await page.fill('#calLabelWin [data-size="h"]', '3'); await page.keyboard.press('Tab');
+  check('ラベルの大きさがおかしければ、理由を出して保存しない', await page.locator('#calLabelWin [data-size-err]').isVisible() && await KK(() => window.KK.calLabel.size().h === 10));
+  await page.fill('#calLabelWin [data-size="h"]', '12'); await page.keyboard.press('Tab');
+  check('ラベルの大きさを変えると、次からも使う', await KK(() => window.KK.calLabel.size().h === 12));
+  await KK(() => window.KK.calLabel.setSize({ w: 25, h: 10 })); await page.click('#calLabelWin [data-lb-close]');
+
   // 外部へ出す・戻ってきた
   const ox = await KK(async () => {
     // サンプルの「外部に出している保管庫の機器」：戻す → 保管中。もう一度出す → 外部（割り当てられない）。戻す → 保管中

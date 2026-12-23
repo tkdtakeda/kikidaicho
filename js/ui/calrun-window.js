@@ -54,7 +54,7 @@
     const r = c.run; const a = c.asset;
     if (!a) {
       return r.status === 'done'
-        ? `<span class="cr-foot__msg"><i class="fa-solid fa-flag-checkered"></i>全台の校正が終わりました（校正完了日 ${esc(r.completedDate)}）</span><span class="spacer"></span><button type="button" class="btn btn--primary" data-report><i class="fa-solid fa-file-pdf"></i>帳票を出す（PDF）</button>`
+        ? `<span class="cr-foot__msg"><i class="fa-solid fa-flag-checkered"></i>全台の校正が終わりました（校正完了日 ${esc(r.completedDate)}）</span><span class="spacer"></span><button type="button" class="btn" data-label title="合格した機器に貼るラベルを印刷"><i class="fa-solid fa-tag"></i>ラベル</button><button type="button" class="btn btn--primary" data-report><i class="fa-solid fa-file-pdf"></i>帳票を出す（PDF）</button>`
         : '<span class="sub">左の一覧から機器を選んでください</span>';
     }
     const items = S().of(a).items;
@@ -250,6 +250,7 @@
     if (t.closest('[data-goto-open]')) { gotoOpen(document.activeElement?.closest?.('tr.cr-row')?.dataset.item || lastItem); return; }
     if (t.closest('[data-prev]')) { const p = prevOf(c.assetId); if (p) select(p.id); return; }
     if (t.closest('[data-report]')) { report(); return; }
+    if (t.closest('[data-label]')) { KK.calLabelUi.openForRun(KK.repo.calruns.get(c.runId)); return; }
     if (t.closest('[data-open-spec]')) { openSpec(); return; }
     if (t.closest('[data-hdr-add]')) { addHeaderField(); return; }
     if (t.closest('[data-run-more]')) { runMenu(t.closest('[data-run-more]')); return; }
@@ -433,6 +434,7 @@
     const r = KK.repo.calruns.get(c.runId); const anyDone = Object.values(r?.entries || {}).some((e) => e.status === 'done');
     KK.menu(btn, [
       { icon: 'fa-file-pdf', label: '帳票を出す（PDF）', disabled: !anyDone, reason: anyDone ? '' : '完了した機器がありません', run: report },
+      { icon: 'fa-tag', label: '校正ラベルを印刷（合格した機器）', disabled: !anyDone, reason: anyDone ? '' : '完了した機器がありません', run: () => KK.calLabelUi.openForRun(KK.repo.calruns.get(c.runId)) },
       { icon: 'fa-list-check', label: '校正内容を直す（この機器の型式）', disabled: !c.asset, reason: c.asset ? '' : '機器を選んでください', run: openSpec },
       { sep: true },
       { icon: 'fa-trash-can', label: 'この回を取りやめる', danger: true, disabled: anyDone, reason: anyDone ? '完了した機器があるため取りやめられません（各機器の記録は詳細から確かめられます）' : '', run: async () => {

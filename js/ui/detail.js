@@ -371,6 +371,7 @@
       { icon: 'fa-copy', label: '複製して登録', run: () => KK.assetForm.openCopy(a.id) },
       { sep: true },
       { icon: 'fa-file-circle-check', label: '校正を記録', run: () => KK.calForm.open(a.id) },
+      { icon: 'fa-tag', label: '校正ラベルを印刷', disabled: !!KK.calLabel.blocked(a), reason: KK.calLabel.blocked(a), run: () => KK.calLabelUi.open([a], `${R.category(a).name} ${R.identity(a)}`) },
       a.state === 'out' ? { icon: 'fa-truck-ramp-box', label: '戻ってきた（外部から）', run: () => KK.outForm.back(a.id) }
         : { icon: 'fa-truck-fast', label: '外部へ出す（校正・修理など）', disabled: !!KK.outside.blocked(a), reason: KK.outside.blocked(a), run: () => KK.outForm.open(a.id) },
       { sep: true },

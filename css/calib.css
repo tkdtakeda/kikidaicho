@@ -245,3 +245,13 @@ body:has(.floating) .toasts { bottom: 84px; }
 .cr-why { display: grid; gap: var(--space-2); }
 .cr-why .btn { height: auto; padding: 8px 12px; justify-content: flex-start; text-align: left; gap: 10px; }
 .cr-why small { display: block; font-weight: 400; opacity: .85; }
+
+/* 校正ラベル */
+.lbw { display: grid; gap: var(--space-2); }
+.lbw__view { display: grid; justify-items: center; gap: 4px; padding: 10px; background: var(--color-primary-soft); border-radius: var(--radius-s); }
+.lbw__view .lb { border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.lbw__list { max-height: 240px; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-s); }
+.lbw__row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; cursor: pointer; }
+.lbw__row:hover { background: var(--color-primary-soft); } .lbw__row.is-off { opacity: .65; cursor: default; }
+.lbw__set summary { cursor: pointer; } .lbw__set ul { margin: 6px 0 0; padding-left: 20px; }
+.lbw__size { display: flex; align-items: center; gap: 12px; margin-top: 6px; } .lbw__size .input { width: 64px; display: inline-block; }
