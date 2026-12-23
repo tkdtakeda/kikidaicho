@@ -15,7 +15,7 @@
       if (a.state === 'retired') return;
       const so = KK.rules.status(a, today); const s = so.key;
       if (!own.has(a.locationId)) own.set(a.locationId, { n: 0, overdue: 0, soon: 0 });
-      const c = own.get(a.locationId); c.n++; if (s === 'overdue') c.overdue++; if (s === 'soon' || s === 'nocal' || so.late) c.soon++;
+      const c = own.get(a.locationId); c.n++; if (s === 'overdue' || s === 'stopped') c.overdue++; if (s === 'soon' || s === 'nocal' || so.late) c.soon++;
     });
     const total = new Map();
     const sum = (id) => {
@@ -31,7 +31,7 @@
     return { total, all };
   }
 
-  const marks = (c) => `${c.overdue ? `<span class="locnav__mark is-danger" title="期限切れ ${c.overdue} 件"><i class="fa-solid fa-circle-exclamation"></i>${c.overdue}</span>` : ''}${c.soon ? `<span class="locnav__mark is-warn" title="期限間近・校正日なし・戻り予定超過 ${c.soon} 件"><i class="fa-solid fa-clock"></i>${c.soon}</span>` : ''}`;
+  const marks = (c) => `${c.overdue ? `<span class="locnav__mark is-danger" title="使用停止・期限切れ ${c.overdue} 件"><i class="fa-solid fa-circle-exclamation"></i>${c.overdue}</span>` : ''}${c.soon ? `<span class="locnav__mark is-warn" title="期限間近・校正日なし・戻り予定超過 ${c.soon} 件"><i class="fa-solid fa-clock"></i>${c.soon}</span>` : ''}`;
 
   function render() {
     const st = KK.state.get(); const repo = KK.repo;

@@ -17,11 +17,12 @@
   [
     { id: 'status', label: '状態', fixed: true, sortVal: (a, c) => -(c.status.rank * 1e6) + (c.status.days ?? 0),
       cell: (a, c) => {
-        const f = KK.calRecord.failOf(a);
+        const f = KK.calRecord.failOf(a); const lim = KK.nonconform.limited(a);
         // 保管庫の機器は、使い始める前に校正が要るか（期限切れ・間近・校正日なし）も示す
         const d = KK.storage.isIn(a) && a.state === 'stored' ? R.dueStatus(a) : null;
         const due = d && ['overdue', 'soon', 'nocal'].includes(d.key) ? ` ${KK.badge(d)}` : '';
-        return KK.badge(c.status) + due + (f ? ` ${KK.badge(KK.calRecord.failBadge(f))}` : '');
+        return KK.badge(c.status) + due + (lim ? ` ${KK.badge({ label: '条件つき', icon: 'fa-ruler-horizontal', cls: 'warn' })}` : f ? ` ${KK.badge(KK.calRecord.failBadge(f))}` : '')
+          + (!f && KK.nonconform.unchecked(a).length ? ` ${KK.badge({ label: '影響の確認 未', icon: 'fa-magnifying-glass', cls: 'warn' })}` : '');
       } },
     { id: 'identity', label: '番号・名称', fixed: true, sortVal: (a) => R.identity(a), cell: (a, c) => `${c.indent}${c.toggle}<b class="ident" title="${esc(R.idSpec(a).label)}">${esc(R.identity(a))}</b>${R.missingIdentity(a) ? ` <span class="tag tag--warn" title="${esc(R.idSpec(a).label)}が未入力のため、代わりの番号を出しています">${esc(R.idSpec(a).label)} 未入力</span>` : ''}${c.kids ? ` <span class="sub">（${c.kids}）</span>` : ''}${attMark(a)}${a.sample ? ' <span class="tag tag--sample">サンプル</span>' : ''}` },
     { id: 'category', label: '分類', sortVal: (a) => R.category(a).name, cell: (a) => `${KK.kindTag(a)} ${esc(R.category(a).name)}` },
@@ -105,8 +106,10 @@
     const statusOf = new Map(scoped.map((a) => [a.id, R.status(a, today)]));
     const counts = { all: scoped.length };
     statusOf.forEach((s) => { counts[s.key] = (counts[s.key] || 0) + 1; });
-    const failed = new Set(scoped.filter((a) => KK.calRecord.failOf(a)).map((a) => a.id));
+    const failed = new Set(scoped.filter((a) => KK.nonconform.pending(a)).map((a) => a.id));
     counts.calfail = failed.size;
+    const limited = new Set(scoped.filter((a) => KK.nonconform.limited(a)).map((a) => a.id));
+    counts.limited = limited.size;
     counts.outlate = [...statusOf.values()].filter((x) => x.late).length;
     const noResult = new Set(scoped.filter((a) => KK.outside.resultPending(a)).map((a) => a.id));
     counts.calresult = noResult.size;
@@ -117,6 +120,7 @@
     const labels = { noident: idLabels.length === 1 ? `${idLabels[0]} 未入力` : '見分ける項目 未入力' };
     const match = st.statusFilter === 'all' ? scoped
       : st.statusFilter === 'calfail' ? scoped.filter((a) => failed.has(a.id))
+        : st.statusFilter === 'limited' ? scoped.filter((a) => limited.has(a.id))
         : st.statusFilter === 'noident' ? scoped.filter((a) => noIdent.has(a.id))
         : st.statusFilter === 'calresult' ? scoped.filter((a) => noResult.has(a.id))
         : st.statusFilter === 'outlate' ? scoped.filter((a) => statusOf.get(a.id).late)

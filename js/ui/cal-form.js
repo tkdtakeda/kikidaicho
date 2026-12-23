@@ -102,8 +102,9 @@
       // 精度確認で選んだ校正会社を次の既定にする
       if (v.purpose === 'verify' && v.calType === 'external') KK.repo.settings.set('lastVerifyCalibrator', v.calibratorId).catch(() => {});
       const label = `${R.category(a).name} ${R.identity(a)}`;
-      KK.toast(`${label} の${C().titleOf(res.event)}：${C().RESULTS[v.result].label}を記録しました${res.moved ? `。次回期限 ${R.dueDate(KK.repo.assets.get(a.id))}` : ''}`,
-        { kind: v.result === 'fail' ? 'warn' : 'ok', undo: () => C().remove(res.event.id) });
+      KK.toast(`${label} の${C().titleOf(res.event)}：${C().RESULTS[v.result].label}を記録しました${v.result === 'fail' && KK.nonconform.stopped(KK.repo.assets.get(a.id)) ? '。使用停止にしました' : ''}${res.moved ? `。次回期限 ${R.dueDate(KK.repo.assets.get(a.id))}` : ''}`,
+        { kind: v.result === 'fail' ? 'warn' : 'ok', undo: () => C().remove(res.event.id),
+          ...(v.result === 'fail' ? { action: { label: '処置を記録', icon: 'fa-hand', run: () => KK.nonconformUi.open(res.event.id) } } : {}) });
       win.close();
       KK.state.set({ selectedId: a.id });
     } catch (e) {

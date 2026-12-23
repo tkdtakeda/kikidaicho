@@ -50,6 +50,7 @@
       ${e.source === 'run' ? `<button class="btn btn--ghost btn--small" data-open-run="${e.runId}" title="ラインの校正の窓で、測定値を見る・直す"><i class="fa-solid fa-clipboard-check"></i>ラインの校正</button>${(e.measurements || []).some((m) => m.kind !== 'judge') ? '<button class="btn btn--ghost btn--small" data-open-trend title="測定点ごとの値の移り変わりを見る"><i class="fa-solid fa-chart-line"></i>推移</button>' : ''}`
         : `<button class="btn btn--ghost btn--icon timeline__del" data-del-ev="${e.id}" title="この記録を消す（入力の誤りを直すとき）"><i class="fa-solid fa-trash-can"></i></button>`}
       ${e.source === 'run' ? measHtml(e) : ''}
+      ${e.result === 'fail' ? `<br><span class="sub"><i class="fa-solid fa-hand"></i> ${esc(KK.nonconform.text(e) || '処置は未記録')}</span> <button class="btn btn--ghost btn--small" data-nc-open="${e.id}">処置を${e.action ? '見る・直す' : '記録'}</button>` : ''}
       ${e.note ? `<br><span class="timeline__note">${esc(e.note).replace(/\n/g, '<br>')}</span>` : ''}
       ${stds.length ? `<br><span class="sub"><i class="fa-solid fa-scale-balanced"></i> 使用標準器：${stds.map((s) => s.asset ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button>` : esc(s.label)).join('、')}</span>` : ''}</span></li>`;
   }
@@ -86,20 +87,35 @@
       <div class="out-card__acts"><button class="btn btn--small" data-out-back><i class="fa-solid fa-truck-ramp-box"></i>戻ってきた</button><button class="btn btn--small btn--ghost" data-out-due><i class="fa-solid fa-calendar-day"></i>戻り予定を変える</button></div></div></section>`;
   }
 
-  /** 最新の校正が不合格：調べる起点として、直前の社内校正とその標準器を出す */
+  /** 不合格の処置：決めたことと、次にすること */
+  function actionHtml(e) {
+    const N = KK.nonconform; const x = e.action || {}; const passed = KK.calRecord.failOf(KK.repo.assets.get(e.assetId))?.id !== e.id;
+    return `<dl class="props props--compact nc-props">
+        ${propRow('処置', x.kind ? `${esc(N.KINDS[x.kind].label)}${x.note ? `：${esc(x.note)}` : ''}<span class="sub">（${esc([x.by, x.date].filter(Boolean).join('・'))}）</span>` : passed ? '<span class="sub">再校正で合格</span>' : '<b>まだ決めていません</b>')}
+        ${propRow('製品への影響', x.impact ? `${esc(N.IMPACTS[x.impact].label)}${x.impactNote ? `：${esc(x.impactNote)}` : ''}` : '<b>まだ確かめていません</b>')}</dl>
+      <div class="out-card__acts"><button class="btn btn--small${!x.impact || (!x.kind && !passed) ? ' btn--primary' : ''}" data-nc-open="${e.id}"><i class="fa-solid fa-hand"></i>${e.action ? '処置の続き・直す' : '処置を記録'}</button></div>`;
+  }
+  /** 最新の校正が不合格：使用停止と処置。調べる起点として、直前の社内校正とその標準器を出す */
   function failHtml(a) {
-    const f = KK.calRecord.failOf(a); if (!f) return '';
+    const f = KK.calRecord.failOf(a);
+    if (!f) {
+      const up = KK.nonconform.failFor(a);
+      if (up) return `<section class="notice notice--danger fail-card"><i class="fa-solid fa-hand"></i><div><b>${KK.nonconform.stopped(a) ? '使用停止' : '条件つき使用'}</b>：校正をまとめて行う<button class="tree-link" data-goto="${up.assetId}">親の機器</button>が不合格です。</div></section>`;
+      return KK.nonconform.unchecked(a).map((e) => `<section class="notice notice--warn fail-card"><i class="fa-solid fa-magnifying-glass"></i><div><b>${esc(e.date)} の不合格について、製品への影響の確認が残っています</b>${actionHtml(e)}</div></section>`).join('');
+    }
+    const lim = KK.nonconform.limited(a);
     const T = KK.trace;
     const b = KK.calRecord.failBadge(f);
     const prev = KK.calRecord.lastInternalBefore(a, f);
     const stds = T.standardsOf(prev);
-    return `<section class="notice notice--danger fail-card"><i class="fa-solid fa-circle-xmark"></i><div>
-      <b>${esc(b.label)}</b>（${esc(f.date)}${f.calibratorLabel ? `・${esc(f.calibratorLabel)}` : ''}${f.certNo ? `・成績書 ${esc(f.certNo)}` : ''}）
+    return `<section class="notice notice--${lim ? 'warn' : 'danger'} fail-card"><i class="fa-solid ${lim ? 'fa-ruler-horizontal' : 'fa-hand'}"></i><div>
+      <b>${lim ? '条件つきで使用中' : '使用停止'}</b>　<b>${esc(b.label)}</b>（${esc(f.date)}${f.calibratorLabel ? `・${esc(f.calibratorLabel)}` : ''}${f.certNo ? `・成績書 ${esc(f.certNo)}` : ''}）
       ${f.note ? `<div>${esc(f.note)}</div>` : ''}
       ${prev ? `<div class="fail-card__prev">直前の社内校正：${esc(prev.date)}${stds.length ? ` ／ 使用標準器：${stds.map((s) => s.asset
         ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button> ${KK.badge(T.statusAsOf(s.asset, prev.date))}` : esc(s.label)).join('、')}` : ' ／ 使用標準器の記録なし'}</div>`
         : '<div class="fail-card__prev sub">この前の社内校正の記録はありません</div>'}
-      <div class="sub">新しい校正で合格を記録すると、この札は消えます。</div></div></section>`;
+      ${actionHtml(f)}
+      <div class="sub">新しい校正で合格を記録すると、${lim ? '条件が外れます' : '使用停止が解けます'}。</div></div></section>`;
   }
 
   /** 型式・メーカー・測定範囲・最小表示量・校正区分・校正会社（引き継いだ値には出どころの札） */
@@ -245,7 +261,7 @@
               ${commonRows(a, cat, show)}
               ${specRows(a, show)}
               ${(cat.fields || []).filter((f) => show(`f:p:${f.key}`) && !KK.calAlias.redundant(a, f)).map((f) => propFieldRow(a, f)).join('')}
-              ${show('f:state') ? propRow('状態', esc(KK.assetStates[a.state]?.label)) : ''}
+              ${show('f:state') ? propRow('状態', `${esc(KK.assetStates[a.state]?.label)}${st.key === 'stopped' ? '（使用停止）' : ''}`) : ''}
               ${show('f:idText') ? propRow('見分け方', `<span class="sub">${esc(idText(a))}</span>`) : ''}
               ${a.note && show('f:note') ? propRow('備考', esc(a.note).replace(/\n/g, '<br>')) : ''}
             </dl></section>
@@ -389,6 +405,7 @@
       else if (t.closest('[data-out-back]')) KK.outForm.back(KK.state.get().selectedId);
       else if (t.closest('[data-out-result]')) KK.outForm.recordResult(KK.state.get().selectedId);
       else if (t.closest('[data-out-due]')) KK.outForm.reschedule(KK.state.get().selectedId);
+      else if (t.closest('[data-nc-open]')) KK.nonconformUi.open(t.closest('[data-nc-open]').dataset.ncOpen);
       else if (t.closest('[data-open-trend]')) KK.calTrendUi.open(KK.state.get().selectedId);
       else if (t.closest('[data-open-run]')) { const r = KK.repo.calruns.get(t.closest('[data-open-run]').dataset.openRun); if (r) KK.calRunUi.open(r.locationId, { runId: r.id, assetId: KK.state.get().selectedId }); else KK.toast('ラインの校正の回が見つかりません（消されています）', { kind: 'warn' }); }
       else if (t.closest('[data-del-ev]')) {

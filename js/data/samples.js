@@ -157,7 +157,7 @@
   // ── パターン：測定機器（ライン別） ──
   KK.samplePatterns.register({
     id: 'lines', order: 1, label: '測定機器（ライン別）', icon: 'fa-ruler-combined',
-    desc: '3 ラインに同じ管理番号（M-001 など）があり、期限切れ・期限間近・保管中・廃棄後の番号再利用、型式で表示桁を変えたマイクロメータ、型式と違う値が残った古いデータの例、保管庫の割り当て待ちの機器、精度確認（外部校正）の合格・不合格を含む',
+    desc: '3 ラインに同じ管理番号（M-001 など）があり、期限切れ・期限間近・保管中・廃棄後の番号再利用、型式で表示桁を変えたマイクロメータ、型式と違う値が残った古いデータの例、保管庫の割り当て待ちの機器、精度確認（外部校正）の合格・不合格（使用停止の機器と、条件つきで使う機器）を含む',
     build() {
       const b = builder(101);
       const lines = [['製造部', '加工課', '第1加工ライン'], ['製造部', '加工課', '第2加工ライン'], ['製造部', '組立課', '組立ライン']];
@@ -202,6 +202,8 @@
           standards: [], standardLabels: [], text: `精度確認（外部） サンプル校正サービス ${result === 'pass' ? '合格' : '不合格'} 成績書 ${certNo}` });
       };
       verify(pick(0, 'M-002'), 20, 'pass', '社内校正値と外部校正値の差は 0.5 µm 以内', 'SC-2026-0412');
+      verify(pick(2, 'N-002'), 40, 'fail', '200 mm 付近だけ +0.05 mm（許容 ±0.03 mm）', 'SC-2026-0398');
+      b.out.events[b.out.events.length - 1].action = { kind: 'limited', note: '0～150 mm の範囲だけで使う', by: '佐藤', date: new Date(Date.parse(b.today) - 38 * 86400000).toISOString().slice(0, 10), impact: 'none', impactNote: '組立ラインで 150 mm を超える測定はしていない', updatedAt: U.nowIso() };
       verify(pick(1, 'M-001'), 5, 'fail', '25 mm で +6 µm（許容 ±2 µm）。社内校正の結果と食い違うため調査中', 'SC-2026-0457');
       return b.out;
     }

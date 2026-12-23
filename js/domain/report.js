@@ -51,6 +51,7 @@
   V('device', '校正日', 'この機器を校正した日', (x) => x.event?.date || '', 17);
   V('device', '総合判定', '合格・不合格', (x) => (x.event ? KK.calRecord.RESULTS[x.event.result]?.label || '' : ''), 18);
   V('device', '標準器一覧', 'この機器に使った標準器（重ねずに）', (x) => [...new Set((x.event?.measurements || []).flatMap((m) => m.stdLabels || []))].join('、'), 19);
+  V('device', '処置', '不合格のときに決めた処置と、製品への影響', (x) => KK.nonconform.text(x.event), 18.5);
   V('device', '次回期限', '次の校正の期限', (x) => R().dueDate(x.asset) || '', 20);
   V('device', '所見', '機器ごとに書いた所見', (x) => x.event?.note || '', 21);
   // 測定点

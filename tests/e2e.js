@@ -1512,6 +1512,45 @@ async function calibration() {
   check('「終わった」で絞ると終わった回だけになる', await page.locator('#calRunList tr[data-run]').count() === 3 && (await page.locator('#calRunList tr[data-run]').allTextContents()).every((t) => t.includes('完了')));
   await page.click('#calRunList [data-close]');
 
+  // 不合格 → 使用停止 → 処置 → 測り直して合格
+  const nc = await KK(async () => {
+    const K = window.KK; const N = K.nonconform; const line = K.repo.locations.list().find((l) => l.name === '検査第1ライン');
+    const a = K.calRun.targets(line.id).list.find((x) => x.mgmtNo === 'N-101'); const r = K.calRun.lastDone(line.id);
+    const e = K.calRun.entryOf(r, a); const it = K.calSpec.of(a).items.find((x) => x.name === '外側 10'); e.values[it.id].values = ['10.09'];
+    const ev = (await K.calRun.complete(r.id, a.id, e)).event; const now = () => K.repo.assets.get(a.id);
+    const base = { kind: '', note: '', by: '佐藤', date: K.util.today(), impact: '', impactNote: '' };
+    const stop = K.rules.status(now()).key; const target = K.calRun.targets(line.id).list.some((x) => x.id === a.id);
+    const err = ['limited', 'retire', ''].map((kind) => Object.keys(N.validate(ev, { ...base, kind })).join()); const found = Object.keys(N.validate(ev, { ...base, impact: 'found' })).join();
+    const u1 = await N.save(ev.id, { ...base, kind: 'limited', note: '0～8 mm だけ' });
+    const lim = { key: K.rules.status(now()).key, pend: N.pending(now()), std: K.trace.unusableReason(now(), K.util.today()).includes('不合格') }; await u1();
+    const u2 = await N.save(ev.id, { ...base, kind: 'retire', impact: 'none' }); const ret = now().state; await u2();
+    const back = now().state === 'active' && !K.repo.events.get(ev.id).action;
+    K.state.set({ locationId: line.id, selectedId: a.id, statusFilter: 'all' });
+    return { stop, target, err, found, lim, ret, back, id: a.id, ev: ev.id, run: r.id, line: line.id, item: it.id };
+  });
+  check('校正が不合格の機器は使用停止になり、再校正の対象には残る', nc.stop === 'stopped' && nc.target, JSON.stringify(nc));
+  check('処置の検査：条件つきは条件、廃棄は影響の確認、影響ありは内容が要る', nc.err.join('|') === 'note|impact|kind' && nc.found === 'impactNote', nc.err.join('|') + nc.found);
+  check('条件つきで使うと停止が解けるが、標準器には使えず、影響を確かめるまで対応中に残る', nc.lim.key !== 'stopped' && nc.lim.pend && nc.lim.std, JSON.stringify(nc.lim));
+  check('廃棄の処置は機器も廃棄にし、元に戻せる', nc.ret === 'retired' && nc.back);
+  check('保管庫の使用停止の機器は、ラインに割り当てられない', await KK(async () => {
+    const K = window.KK; const a = K.repo.assets.list().find((x) => x.state === 'stored' && K.storage.isIn(x) && !x.parentId);
+    const fail = { id: 'nc-t', assetId: a.id, type: 'calibration', source: 'record', date: K.util.today(), createdAt: K.util.nowIso(), purpose: 'verify', calType: 'external', result: 'fail', updatesDue: false };
+    await K.repo.commit([K.repo.put('events', fail)], 'assets'); const m = K.storage.check([{ id: a.id, value: 'Z-999' }], K.repo.locations.list().find((l) => l.name === '検査第1ライン').id)[a.id];
+    await K.repo.commit([K.repo.del('events', 'nc-t')], 'assets'); return (m || '').includes('使用停止'); }));
+  await page.click('.fail-card [data-nc-open]'); await page.click('#ncForm [data-seg="kind"] [data-val="repair"]'); await page.fill('#ncForm [data-field="note"]', 'ジョウを調整');
+  await shot('44-nonconform');
+  await page.click('#ncForm [data-submit]'); await page.waitForSelector('#ncForm', { state: 'detached' });
+  check('修理して再校正を選んでも、合格するまで使用停止のまま。影響の確認が残ると知らせる', (await page.locator('.fail-card').textContent()).includes('ジョウを調整') && await page.locator('.due-card').textContent().then((t) => t.includes('使用停止')) && (await toastText()).includes('影響の確認が残っています'));
+  await KK((x) => window.KK.calRunUi.open(x.line, { runId: x.run, assetId: x.id }), nc); await page.waitForSelector('#calRunWin tr.cr-row');
+  await page.fill(`#calRunWin tr[data-item="${nc.item}"] .cr-val`, '10.00'); await page.keyboard.press('Tab'); await page.waitForTimeout(200);
+  await page.click('#calRunWin [data-done]'); await page.waitForSelector('#crWhy');
+  await page.click('#crWhy [data-close]'); await page.waitForTimeout(200);
+  check('不合格を合格に直すときは理由を聞き、閉じれば何も変えない', await KK((x) => window.KK.repo.events.get(x.ev).result === 'fail', nc));
+  await page.click('#calRunWin [data-done]'); await page.click('#crWhy [data-why-fix="1"]'); await page.waitForTimeout(400);
+  const fx = await KK((x) => { const K = window.KK; const a = K.repo.assets.get(x.id); const e = K.repo.events.get(x.ev); const cur = K.repo.calruns.get(x.run).entries[x.id].eventId; return { kept: e.result, act: e.action?.note, now: K.repo.events.get(cur).result, diff: cur !== x.ev, stop: !!K.nonconform.stopped(a), pend: K.nonconform.pending(a) }; }, nc);
+  check('「調整・修理して測り直した」は不合格の記録と処置を残し、合格を足して使用停止を解く。影響の確認は残る', fx.kept === 'fail' && fx.act === 'ジョウを調整' && fx.now === 'pass' && fx.diff && !fx.stop && fx.pend, JSON.stringify(fx));
+  await page.click('#calRunWin [data-close]');
+
   // 外部へ出す・戻ってきた
   const ox = await KK(async () => {
     // サンプルの「外部に出している保管庫の機器」：戻す → 保管中。もう一度出す → 外部（割り当てられない）。戻す → 保管中

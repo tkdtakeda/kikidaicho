@@ -147,6 +147,8 @@
         if (late) return { key: 'out', late, label: `戻り予定超過 ${late}日${a.out.dest ? `（${a.out.dest}）` : ''}`, icon: 'fa-truck-fast', cls: 'warn', rank: 3 };
         return { key: 'out', label: a.out?.dest ? `外部（${a.out.dest}）` : '外部に出している', icon: 'fa-truck-fast', cls: 'muted', rank: 1 };
       }
+      // 使用中でも、最新の校正が不合格なら使用停止（処置で条件つき使用にするか、合格を記録するまで）
+      if (KK.nonconform.stopped(a)) return { key: 'stopped', label: '使用停止', icon: 'fa-hand', cls: 'danger', rank: 5 };
       return rules.dueStatus(a, today);
     },
     /** 期限だけで見た状態（保管中でも、使い始めたらどうなるかを示すときに使う） */
@@ -169,6 +171,7 @@
 
     statusFilters: [
       { id: 'all', label: 'すべて', icon: 'fa-layer-group', cls: '' },
+      { id: 'stopped', label: '使用停止', icon: 'fa-hand', cls: 'danger' },
       { id: 'overdue', label: '期限切れ', icon: 'fa-circle-exclamation', cls: 'danger' },
       { id: 'soon', label: '期限間近', icon: 'fa-clock', cls: 'warn' },
       { id: 'nocal', label: '校正日なし', icon: 'fa-circle-question', cls: 'warn' },
@@ -177,7 +180,8 @@
       { id: 'out', label: '外部に出している', icon: 'fa-truck-fast', cls: 'muted' },
       { id: 'outlate', label: '戻り予定を過ぎた', icon: 'fa-truck-fast', cls: 'warn', flag: true },
       { id: 'calresult', label: '校正結果 未記録', icon: 'fa-file-circle-exclamation', cls: 'warn', flag: true },
-      { id: 'calfail', label: '校正 不合格', icon: 'fa-circle-xmark', cls: 'danger', flag: true },
+      { id: 'calfail', label: '不合格 対応中', icon: 'fa-circle-xmark', cls: 'danger', flag: true },
+      { id: 'limited', label: '条件つき使用', icon: 'fa-ruler-horizontal', cls: 'warn', flag: true },
       { id: 'noident', label: '見分ける項目 未入力', icon: 'fa-id-card', cls: 'warn', flag: true }
     ],
 

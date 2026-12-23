@@ -237,3 +237,11 @@ body:has(.floating) .toasts { bottom: 84px; }
 .ct-tip { position: absolute; pointer-events: none; white-space: nowrap; padding: 3px 8px; border-radius: var(--radius-s); background: var(--color-text); color: var(--color-on-primary); font-size: var(--font-size-small); }
 .ct-table summary { cursor: pointer; color: var(--color-text-sub); font-size: var(--font-size-small); }
 .ct-table td { padding: 2px 10px 2px 0; } .ct-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 不合格の処置 */
+.nc-props { margin-top: 6px; }
+.nc-period { margin-bottom: 4px; } .nc-period i { margin-right: 4px; }
+#ncForm [hidden] { display: none; }
+.cr-why { display: grid; gap: var(--space-2); }
+.cr-why .btn { height: auto; padding: 8px 12px; justify-content: flex-start; text-align: left; gap: 10px; }
+.cr-why small { display: block; font-weight: 400; opacity: .85; }

@@ -65,7 +65,7 @@
       const seen = new Map();
       items.forEach((it) => {
         const a = repo().assets.get(it.id);
-        const why = storage.movable(a); if (why) { err[it.id] = why; return; }
+        const why = storage.movable(a) || (KK.nonconform.stopped(a) ? '校正が不合格のため使用停止です（処置を決めるか、合格を記録してから）' : ''); if (why) { err[it.id] = why; return; }
         const input = storage.placed(a, locId, it.value);
         const e = R().validate(input, a.id);
         const lf = storage.lineField(a);

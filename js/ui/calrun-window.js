@@ -95,7 +95,8 @@
     return `<div class="cr-sum">
       <div class="cr-sum__head"><i class="fa-solid fa-flag-checkered"></i><div><b>${esc(KK.repo.locations.get(r.locationId)?.name || '')} の校正が終わりました</b><div class="sub">校正完了日 ${esc(r.completedDate)}・${list.length} 台（合格 ${list.length - ng.length}・不合格 ${ng.length}）</div></div></div>
       <div class="cr-sum__devs">${list.map(chip).join('')}</div>
-      ${ng.length ? `<div class="cr-sum__note cr-sum__note--ng"><i class="fa-solid fa-triangle-exclamation"></i><div><b>不合格の機器が ${ng.length} 台あります</b>：${ng.map((a) => esc(R.identity(a))).join('・')}。<br>調整・修理して測り直したら、機器を開いて直し「記録し直す」を押します。外部で直すときは、機器の詳細の ⋮ から「外部へ出す」。</div></div>` : ''}
+      ${ng.length ? `<div class="cr-sum__note cr-sum__note--ng"><i class="fa-solid fa-triangle-exclamation"></i><div><b>不合格の機器が ${ng.length} 台あります</b>：${ng.map((a) => esc(R.identity(a))).join('・')}。<br>処置を決めるまで使用停止です。調整・修理して測り直したら、機器を開いて直し「記録し直す」を押します。外部で直すときは、機器の詳細の ⋮ から「外部へ出す」。
+        <div class="out-card__acts">${ng.map((a) => `<button type="button" class="btn btn--small" data-nc-open="${r.entries[a.id].eventId}"><i class="fa-solid fa-hand"></i>${esc(R.identity(a))} の処置</button>`).join('')}</div></div></div>` : ''}
       <div class="cr-sum__note"><i class="fa-solid fa-note-sticky"></i><div><b>帳票の備考</b>：${rem.length ? rem.map((x) => esc(x.text)).join('／') : '校正完了日と違う日に校正した機器はありません'}</div></div>
       <div class="sub"><i class="fa-solid fa-arrow-down"></i> 右下の「帳票を出す（PDF）」で帳票にします。</div>
     </div>`;
@@ -182,21 +183,39 @@
   }
   function prevOf(id) { const list = ordered(); const i = list.findIndex((a) => a.id === id); return i > 0 ? list[i - 1] : null; }
 
+  /** 不合格だった機器が合格になった：入力の誤りか、直して測り直したかを選ぶ（不合格の事実を黙って消さないため）。閉じれば何もしない */
+  function askWhyPassed(a) {
+    return new Promise((resolve) => {
+      const w = KK.floating({ id: 'crWhy', title: `${R.identity(a)} は不合格の記録があります`, icon: 'fa-circle-question', width: 460, onClose: () => resolve(null),
+        body: `<p>合格に変わった理由を選んでください。</p><div class="cr-why">
+          <button type="button" class="btn btn--primary" data-why-fix="1"><i class="fa-solid fa-screwdriver-wrench"></i><span>調整・修理して測り直した<small>不合格の記録を残し、合格を新しい記録として足します</small></span></button>
+          <button type="button" class="btn" data-why-fix="0"><i class="fa-solid fa-eraser"></i><span>入力の誤りを直した<small>不合格の記録を、合格に書き換えます</small></span></button></div>` });
+      w.addEventListener('click', (e) => { const b = e.target.closest('[data-why-fix]'); if (b) { resolve({ keepFail: b.dataset.whyFix === '1' }); w.close(); } });
+      w.querySelector('[data-why-fix]').focus();
+    });
+  }
+
   async function complete() {
     const a = c.asset; if (!a) return;
     if (c.entry.status === 'done' && !c.dirty) { const n = nextOf(a.id); if (n) select(n.id); else report(); return; }
     c.tried = true;
     const err = CR().check(c.run, a, c.entry);
     if (Object.keys(err).length) { render(); win.querySelector('.cr-row.is-missing .cr-val, .cr-row.is-missing .cr-mark, .field-error')?.focus?.(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
+    let opt = {};
+    const before = c.entry.eventId && KK.repo.events.get(c.entry.eventId);
+    if (before?.result === 'fail' && S().judgeAll(S().of(a).items, c.entry.values, a).result === 'pass') {
+      opt = await askWhyPassed(a);
+      if (!opt || !c || c.assetId !== a.id) return;
+    }
     stage();
     try {
       await CR().save(c.run); // 見出し・ほかの機器の下書きを先に保存
-      const res = await CR().complete(c.runId, a.id, c.entry);
+      const res = await CR().complete(c.runId, a.id, c.entry, opt);
       c.run = JSON.parse(JSON.stringify(res.run));
       // 完了した入力を手元にも写す（次の機器へ移るときの stage() が、完了前の入力で上書きしないように）
       c.entry = JSON.parse(JSON.stringify(c.run.entries[a.id])); c.dirty = false;
       const label = `${R.category(a).name} ${R.identity(a)}`;
-      KK.toast(`${label}：${KK.calRecord.RESULTS[res.event.result].label}を記録しました${res.runDone ? `。${KK.repo.locations.get(c.run.locationId)?.name} の校正が完了しました（校正完了日 ${c.run.completedDate}）` : ''}`,
+      KK.toast(`${label}：${KK.calRecord.RESULTS[res.event.result].label}を記録しました${res.event.result === 'fail' ? '。使用停止にしました' : ''}${res.runDone ? `。${KK.repo.locations.get(c.run.locationId)?.name} の校正が完了しました（校正完了日 ${c.run.completedDate}）` : ''}`,
         { kind: res.event.result === 'fail' ? 'warn' : 'ok', undo: async () => { await res.undo(); if (c && c.runId === res.run.id) { c.run = JSON.parse(JSON.stringify(KK.repo.calruns.get(c.runId))); select(a.id); } } });
       const n = nextOf(a.id);
       if (n) select(n.id); else { c.asset = null; c.assetId = null; c.entry = null; render(); win.querySelector('[data-report]')?.focus(); }
@@ -226,6 +245,7 @@
     const t = e.target;
     const dev = t.closest('[data-dev]'); if (dev) { select(dev.dataset.dev); return; }
     if (t.closest('[data-done]')) { complete(); return; }
+    if (t.closest('[data-nc-open]')) { KK.nonconformUi.open(t.closest('[data-nc-open]').dataset.ncOpen); return; }
     if (t.closest('[data-trend]')) { KK.calTrendUi.open(c.assetId, t.closest('[data-trend]').dataset.trend); return; }
     if (t.closest('[data-goto-open]')) { gotoOpen(document.activeElement?.closest?.('tr.cr-row')?.dataset.item || lastItem); return; }
     if (t.closest('[data-prev]')) { const p = prevOf(c.assetId); if (p) select(p.id); return; }

@@ -184,7 +184,7 @@
      * 機器を完了する：校正の記録を作り（やり直しなら置き換え）、前回校正日を進める。全台そろえば回を終える。
      * 返す値：{ event, runDone, undo }
      */
-    async complete(runId, assetId, entry) {
+    async complete(runId, assetId, entry, { keepFail = false } = {}) {
       const r0 = repo().calruns.get(runId); const a = repo().assets.get(assetId);
       if (!r0 || !a) throw new Error('見つかりません');
       const e = entry || run.entryOf(r0, a);
@@ -192,7 +192,9 @@
       if (Object.keys(err).length) throw new Error(Object.values(err)[0]);
       const items = S().of(a).items; const date = run.dateOf(r0, e);
       const j = S().judgeAll(items, e.values, a);
-      const old = e.eventId ? repo().events.get(e.eventId) : null;
+      // keepFail：不合格の機器を調整・修理して測り直した。不合格の記録は残し、合格を新しい記録として足す
+      const last = e.eventId ? repo().events.get(e.eventId) : null;
+      const old = keepFail && last?.result === 'fail' ? null : last;
       const prevLast = old ? (old.prevLastCalDate || '') : (a.lastCalDate || '');
       const measurements = items.map((it) => {
         const v = e.values[it.id] || {}; const per = j.per[it.id];
@@ -208,6 +210,7 @@
         purpose: 'periodic', calType: 'internal', calibratorId: null, calibratorLabel: '', result: j.result, certNo: '', note: String(e.note || '').trim(),
         updatesDue: true, prevLastCalDate: prevLast, by: String(r0.header?.by || '').trim(), header: headerText, measurements, ...stamp, sample: !!r0.sample
       };
+      if (old?.action && ev.result === 'fail') ev.action = old.action; // 測定値だけ直したときは、決めた処置を引き継ぐ
       ev.text = `ラインの校正（社内） ${KK.calRecord.RESULTS[ev.result].label}${ev.by ? `・${ev.by}` : ''}`;
       // 前回校正日：前の値・ほかの期限の起点の記録・今回の日のうち最も遅い日
       const others = T().dueCalibrations(a).filter((x) => x.id !== ev.id).map((x) => x.date);

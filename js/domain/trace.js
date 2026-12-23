@@ -44,7 +44,7 @@
       if (st.key === 'overdue') return `校正日の時点で期限切れ（${st.due} 期限）`;
       if (st.key === 'nocal') return 'その時点の校正記録がありません';
       if (st.key === 'unknown') return '校正日を先に入れてください';
-      const fail = KK.calRecord?.failOf(a);
+      const fail = KK.nonconform.failFor(a);
       if (fail && fail.date <= date) return `最新の校正が不合格（${fail.date}）`;
       return '';
     },
