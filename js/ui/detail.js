@@ -61,7 +61,7 @@
     const mark = (r) => ({ ok: '〇', ng: '×', na: '－' }[r] || '—');
     return `<details class="meas"${ng ? ' open' : ''}><summary>測定 ${ms.length} 項目${ng ? `（× ${ng} 件）` : ''}${e.by ? `・${esc(e.by)}` : ''}</summary>
       <table class="meas__t">${ms.map((m) => `<tr class="${m.result === 'ng' ? 'is-ng' : ''}"><td>${esc(m.name)}</td><td class="num">${esc(m.kind === 'judge' ? (KK.calSpec.MARKS[m.mark]?.text || '') : (m.values || []).filter(Boolean).join(' / '))}</td>
-        <td class="sub">${esc(m.kind === 'judge' ? '' : m.spec)}</td><td><b>${mark(m.result)}</b></td></tr>`).join('')}</table></details>`;
+        <td class="sub">${esc(m.kind === 'judge' ? (m.criteria || '') : KK.calSpec.criteriaText(m)).replace(/\n/g, '<br>')}</td><td><b>${mark(m.result)}</b></td></tr>`).join('')}</table></details>`;
   }
   /** このラインの校正が進行中で、この機器が対象なら「ラインの校正で入力」を先に出す（回の外で記録してしまわないように） */
   function runBtn(a) {

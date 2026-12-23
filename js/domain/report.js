@@ -56,7 +56,8 @@
   // 測定点
   V('point', '項目', '項目名', (x) => x.m.name, 30);
   V('point', '基準値', '基準値', (x) => x.m.nominal || '', 31);
-  V('point', '合格基準', '合格基準（入れた文字のまま）', (x) => x.m.spec || (x.m.kind === 'judge' ? '〇×で判定' : ''), 32);
+  V('point', '合格基準', '合格基準（数値の基準と、基準の文。〇×の項目は基準の文）', (x) => KK.calSpec.criteriaText(x.m), 32);
+  V('point', '基準の文', '基準の文だけ（「スムーズに開閉できること」など）', (x) => x.m.criteria || '', 32.5);
   V('point', '測定値', '測った値（複数回は ／ で区切る）', (x) => (x.m.values || []).filter((v) => v !== '').join(' ／ '), 33);
   V('point', '測定値1', '1 回目の値（2 回目以降は {測定値2}…）', (x) => x.m.values?.[0] || '', 34);
   V('point', '平均', '平均（数値の項目）', (x) => fmt(x.m.stats?.mean, x.m.digits), 35);
@@ -213,7 +214,7 @@
     /** その様式を使うラインの数 */
     usage(id) { return Object.values(repo().settings.get('reportByLoc', {})).filter((x) => x === id).length; },
     fill, varsFor, unknownVars, paperSize, contentWidth, bandHeight,
-    build, paginate, renderPages
+    build, paginate, deviceHeight, renderPages
   };
 
   function normalize(t) {
@@ -246,6 +247,26 @@
     return { run: r, loc: repo().locations.get(r.locationId), devices };
   }
 
+  /** 測定点の行の高さ：文が長ければ、縮めすぎずに読める大きさ（READ_PT）で入る高さまで伸ばす */
+  const READ_PT = 7;
+  function pointHeights(t, ctx) {
+    return (t.bands.point?.rows || []).map((row) => {
+      let col = 0;
+      return row.cells.reduce((h, c) => {
+        const width = t.cols.slice(col, col + c.span).reduce((s, n) => s + n, 0); col += c.span;
+        if (!width) return h;
+        const mm = Math.min(c.size, READ_PT) * 0.3528;
+        const lines = lineCount(fill(c.t, ctx), mm, width);
+        return lines > 1 ? Math.max(h, Math.ceil((lines * mm * 1.25 + 0.6) * 2) / 2) : h;
+      }, row.h);
+    });
+  }
+  const pointCtx = (data, d, m) => ({ run: data.run, loc: data.loc, devices: data.devices, asset: d.asset, event: d.event, entry: d.entry, m });
+  /** 機器 1 台分の高さ（見出し＋測定点の行。長い基準の文で伸びた分も入れる） */
+  function deviceHeight(t, data, d) {
+    return (d.event.measurements || []).reduce((s, m) => s + pointHeights(t, pointCtx(data, d, m)).reduce((x, h) => x + h, 0), bandHeight(t, 'device'));
+  }
+
   /**
    * ページ割り。機器はページで分けない。入らなければ次のページへ。
    * 返す値：{ pages: [{ devices, remarksH }], warn: [] }
@@ -255,8 +276,7 @@
     const usable = size.h - t.margin.t - t.margin.b;
     const fixed = bandHeight(t, 'page') + bandHeight(t, 'footer') + bandHeight(t, 'remarks');
     const room = usable - fixed;
-    const pointH = bandHeight(t, 'point');
-    const devH = (d) => bandHeight(t, 'device') + pointH * (d.event.measurements || []).length;
+    const devH = (d) => deviceHeight(t, data, d);
     const pages = []; const warn = [];
     let cur = { devices: [], used: 0 };
     data.devices.forEach((d) => {
@@ -273,19 +293,24 @@
 
   // ── 描く（HTML。画面の確かめと印刷で同じものを使う） ──
   const esc = U.esc;
+  /** 折り返したときの行数。mm は文字の大きさ。全角が混じる文は、行末に半端な文字を置けない分も見込む */
+  function lineCount(text, mm, widthMm) {
+    const perLine = Math.max(1, widthMm - 2.4) / mm;
+    return String(text).split('\n').reduce((n, p) => {
+      const em = [...p].reduce((s, ch) => s + (/[ -~]/.test(ch) ? 0.55 : 1), 0);
+      return n + (em <= perLine ? 1 : Math.ceil(em / Math.max(1, /[^ -~]/.test(p) ? Math.floor(perLine) : perLine)));
+    }, 0);
+  }
   /**
    * 文字がセルに入りきらないときは、文字を小さくして収める（下限 5.5pt）。
    * 幅の見積り：全角は文字の大きさと同じ、半角はその 0.55 倍（1pt = 0.3528mm）。
    */
   function fitSize(text, size, widthMm, heightMm) {
-    const w = Math.max(1, widthMm - 2.4);
-    const em = [...String(text)].reduce((s, ch) => s + (ch === '\n' ? 0 : /[ -~]/.test(ch) ? 0.55 : 1), 0);
-    const breaks = (String(text).match(/\n/g) || []).length;
     let pt = size;
     while (pt > 5.5) {
       const mm = pt * 0.3528;
       const lines = Math.max(1, Math.floor(heightMm / (mm * 1.25)));
-      if (Math.ceil((em * mm) / w) + breaks <= lines) break;
+      if (lineCount(text, mm, widthMm) <= lines) break;
       pt -= 0.5;
     }
     return pt;
@@ -306,10 +331,10 @@
     const pad = col < t.cols.length ? `<td colspan="${t.cols.length - col}" class="rp-c rp-b-none"></td>` : '';
     return `<tr style="height:${h}mm">${tds}${pad}</tr>`;
   }
-  function bandHtml(t, id, ctx, design, stretchTo = 0) {
+  function bandHtml(t, id, ctx, design, stretchTo = 0, heights = null) {
     const rows = t.bands[id]?.rows || [];
     const base = rows.reduce((s, r) => s + r.h, 0);
-    return rows.map((r, ri) => rowHtml(t, r, ctx, id, ri, (stretchTo && ri === rows.length - 1) ? r.h + (stretchTo - base) : r.h, design)).join('');
+    return rows.map((r, ri) => rowHtml(t, r, ctx, id, ri, heights ? heights[ri] : (stretchTo && ri === rows.length - 1) ? r.h + (stretchTo - base) : r.h, design)).join('');
   }
   /** ページの HTML の配列 */
   function renderPages(t, data, opt = {}) {
@@ -324,7 +349,7 @@
         bandHtml(t, 'page', base, design),
         ...p.devices.map((d) => {
           const dc = { ...base, asset: d.asset, event: d.event, entry: d.entry };
-          return bandHtml(t, 'device', dc, design) + (d.event.measurements || []).map((m) => bandHtml(t, 'point', { ...dc, m }, design)).join('');
+          return bandHtml(t, 'device', dc, design) + (d.event.measurements || []).map((m) => bandHtml(t, 'point', { ...dc, m }, design, 0, pointHeights(t, { ...dc, m }))).join('');
         }),
         bandHtml(t, 'remarks', base, design, p.remarksH),
         bandHtml(t, 'footer', base, design)

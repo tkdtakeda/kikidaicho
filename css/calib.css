@@ -28,6 +28,10 @@
 .cs-num { color: var(--color-text-sub); text-align: right; width: 1%; padding-top: 8px !important; }
 .cs-row--judge td { background: var(--color-bg); }
 .cs-hint { margin-top: 2px; font-size: var(--font-size-small); }
+.cs-crit { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.cs-crit .sub { white-space: nowrap; }
+.cs-crit .input { flex: 1; }
+.cs-row:has(+ .cs-critrow) td { border-bottom: 0; }
 .cs-range { color: var(--color-ok); white-space: nowrap; }
 .cs-range i { margin-right: 3px; }
 .cs-reps { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
@@ -80,6 +84,9 @@
 .cr-name { padding-top: 8px !important; min-width: 100px; }
 .cr-spec { white-space: nowrap; padding-top: 8px !important; }
 .cr-spec .tag { margin-left: 4px; }
+.cr-crit { white-space: normal; min-width: 130px; max-width: 200px; line-height: 1.4; }
+.cr-table td.cr-in { min-width: 262px; }
+.cr-table td.cr-std { min-width: 196px; }
 .cr-row.is-ng td { background: var(--color-danger-soft); }
 .cr-row.is-missing td.cr-res { box-shadow: inset 0 0 0 2px var(--color-warn); }
 .cr-vals { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }

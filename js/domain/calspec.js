@@ -3,6 +3,7 @@
    項目の種類：
      measure 数値を測る：基準値・合格基準（±0.002 など）・判定する値（測定値／器差）・桁・初期の回数・判定に使う値（すべて／平均）
      judge   作業者が判定する（外観・摺動など）：使える印（〇・×・該当なし）を前もって選ぶ
+   どちらも基準の文（criteria。「スムーズに開閉できること」など）を持てる。〇×では合格基準そのもの、数値では補足（自動判定には使わない）。
    どちらも「使う標準器」の手がかり（標準器か測定機器か・分類）を持てる。記録するときに台帳の個体を選ぶ。
    画面に依存しない。判定はここだけで行い、入力の窓・帳票が同じ結果を使う。 */
 (function () {
@@ -60,8 +61,8 @@
     /** 新しい項目の既定 */
     newItem(kind = 'measure', base = {}) {
       return kind === 'judge'
-        ? { id: U.uid('ci'), kind, name: '', marks: ['ok', 'ng', 'na'], std: { source: '', categoryId: '' }, note: '', ...base }
-        : { id: U.uid('ci'), kind: 'measure', name: '', nominal: '', spec: '', target: 'error', digits: '', reps: 1, by: 'each', std: { source: 'standard', categoryId: '' }, note: '', ...base };
+        ? { id: U.uid('ci'), kind, name: '', criteria: '', marks: ['ok', 'ng', 'na'], std: { source: '', categoryId: '' }, note: '', ...base }
+        : { id: U.uid('ci'), kind: 'measure', name: '', nominal: '', spec: '', criteria: '', target: 'error', digits: '', reps: 1, by: 'each', std: { source: 'standard', categoryId: '' }, note: '', ...base };
     },
 
     /**
@@ -217,6 +218,17 @@
       if (!items?.length) return '';
       const m = items.filter((x) => x.kind !== 'judge').length; const j = items.length - m;
       return [m ? `数値 ${m}` : '', j ? `〇× ${j}` : ''].filter(Boolean).join('・');
+    },
+    /** ほかの型式・分類で使っている基準の文（多く使う順）。入力の候補に出し、書き方のばらつきを防ぐ */
+    criteriaUsed() {
+      const n = new Map();
+      [...repo().models.list(), ...repo().categories.list()].forEach((o) => (o.calSpec?.items || []).forEach((it) => { const c = String(it.criteria || '').trim(); if (c) n.set(c, (n.get(c) || 0) + 1); }));
+      return [...n].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+    },
+    /** 帳票・記録に出す合格基準：数値は「±0.002」に基準の文を添える。〇×は基準の文（無ければ「〇×で判定」）。項目にも記録の測定点にも使える */
+    criteriaText(x) {
+      const c = String(x.criteria || '').trim();
+      return x.kind === 'judge' ? (c || '〇×で判定') : [x.spec, c].filter(Boolean).join('\n');
     },
     /** 合格基準の見せ方：「25.000 ±0.002（器差）」 */
     specText(item) {

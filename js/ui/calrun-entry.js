@@ -85,8 +85,8 @@
     const stdErr = c.errors['std:' + it.id];
     const nomText = it.kind === 'judge' ? '' : (it.nominal ? `${KK.num.format(it.nominal, digits).text}${unit ? ` ${unit}` : ''}` : '');
     const range = it.kind === 'judge' ? null : S().parse(it.spec, it.nominal, it.target);
-    const specCell = it.kind === 'judge' ? '<span class="sub">作業者が判定</span>'
-      : `${esc(it.spec || '—')}${it.target === 'error' ? '<span class="tag">器差</span>' : ''}${it.by === 'mean' ? '<span class="tag">平均</span>' : ''}${range && !range.error && !range.none ? `<div class="sub">${esc(S().rangeText(range, unit))}</div>` : ''}`;
+    const specCell = it.kind === 'judge' ? (it.criteria ? `<div class="cr-crit">${esc(it.criteria)}</div>` : '<span class="sub">作業者が判定</span>')
+      : `${esc(it.spec || '—')}${it.target === 'error' ? '<span class="tag">器差</span>' : ''}${it.by === 'mean' ? '<span class="tag">平均</span>' : ''}${range && !range.error && !range.none ? `<div class="sub">${esc(S().rangeText(range, unit))}</div>` : ''}${it.criteria ? `<div class="cr-crit sub">${esc(it.criteria)}</div>` : ''}`;
     return `<tr data-item="${it.id}" class="cr-row${j.result === 'ng' ? ' is-ng' : ''}${c.tried && !j.result ? ' is-missing' : ''}">
       <td class="cr-no">${idx + 1}</td>
       <td class="cr-name">${esc(it.name)}${it.note ? `<div class="sub">${esc(it.note)}</div>` : ''}</td>

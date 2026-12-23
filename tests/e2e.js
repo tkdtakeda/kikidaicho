@@ -1252,6 +1252,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
   check('最初の標準器を選ぶと、同じ種類を使う空の行にも入り、通知で戻せる', fillN >= 3 && (await toastText()).includes('にも「'), String(fillN));
   await page.locator('.toast__undo').last().click(); await page.waitForTimeout(300);
   check('戻すと、ほかの行の標準器は外れる', (await page.locator('#calRunWin tr.cr-row .std-picked [data-std-rm]').count()) === 1);
+  // 型式の校正内容で基準の文を書くと、校正の窓に出る
+  await page.click('#calRunWin .cr-item:has-text("N-101")'); await page.waitForTimeout(300);
+  await page.click('#calRunWin .cr-src [data-open-spec]'); await page.waitForSelector('#calSpecWin [data-ci]');
+  await page.fill('#calSpecWin [data-ci="1"] [data-cs="criteria"]', '全範囲で滑らかに動くこと');
+  await page.click('#calSpecWin [data-cs-crit="3"]');
+  check('数値の項目は「＋ 基準の文」で欄が開き、そのまま打てる', await page.evaluate(() => document.activeElement.dataset.cs === 'criteria' && document.activeElement.closest('[data-ci]').dataset.ci === '3'));
+  await page.keyboard.type('中央で測ること');
+  await page.click('#calSpecWin [data-close-cs]'); await page.waitForSelector('#calSpecWin', { state: 'detached' }); await page.waitForTimeout(300);
+  const crit = await page.locator('#calRunWin .cr-crit').allTextContents();
+  check('型式に書いた基準の文が、校正の窓の合格基準に出る', crit.includes('全範囲で滑らかに動くこと') && crit.includes('中央で測ること'), crit.join('｜'));
   await page.click('#calRunWin [data-close]'); await page.waitForTimeout(200);
   check('件数ボタンは状態と「要対応」に分かれて並ぶ', await page.locator('.place__chips > .chip:not(.chip--flag)').count() >= 1 && await page.locator('.place__chips .chip--flag').evaluateAll((els) => els.every((e) => e.closest('.place__flags'))));
   check('校正完了日と違う日に校正した機器が備考に出る', cb.remarks.length === 1 && cb.remarks[0].includes('M-101'), cb.remarks.join(' / '));
@@ -1308,6 +1318,18 @@ const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info });
     return { pages: pg.pages.length, fits, all, n: d.devices.length };
   });
   check('帳票は機器をページで分けずに並べ、全台を載せる（外部校正の機器は載せない）', rp.fits && rp.all === rp.n && rp.n === 5, JSON.stringify(rp));
+  // 合否の基準の文（型式ごと。〇×は合格基準、数値は補足）
+  check('帳票の合格基準に、〇×の項目の基準の文と、数値の基準に添えた文が出る', (await page.locator('#reportWin .rp-page').allTextContents()).join(' ').includes('スムーズに開閉できること') && (await page.locator('#reportWin .rp-page').allTextContents()).join(' ').includes('±0.03\nジョウの根元と先端で測ること'));
+  const cr = await KK(() => {
+    const K = window.KK; const S = K.calSpec; const r = K.repo.calruns.list().find((x) => x.sample && x.status === 'done');
+    const t = K.report.template(); const d = K.report.build(r.id); const dev = d.devices[0]; const h0 = K.report.deviceHeight(t, d, dev);
+    const long = { ...dev, event: { ...dev.event, measurements: dev.event.measurements.map((m, i) => (i ? m : { ...m, criteria: 'とても長い基準の文'.repeat(8) })) } };
+    const clip = [...document.querySelectorAll('#reportWin .rp-page .rp-t')].filter((x) => x.scrollHeight > x.clientHeight + 1).length;
+    const it = { ...S.newItem('measure'), nominal: '10', spec: '±0.02', target: 'error', criteria: '中央で測ること' };
+    return { grow: K.report.deviceHeight(t, d, long) > h0, clip, old: S.criteriaText({ kind: 'judge' }), auto: [S.judgeItem(it, { values: ['10.01'] }).result, S.judgeItem(it, { values: ['10.03'] }).result] };
+  });
+  check('長い基準の文は行を伸ばして載せ、文字が切れない。文の無い前の記録は「〇×で判定」のまま', cr.grow && cr.clip === 0 && cr.old === '〇×で判定', JSON.stringify(cr));
+  check('数値の項目の基準の文は、自動判定に影響しない', cr.auto.join() === 'ok,ng', cr.auto.join());
   check('帳票の備考に、校正完了日と違う日の機器が出る', (await page.locator('#reportWin .rp-page').allTextContents()).join(' ').includes('M-101 は'));
   check('帳票の変数が埋まる（{設置先}・{校正完了日}・{総合判定}）', await page.locator('#reportWin .rp-page').first().textContent().then((t) => t.includes('検査第1ライン') && t.includes('合格') && !t.includes('{')));
   await shot('41-report');

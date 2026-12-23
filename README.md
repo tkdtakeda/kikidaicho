@@ -103,6 +103,7 @@
 - **ラインの校正（社内校正）**（`js/domain/calspec.js`・`calrun.js`・`report.js`）：レイアウト案 A「窓で進める」を採用（`mockups/calibration/評価.md`）
   - **校正内容は型式ごと**（`models.calSpec.items`。型式を使わない分類は `categories.calSpec.items`）。項目は `measure`（数値・自動判定）と `judge`（〇×・作業者が判定）
   - 数値の項目：`nominal` 基準値、`spec` 合格基準の文字（`±0.002`・`+0.003/-0.001`・`24.998～25.002`・`<=0.003`。`KK.calSpec.parse` で範囲に読む）、`target`（`value` 測定値／`error` 器差＝測定値−基準値）、`reps` 初めの回数（入力で増減）、`by`（`each` すべての値／`mean` 平均）、`digits`（空なら機器の最小表示量）。小数は文字のまま 10 進で計算（浮動小数の誤差を出さない）
+  - 基準の文：`criteria`（どちらの項目にも。「スムーズに開閉できること」など）。〇×では合格基準そのもの、数値では補足で自動判定には使わない。完了したときに記録へ写す。帳票は `{合格基準}`（数値の基準＋文）と `{基準の文}`。長い文は測定点の行を伸ばして 7pt で読めるようにし、ページ割りも伸びた高さで計算する
   - 〇×の項目：`marks`（使う印：`ok`〇・`ng`×・`na`－該当なし）を先に決める
   - `std`：使う標準器の種類（`standard` 標準器／`measure` 測定機器）と分類の手がかり。候補の先頭に並べる
   - **回**（`calruns`）：ライン（設備）ごと。`{ locationId, status: open|done, date（既定の校正日）, header{by, approver, temp, humid, 足した項目}, entries{ assetId: { status, date（機器の校正日。空なら既定）, values{ itemId: { values[], mark, stds[] } }, note, eventId, result } }, completedDate }`

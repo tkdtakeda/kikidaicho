@@ -197,7 +197,7 @@
       const measurements = items.map((it) => {
         const v = e.values[it.id] || {}; const per = j.per[it.id];
         const stds = v.stds || [];
-        return { itemId: it.id, name: it.name, kind: it.kind, nominal: it.nominal || '', spec: it.spec || '', target: it.target || '', by: it.by || '',
+        return { itemId: it.id, name: it.name, kind: it.kind, nominal: it.nominal || '', spec: it.spec || '', criteria: String(it.criteria || '').trim(), target: it.target || '', by: it.by || '',
           digits: S().digitsFor(it, a), unit: S().unitFor(it, a), marks: it.marks || [], values: it.kind === 'judge' ? [] : (v.values || []).slice(), mark: v.mark || '',
           result: per.result, stats: per.stats || null, errors: per.errors || [], stds, stdLabels: stds.map((id) => { const s = repo().assets.get(id); return s ? T().label(s) : '（不明）'; }) };
       });

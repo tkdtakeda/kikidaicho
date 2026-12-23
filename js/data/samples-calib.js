@@ -9,17 +9,18 @@
   const KK = window.KK;
   const U = KK.util;
 
-  const J = (name, marks = ['ok', 'ng']) => ({ kind: 'judge', name, marks });
+  const J = (name, criteria, marks = ['ok', 'ng']) => ({ kind: 'judge', name, criteria, marks });
+  const LOOK = '測定に影響するきず・さび・変形がないこと';
   const M = (name, nominal, spec, extra = {}) => ({ kind: 'measure', name, nominal, spec, target: 'error', digits: '', reps: 1, by: 'each', std: { source: 'standard', categoryId: 'cat-gbset' }, ...extra });
 
   /** 型番 → 校正内容 */
   const SPECS = {
-    'SM-25D': [J('外観'), J('摺動（スピンドルの送り）', ['ok', 'ng', 'na']), M('ゼロ点', '0.000', '±0.002', { std: { source: '', categoryId: '' } }),
+    'SM-25D': [J('外観', LOOK), J('摺動（スピンドルの送り）', '全範囲で引っ掛かりなく回ること', ['ok', 'ng', 'na']), M('ゼロ点', '0.000', '±0.002', { std: { source: '', categoryId: '' } }),
       M('器差 5.000', '5.000', '±0.002'), M('器差 10.000', '10.000', '±0.002'), M('器差 20.000', '20.000', '±0.002'), M('器差 25.000', '25.000', '±0.002', { reps: 3, by: 'mean', note: '3 回測って平均で判定' })],
-    'SC-150D': [J('外観'), J('摺動'), M('ゼロ点', '0.00', '±0.02', { std: { source: '', categoryId: '' } }), M('外側 10', '10.00', '±0.02'), M('外側 50', '50.00', '±0.02'), M('外側 100', '100.00', '±0.03', { reps: 2 }), J('内側測定面のすき間', ['ok', 'ng', 'na'])],
-    'FG-13': [J('外観（さび・曲がり）'), M('厚さ 0.03', '0.03', '±0.005', { target: 'value', digits: '3', std: { source: 'measure', categoryId: 'cat-micro' } }),
+    'SC-150D': [J('外観', LOOK), J('摺動', 'スムーズに開閉できること'), M('ゼロ点', '0.00', '±0.02', { std: { source: '', categoryId: '' } }), M('外側 10', '10.00', '±0.02'), M('外側 50', '50.00', '±0.02'), M('外側 100', '100.00', '±0.03', { reps: 2, criteria: 'ジョウの根元と先端で測ること' }), J('内側測定面のすき間', '測定面を閉じたとき、光が漏れないこと', ['ok', 'ng', 'na'])],
+    'FG-13': [J('外観（さび・曲がり）', LOOK), M('厚さ 0.03', '0.03', '±0.005', { target: 'value', digits: '3', std: { source: 'measure', categoryId: 'cat-micro' } }),
       M('厚さ 0.10', '0.10', '±0.005', { target: 'value', digits: '3', std: { source: 'measure', categoryId: 'cat-micro' } }), M('厚さ 0.50', '0.50', '±0.008', { target: 'value', digits: '3', std: { source: 'measure', categoryId: 'cat-micro' } })],
-    'DG-10': [J('外観'), J('指針の戻り', ['ok', 'ng', 'na']), M('器差 1.00', '1.00', '±0.01', { std: { source: 'standard', categoryId: 'cat-calmicro' } }), M('器差 5.00', '5.00', '±0.01', { std: { source: 'standard', categoryId: 'cat-calmicro' } }), M('器差 10.00', '10.00', '±0.015', { std: { source: 'standard', categoryId: 'cat-calmicro' } })]
+    'DG-10': [J('外観', LOOK), J('指針の戻り', '指針が元の位置に戻ること', ['ok', 'ng', 'na']), M('器差 1.00', '1.00', '±0.01', { std: { source: 'standard', categoryId: 'cat-calmicro' } }), M('器差 5.00', '5.00', '±0.01', { std: { source: 'standard', categoryId: 'cat-calmicro' } }), M('器差 10.00', '10.00', '±0.015', { std: { source: 'standard', categoryId: 'cat-calmicro' } })]
   };
 
   KK.samplePatterns.register({

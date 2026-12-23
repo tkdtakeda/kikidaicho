@@ -9,7 +9,7 @@
   const S = () => KK.calSpec;
 
   let win = null;
-  let ctx = null; // { owner, items, sample: asset|null, onChange }
+  let ctx = null; // { owner, items, sample: asset|null, onChange, critOpen: Set（基準の文の欄を開いた数値の項目） }
 
   const digitOpts = (cur) => `<option value=""${cur === '' || cur == null ? ' selected' : ''}>機器どおり</option>${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}"${String(cur) === String(n) ? ' selected' : ''}>小数 ${n} 桁</option>`).join('')}`;
   const catOpts = (source, cur) => {
@@ -27,6 +27,9 @@
     return `<span class="cs-range"><i class="fa-solid fa-arrows-left-right-to-line"></i>${esc(S().TARGETS[it.target]?.label || '測定値')}${it.by === 'mean' ? '（平均）' : ''}が ${esc(S().rangeText(r, unit))}</span>`;
   }
 
+  /** 基準の文の欄（ほかで使っている文を候補に出す） */
+  const critInput = (it, ph) => `<input class="input" data-cs="criteria" list="csCriteria" value="${esc(it.criteria || '')}" placeholder="${esc(ph)}" aria-label="基準の文">`;
+
   function rowHtml(it, i, n) {
     const err = S().validateItem(it);
     const bad = (k) => (err[k] ? ' is-invalid' : '');
@@ -42,21 +45,25 @@
       return `<tr data-ci="${i}" class="cs-row cs-row--judge">
         <td class="cs-num">${i + 1}</td><td>${kindSeg}</td>
         <td><input class="input${bad('name')}" data-cs="name" value="${esc(it.name)}" placeholder="例：外観" aria-label="項目名"></td>
-        <td colspan="5"><span class="sub">使う印</span> ${Object.entries(S().MARKS).map(([k, m]) => `<label class="chk chk--inline"><input type="checkbox" data-cs-mark="${k}" ${(it.marks || []).includes(k) ? 'checked' : ''}>${esc(m.label)} ${esc(m.text)}</label>`).join('')}
+        <td colspan="5"><div class="cs-crit"><span class="sub">合格基準</span>${critInput(it, '例：スムーズに開閉できること')}</div>
+          <span class="sub">使う印</span> ${Object.entries(S().MARKS).map(([k, m]) => `<label class="chk chk--inline"><input type="checkbox" data-cs-mark="${k}" ${(it.marks || []).includes(k) ? 'checked' : ''}>${esc(m.label)} ${esc(m.text)}</label>`).join('')}
           ${err.marks ? `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(err.marks)}</span>` : ''}</td>
         <td>${stdHtml}</td><td class="cs-act">${move}</td></tr>`;
     }
+    const critShown = !!it.criteria || ctx.critOpen.has(it.id);
     return `<tr data-ci="${i}" class="cs-row">
       <td class="cs-num">${i + 1}</td><td>${kindSeg}</td>
       <td><input class="input${bad('name')}" data-cs="name" value="${esc(it.name)}" placeholder="例：器差 25 mm" aria-label="項目名"></td>
       <td><input class="input num${bad('nominal')}" data-cs="nominal" inputmode="decimal" value="${esc(it.nominal)}" placeholder="25.000" aria-label="基準値"></td>
       <td><input class="input${bad('spec')}" data-cs="spec" value="${esc(it.spec)}" placeholder="±0.002" aria-label="合格基準" title="±0.002／+0.003/-0.001／24.998～25.002／<=0.003">
-        <div class="cs-hint">${rangeHint(it)}</div></td>
+        <div class="cs-hint">${rangeHint(it)}</div>
+        ${critShown ? '' : `<button type="button" class="btn btn--ghost btn--small" data-cs-crit="${i}" title="数値のほかに守ることを文で足します（自動判定には使いません）"><i class="fa-solid fa-plus"></i>基準の文</button>`}</td>
       <td>${sel('data-cs="target" aria-label="判定する値"', Object.entries(S().TARGETS), it.target || 'value')}</td>
       <td><div class="cs-reps"><input class="input num${bad('reps')}" data-cs="reps" inputmode="numeric" value="${esc(it.reps)}" aria-label="初期の回数"><span class="sub">回</span></div>
         ${sel('data-cs="by" aria-label="判定に使う値"', Object.entries(S().BY), it.by || 'each')}</td>
       <td><select class="input" data-cs="digits" aria-label="表示桁">${digitOpts(it.digits)}</select></td>
-      <td>${stdHtml}</td><td class="cs-act">${move}</td></tr>`;
+      <td>${stdHtml}</td><td class="cs-act">${move}</td></tr>
+      ${critShown ? `<tr data-ci="${i}" class="cs-critrow"><td colspan="2"></td><td colspan="8"><div class="cs-crit"><span class="sub">基準の文</span>${critInput(it, '例：中央と両端の 3 か所を測ること')}<span class="sub">自動判定には使いません</span></div></td></tr>` : ''}`;
   }
 
   function bodyHtml() {
@@ -81,6 +88,7 @@
       <div class="cs-wrap"><table class="cs-grid">
         <thead><tr><th>#</th><th>種類</th><th>項目名</th><th>基準値</th><th>合格基準 <span class="sub">と範囲</span></th><th>判定する値</th><th>回数・判定に使う値</th><th>表示桁</th><th>使う標準器</th><th></th></tr></thead>
         <tbody>${ctx.items.map((it, i) => rowHtml(it, i, n)).join('')}</tbody></table>
+        <datalist id="csCriteria">${S().criteriaUsed().map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
         ${n ? '' : `<div class="mgrid-empty">まだ項目がありません。下のボタンで、数値で測る項目（器差など）と、〇×で判定する項目（外観・摺動など）を足します。${sources.length ? '似た機器があれば、右上の「ほかの型式・分類から写す」で写してから直すと早く済みます。' : ''}</div>`}</div>
       <div class="cs-add">
         <button type="button" class="btn" data-cs-add="measure"><i class="fa-solid fa-ruler"></i>＋ 数値の項目</button>
@@ -128,7 +136,7 @@
 
   function open(owner, opt = {}) {
     const sample = opt.asset || (owner.store === 'models' ? KK.repo.assets.list().find((a) => a.modelId === owner.id) : KK.repo.assets.list().find((a) => a.categoryId === owner.id)) || null;
-    ctx = { owner, items: S().itemsOf(owner), sample, onChange: opt.onChange };
+    ctx = { owner, items: S().itemsOf(owner), sample, onChange: opt.onChange, critOpen: new Set() };
     win = KK.floating({ id: 'calSpecWin', title: `校正内容：${owner.label}`, icon: 'fa-list-check', width: 1300, body: '',
       foot: '<span class="sub foot__hint">変えたらすぐに保存します（通知の「元に戻す」で戻せます）</span><button type="button" class="btn" data-close-cs>閉じる</button>',
       onClose: () => { clearTimeout(saveTimer); win = null; ctx = null; } });
@@ -143,9 +151,11 @@
       if (kd) {
         const i = Number(kd.closest('[data-ci]').dataset.ci); const cur = ctx.items[i];
         if (cur.kind === kd.dataset.csKind) return;
-        ctx.items[i] = S().newItem(kd.dataset.csKind, { id: cur.id, name: cur.name, std: cur.std });
+        ctx.items[i] = S().newItem(kd.dataset.csKind, { id: cur.id, name: cur.name, std: cur.std, criteria: cur.criteria || '' });
         render(`[data-ci="${i}"] [data-cs-kind="${kd.dataset.csKind}"]`); save('項目の種類を変えました'); return;
       }
+      const cb = t.closest('[data-cs-crit]');
+      if (cb) { const i = Number(cb.dataset.csCrit); ctx.critOpen.add(ctx.items[i].id); render(`[data-ci="${i}"] [data-cs="criteria"]`); return; }
       const mv = (dir, i) => { const j = i + dir; if (j < 0 || j >= ctx.items.length) return; [ctx.items[i], ctx.items[j]] = [ctx.items[j], ctx.items[i]]; render(`[data-ci="${j}"] [data-cs-${dir < 0 ? 'up' : 'down'}="${j}"]`); KK.flash(win.querySelector(`[data-ci="${j}"]`)); save('並びを変えました'); };
       const up = t.closest('[data-cs-up]'); if (up) { mv(-1, Number(up.dataset.csUp)); return; }
       const dn = t.closest('[data-cs-down]'); if (dn) { mv(1, Number(dn.dataset.csDown)); return; }
