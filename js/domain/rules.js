@@ -147,8 +147,8 @@
         if (late) return { key: 'out', late, label: `戻り予定超過 ${late}日${a.out.dest ? `（${a.out.dest}）` : ''}`, icon: 'fa-truck-fast', cls: 'warn', rank: 3 };
         return { key: 'out', label: a.out?.dest ? `外部（${a.out.dest}）` : '外部に出している', icon: 'fa-truck-fast', cls: 'muted', rank: 1 };
       }
-      // 使用中でも、最新の校正が不合格なら使用停止（処置で条件つき使用にするか、合格を記録するまで）
-      if (KK.nonconform.stopped(a)) return { key: 'stopped', label: '使用停止', icon: 'fa-hand', cls: 'danger', rank: 5 };
+      // 手で止めたもの。使用中でも、最新の校正が不合格なら使用停止（処置で条件つき使用にするか、合格を記録するまで）
+      if (a.state === 'stopped' || KK.nonconform.stopped(a)) return { key: 'stopped', label: '使用停止', icon: 'fa-hand', cls: 'danger', rank: 5 };
       return rules.dueStatus(a, today);
     },
     /** 期限だけで見た状態（保管中でも、使い始めたらどうなるかを示すときに使う） */

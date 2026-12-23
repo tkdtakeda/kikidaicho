@@ -55,7 +55,7 @@
         else if (o.type === 'del') os.delete(o.key);
         else if (o.type === 'clear') os.clear();
       });
-      tx.oncomplete = () => resolve();
+      tx.oncomplete = () => { KK.bus.emit('db:written', { ops }); resolve(); };
       tx.onerror = () => reject(tx.error || new Error('保存に失敗しました'));
       tx.onabort = () => reject(tx.error || new Error('保存が中断されました（容量不足の可能性があります）'));
     });

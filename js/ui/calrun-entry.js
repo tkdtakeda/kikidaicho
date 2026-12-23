@@ -77,7 +77,7 @@
       <div class="cr-pop__head"><div class="seg seg--small" role="radiogroup" aria-label="標準器の種類">${Object.entries(S().SOURCES).map(([k, t]) =>
         `<button type="button" class="seg__btn" data-pop-src="${k}" aria-pressed="${source === k}"><i class="fa-solid ${t.icon}"></i>${esc(t.label)}</button>`).join('')}</div>
         <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="input" data-pop-q value="${esc(pop.q || '')}" placeholder="番号・名前で探す"></label>
-        <span class="sub">${source === 'measure' ? 'ラインにある測定機器（保管庫の物は出しません）。記録には「ライン名－管理番号」で残します。' : '大分類「標準器」の物。'}選べるのは ${esc(date)} の時点で有効な物 ${nOk} 件</span>
+        <span class="sub">${source === 'measure' ? '「標準器として使う」印のある、ラインの測定機器。記録には「ライン名－管理番号」で残します。' : '大分類「標準器」の物。'}選べるのは ${esc(date)} の時点で有効な物 ${nOk} 件</span>
         <button type="button" class="btn btn--ghost btn--icon" data-pop-close title="閉じる（Esc）"><i class="fa-solid fa-xmark"></i></button></div>
       <div class="cr-pop__list">${list.length ? list.map((c) => {
         const on = chosen.includes(c.asset.id);
@@ -85,7 +85,7 @@
           <input type="checkbox" data-pick="${c.asset.id}" ${on ? 'checked' : ''} ${c.reason && !on ? 'disabled' : ''}>
           <span class="std-row__name"><b>${esc(c.label)}</b>${c.near ? ' <span class="tag" title="校正する機器と同じラインにある">同じライン</span>' : ''} <span class="sub">${esc(R.category(c.asset).name)} ${esc(KK.inherit.modelText(c.asset))}</span></span>
           ${c.reason ? `<span class="std-row__why"><i class="fa-solid fa-ban"></i>${esc(c.reason)}</span>` : KK.badge(KK.trace.statusAsOf(c.asset, date))}</label>`;
-      }).join('') : `<div class="sub std-empty">${source === 'measure' ? 'ラインにある測定機器がありません' : '標準器が登録されていません'}${q ? '（探す文字に一致しません）' : ''}</div>`}</div>
+      }).join('') : `<div class="sub std-empty">${source === 'measure' ? '標準器として使う測定機器がありません。使う機器の詳細の ⋮ ›「標準器として使う」で印を付けると、ここに出ます' : '標準器が登録されていません'}${q ? '（探す文字に一致しません）' : ''}</div>`}</div>
     </div>`;
   }
 
@@ -98,7 +98,7 @@
     const nomText = it.kind === 'judge' ? '' : (it.nominal ? `${KK.num.format(it.nominal, digits).text}${unit ? ` ${unit}` : ''}` : '');
     const range = it.kind === 'judge' ? null : S().parse(it.spec, it.nominal, it.target);
     const specCell = it.kind === 'judge' ? (it.criteria ? `<div class="cr-crit">${esc(it.criteria)}</div>` : '<span class="sub">作業者が判定</span>')
-      : `${esc(it.spec || '—')}${it.target === 'error' ? '<span class="tag">器差</span>' : ''}${it.by === 'mean' ? '<span class="tag">平均</span>' : ''}${range && !range.error && !range.none ? `<div class="sub">${esc(S().rangeText(range, unit))}</div>` : ''}${it.criteria ? `<div class="cr-crit sub">${esc(it.criteria)}</div>` : ''}`;
+      : `${esc(it.spec || '—')}${it.own ? '<span class="tag" title="この機器だけの合格基準">例外</span>' : ''}${it.target === 'error' ? '<span class="tag">器差</span>' : ''}${it.by === 'mean' ? '<span class="tag">平均</span>' : ''}${range && !range.error && !range.none ? `<div class="sub">${esc(S().rangeText(range, unit))}</div>` : ''}${it.criteria ? `<div class="cr-crit sub">${esc(it.criteria)}</div>` : ''}`;
     return `<tr data-item="${it.id}" class="cr-row${j.result === 'ng' ? ' is-ng' : ''}${c.tried && !j.result ? ' is-missing' : ''}">
       <td class="cr-no">${idx + 1}</td>
       <td class="cr-name">${esc(it.name)}${it.note ? `<div class="sub">${esc(it.note)}</div>` : ''}</td>
@@ -122,8 +122,13 @@
           ${state === 'done' ? `<span class="badge badge--ok"><i class="fa-solid fa-circle-check"></i>完了（${esc(c.entry.date)}）</span>` : ''}</div>
         <div class="cr-dev__date"><label>この機器の校正日</label>${KK.dateInputHtml('entryDate', date)}
           ${differs ? `<span class="tag tag--warn" title="校正完了日と違う日は、帳票の備考に出ます"><i class="fa-solid fa-note-sticky"></i>既定（${esc(c.run.date)}）と違う：帳票の備考に出ます</span>` : '<span class="sub">既定の校正日のまま</span>'}
+          ${CR().needsTemp() ? `<label for="crEntryTemp">温度</label><input id="crEntryTemp" class="input num cr-temp" data-entry-temp inputmode="decimal" value="${esc(c.entry.temp || '')}" placeholder="${esc(c.run.header?.temp || '')}" title="この機器を測ったときの温度。空なら上の温度を使います"><span class="sub">℃</span>` : ''}
           ${c.errors.date ? `<span class="field-error"><i class="fa-solid fa-circle-exclamation"></i>${esc(c.errors.date)}</span>` : ''}</div>
       </div>`;
+    if (!spec.items.length && spec.base.length) {
+      return `${head}<div class="notice notice--warn cr-nospec"><i class="fa-solid fa-triangle-exclamation"></i><div><b>この機器では、すべての項目を外しています。</b>
+        <div><button type="button" class="btn btn--primary" data-open-own><i class="fa-solid fa-user-gear"></i>この機器だけの例外を直す</button></div></div></div>`;
+    }
     if (!spec.items.length) {
       return `${head}<div class="notice notice--warn cr-nospec"><i class="fa-solid fa-triangle-exclamation"></i><div><b>校正内容がまだありません。</b>測る項目と合格基準は ${esc(S().ownerFor(a).label)} で決めます（同じ型式の機器で使い回します）。
         <div><button type="button" class="btn btn--primary" data-open-spec><i class="fa-solid fa-list-check"></i>${esc(S().ownerFor(a).label)} の校正内容を決める</button></div></div></div>`;
@@ -133,7 +138,7 @@
         <thead><tr><th>#</th><th>項目</th><th>基準値</th><th>合格基準</th><th>測定値・判定の入力</th><th>判定</th><th>標準器</th></tr></thead>
         <tbody>${spec.items.map((it, i) => rowHtml(c, it, i)).join('')}</tbody></table></div>
       <div class="cr-note"><label>所見</label><textarea class="input input--area" data-entry-note rows="1" placeholder="調整した・部品を替えたなど（帳票に {所見} で出せます）">${esc(c.entry.note || '')}</textarea></div>
-      <div class="cr-src sub"><i class="fa-solid fa-list-check"></i>校正内容：${esc(spec.label)} <button type="button" class="tree-link" data-open-spec>直す</button></div>`;
+      <div class="cr-src sub"><i class="fa-solid fa-list-check"></i>校正内容：${esc(spec.label)} <button type="button" class="tree-link" data-open-spec>直す</button>　この機器だけの例外：${spec.own ? `<b>${spec.own} 項目</b>` : 'なし'} <button type="button" class="tree-link" data-open-own>${spec.own ? '見る・直す' : '決める'}</button></div>`;
   }
 
   KK.calRunEntry = { deviceHtml, rowHtml, judgeHtml, RES };

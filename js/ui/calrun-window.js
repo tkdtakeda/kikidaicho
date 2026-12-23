@@ -1,5 +1,5 @@
 /* ── ラインの校正の窓（採用案 A：台帳の上の非モーダルの窓で進める） ──
-   上：既定の校正日と見出しの項目（実施者・承認者・温度・湿度。＋で足せる）。1 回入れれば全台に使う。
+   上：既定の校正日と見出しの項目（実施者・承認者・温度。＋で足せる）。1 回入れれば全台に使う。
    左：対象の機器（状態の札つき）。押すとその機器に移る。対象外（外部校正・保管中など）は理由つきで畳む。
    右：機器ごとの入力（calrun-entry.js）。右下の主ボタンは「〇〇 を完了して次へ」の 1 つ（1-2）。
    入力は自動で下書きに保存する（閉じても消えない）。完了は通知の「元に戻す」で戻せる（1-5）。 */
@@ -27,7 +27,7 @@
     const fields = CR().headerFields();
     return `<div class="cr-hdr">
         <div class="cr-hdr__f"><label>校正日（既定）</label>${KK.dateInputHtml('runDate', r.date)}</div>
-        ${fields.map((f) => `<div class="cr-hdr__f"><label>${esc(f.label)}${f.unit ? ` <span class="sub">${esc(f.unit)}</span>` : ''}</label><input class="input" data-hdr="${esc(f.id)}" value="${esc(r.header?.[f.id] ?? '')}" ${/temp|humid/.test(f.id) || f.unit ? 'inputmode="decimal"' : ''}></div>`).join('')}
+        ${fields.map((f) => `<div class="cr-hdr__f"><label>${esc(f.label)}${f.id === 'temp' ? '<span class="req">*</span>' : ''}${f.unit ? ` <span class="sub">${esc(f.unit)}</span>` : ''}</label><input class="input" data-hdr="${esc(f.id)}" value="${esc(r.header?.[f.id] ?? '')}" ${f.unit ? 'inputmode="decimal"' : ''}></div>`).join('')}
         <button type="button" class="btn btn--ghost cr-hdr__add" data-hdr-add title="帳票に載せる見出しの項目を足す（例：天候・測定室）"><i class="fa-solid fa-plus"></i>項目</button>
         <span class="spacer"></span>
         ${r.status === 'done' ? '' : lineDueHtml(CR().lineDue(r.locationId))}
@@ -76,6 +76,7 @@
       <span class="spacer"></span>
       ${reason ? (firstErr && firstErr[0].startsWith('item:')
     ? `<button type="button" class="btn btn--ghost cr-foot__why cr-foot__why--go" data-why data-goto-open title="まだ判定が出ていない項目へ移ります（押すたびに次へ）"><i class="fa-solid fa-location-arrow"></i>${esc(reason)}<b>次の未入力へ</b></button>`
+    : firstErr && firstErr[0] === 'temp' ? `<button type="button" class="btn btn--ghost cr-foot__why cr-foot__why--go" data-why data-goto-temp><i class="fa-solid fa-temperature-half"></i>${esc(reason)}<b>温度の欄へ</b></button>`
     : `<span class="cr-foot__why" data-why><i class="fa-solid fa-circle-info"></i>${esc(reason)}</span>`) : ''}
       <button type="button" class="btn" data-prev ${prevOf(a.id) ? '' : 'disabled title="最初の機器です"'}><i class="fa-solid fa-arrow-up"></i>前の機器</button>
       <button type="button" class="btn btn--primary" data-done ${can ? '' : 'disabled'} title="${esc(reason || 'Ctrl+Enter')}"><i class="fa-solid ${done && !dirty ? (nextTodo ? 'fa-arrow-down' : 'fa-file-pdf') : 'fa-check'}"></i>${esc(label)}</button>`;
@@ -229,10 +230,14 @@
     });
   }
 
+  /** この機器だけの例外（使わない項目・違う合格基準） */
+  function openOwn() { if (c.asset) KK.calSpecDevice.open(c.asset.id, { onChange: refreshSpec }); }
+  /** 校正内容が変わった：入力はそのまま、項目と判定を描き直す */
+  function refreshSpec() { if (c && c.asset) { stage(); c.asset = KK.repo.assets.get(c.asset.id); c.entry = CR().entryOf(c.run, c.asset); render(); } }
   function openSpec() {
     const a = c.asset; if (!a) return;
     const o = S().ownerFor(a);
-    KK.calSpecUi.open(o, { asset: a, onChange: () => { if (c && c.asset) { stage(); c.entry = CR().entryOf(c.run, c.asset); render(); } } });
+    KK.calSpecUi.open(o, { asset: a, onChange: refreshSpec });
   }
 
   // ── 入力の受け取り ──
@@ -252,6 +257,8 @@
     if (t.closest('[data-report]')) { report(); return; }
     if (t.closest('[data-label]')) { KK.calLabelUi.openForRun(KK.repo.calruns.get(c.runId)); return; }
     if (t.closest('[data-open-spec]')) { openSpec(); return; }
+    if (t.closest('[data-goto-temp]')) { const x = win.querySelector(c.entry?.temp ? '[data-entry-temp]' : '[data-hdr="temp"]'); x?.focus(); KK.flash(x); return; }
+    if (t.closest('[data-open-own]')) { openOwn(); return; }
     if (t.closest('[data-hdr-add]')) { addHeaderField(); return; }
     if (t.closest('[data-run-more]')) { runMenu(t.closest('[data-run-more]')); return; }
     const it = itemOf(t);
@@ -322,7 +329,8 @@
       const it = itemOf(t); c.entry.values[it.id].values[Number(t.dataset.val)] = t.value.trim(); touch(false); refreshLive(it.id); return;
     }
     if (t.matches('[data-entry-note]')) { c.entry.note = t.value; touch(false); return; }
-    if (t.matches('[data-hdr]')) { c.run.header = { ...(c.run.header || {}), [t.dataset.hdr]: t.value }; saveSoon(); return; }
+    if (t.matches('[data-hdr]')) { c.run.header = { ...(c.run.header || {}), [t.dataset.hdr]: t.value }; if (t.dataset.hdr === 'temp') { const x = win.querySelector('[data-entry-temp]'); if (x) x.placeholder = t.value; } saveSoon(); setFoot(); return; }
+    if (t.matches('[data-entry-temp]')) { c.entry.temp = t.value.trim(); touch(false); setFoot(); return; }
     const dr = t.closest('[data-field="runDate"]');
     if (dr) { const d = KK.readDateInput(dr); if (KK.util.isValidDate(d)) { c.run.date = d; saveSoon(); setFoot(); } return; }
     const de = t.closest('[data-field="entryDate"]');
@@ -343,6 +351,7 @@
     const tr = el.closest('tr[data-item]');
     if (tr && el.dataset.val != null) return `tr[data-item="${tr.dataset.item}"] [data-val="${el.dataset.val}"]`;
     if (tr && el.dataset.mark) return `tr[data-item="${tr.dataset.item}"] [data-mark="${el.dataset.mark}"]`;
+    if (el.matches('[data-entry-temp]')) return '[data-entry-temp]';
     if (el.dataset.hdr) return `[data-hdr="${el.dataset.hdr}"]`;
     if (el.matches('[data-entry-note]')) return '[data-entry-note]';
     const dr = el.closest('[data-date]'); if (dr && el.dataset.dt) return `[data-field="${dr.dataset.field}"] [data-dt="${el.dataset.dt}"]`;
@@ -436,6 +445,7 @@
       { icon: 'fa-file-pdf', label: '帳票を出す（PDF）', disabled: !anyDone, reason: anyDone ? '' : '完了した機器がありません', run: report },
       { icon: 'fa-tag', label: '校正ラベルを印刷（合格した機器）', disabled: !anyDone, reason: anyDone ? '' : '完了した機器がありません', run: () => KK.calLabelUi.openForRun(KK.repo.calruns.get(c.runId)) },
       { icon: 'fa-list-check', label: '校正内容を直す（この機器の型式）', disabled: !c.asset, reason: c.asset ? '' : '機器を選んでください', run: openSpec },
+      { icon: 'fa-user-gear', label: 'この機器だけの例外（基準・使わない項目）', disabled: !c.asset, reason: c.asset ? '' : '機器を選んでください', run: openOwn },
       { sep: true },
       { icon: 'fa-trash-can', label: 'この回を取りやめる', danger: true, disabled: anyDone, reason: anyDone ? '完了した機器があるため取りやめられません（各機器の記録は詳細から確かめられます）' : '', run: async () => {
         try { const undo = await CR().discard(c.runId); const name = KK.repo.locations.get(r.locationId)?.name; win.close(); KK.toast(`${name} の校正（下書き）を取りやめました`, { kind: 'warn', undo }); } catch (e) { KK.toast(e.message, { kind: 'warn' }); }

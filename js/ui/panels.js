@@ -191,12 +191,13 @@
       const warn = KK.backupService.needsReminder();
       return `<h3><i class="fa-solid fa-floppy-disk"></i>バックアップ</h3>
         <div class="notice notice--${warn ? 'warn' : 'info'}"><i class="fa-solid ${warn ? 'fa-triangle-exclamation' : 'fa-circle-info'}"></i>
-          <span>データはこの PC のこのブラウザの中だけに保存されています。ブラウザのデータを消すと台帳も消えるため、定期的に書き出してください。</span></div>
+          <span>データはこの PC のこのブラウザの中だけに保存されています。ブラウザのデータを消すと台帳も消えるため、定期的に書き出し、共有フォルダなど別の場所にも置いてください。</span></div>
         <div class="panel-group"><div class="panel-group__label">前回の書き出し：<b>${last ? esc(last) : 'まだありません'}</b></div>
-          <button class="btn btn--block" data-export><i class="fa-solid fa-file-export"></i>JSON に書き出す</button></div>
+          <button class="btn btn--block" data-export><i class="fa-solid fa-file-export"></i>バックアップを書き出す</button>
+          <div class="sub">台帳と写真・書類を 1 つの ZIP にまとめます。写真・書類はエクスプローラーでも開けます。</div></div>
         <div class="panel-group">
-          <label class="btn btn--block"><i class="fa-solid fa-file-import"></i>JSON から読み込む<input type="file" accept=".json,application/json" hidden data-import></label>
-          <div class="sub">読み込むと、いまの台帳を置き換えます。直後なら「元に戻す」で戻せます。</div></div>
+          <label class="btn btn--block"><i class="fa-solid fa-file-import"></i>バックアップを読み込む<input type="file" accept=".zip,.json,application/zip,application/json" hidden data-import></label>
+          <div class="sub">読み込むと、いまの台帳を置き換えます（以前の JSON も読めます）。直後なら「元に戻す」で戻せます。</div></div>
         <div class="panel-group"><div class="panel-group__label">保存量</div><div class="sub" data-usage>確認中…</div></div>`;
     },
     async after(el) {
@@ -206,17 +207,19 @@
     },
     wire(el) {
       el.addEventListener('click', async (e) => {
-        if (!e.target.closest('[data-export]')) return;
-        try { const r = await KK.backupService.exportJson(); KK.toast(`${r.assets.toLocaleString()} 個体を「${r.name}」に書き出しました（${KK.util.formatBytes(r.size)}）`); }
+        const b = e.target.closest('[data-export]'); if (!b) return;
+        b.disabled = true; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>書き出し中…';
+        try { const r = await KK.backupService.exportFile(); KK.toast(`${r.assets.toLocaleString()} 個体と写真・書類 ${r.files.toLocaleString()} 件を「${r.name}」に書き出しました（${KK.util.formatBytes(r.size)}）`); }
         catch (err) { KK.toast(`書き出せませんでした：${err.message}`, { kind: 'danger' }); }
         rerender(); renderRail();
       });
       el.addEventListener('change', async (e) => {
         if (!e.target.matches('[data-import]') || !e.target.files[0]) return;
         try {
-          const r = await KK.backupService.importJson(e.target.files[0]);
+          const r = await KK.backupService.importFile(e.target.files[0]);
           KK.state.set({ selectedId: null, locationId: 'ALL' });
           KK.toast(`${r.assets.toLocaleString()} 個体を読み込みました（${(r.exportedAt || '').slice(0, 10)} の書き出し）`, { undo: () => KK.backupService.undoImport(r.before) });
+          r.notes.forEach((n) => KK.toast(n, { kind: 'info' }));
         } catch (err) { KK.toast(`読み込めませんでした：${err.message}`, { kind: 'danger' }); }
         e.target.value = ''; rerender();
       });
@@ -240,6 +243,7 @@
     p.after && p.after(inner);
   }
   function open(id) {
+    const direct = KK.panelRegistry.get(id); if (direct?.run) { direct.run(); return; } // 脇パネルでなく窓を開くもの
     openId = openId === id ? null : id;
     panelEl.classList.toggle('is-open', !!openId);
     const inner = panelEl.querySelector('.sidepanel__inner');

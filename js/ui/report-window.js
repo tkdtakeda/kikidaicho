@@ -213,6 +213,7 @@
     const n = data.devices.length;
     win.querySelector('.floating__foot').innerHTML = `<span class="cr-foot__msg"><i class="fa-solid fa-file-lines"></i><b>${c.lastCount}</b> ページ・機器 <b>${n}</b> 台</span>
       <span class="sub">印刷の窓で「PDF に保存」を選んでください</span><span class="spacer"></span>
+      <button type="button" class="btn" data-xlsx ${n ? '' : 'disabled title="完了した機器がありません"'}><i class="fa-solid fa-file-excel"></i>Excel に出す</button>
       <button type="button" class="btn btn--primary" data-print ${n ? '' : 'disabled title="完了した機器がありません"'}><i class="fa-solid fa-file-pdf"></i>PDF に出す</button>`;
   }
 
@@ -235,6 +236,7 @@
   function onClick(e) {
     const t = e.target;
     if (t.closest('[data-print]')) { print(); return; }
+    if (t.closest('[data-xlsx]')) { excel(); return; }
     if (t.closest('[data-tpl-more]')) { tplMenu(t.closest('[data-tpl-more]')); return; }
     if (t.closest('[data-tpl-assign]')) {
       const r = KK.repo.calruns.get(c.runId); if (!r) return;
@@ -305,12 +307,27 @@
     if (t.matches('[data-colw], [data-margin]')) render(`[data-${t.matches('[data-colw]') ? 'colw' : 'margin'}="${t.dataset.colw ?? t.dataset.margin}"]`);
   }
 
+  const fileName = (data) => `${c.tpl.name || '校正記録'}_${data.loc?.name || ''}_${data.run.completedDate || KK.calRun.completedDateOf(data.run) || KK.util.today()}`;
+
+  // ── Excel（PDF と同じ割り付け。様式を変えるのはこの窓で行う） ──
+  async function excel() {
+    await flushSave();
+    const data = dataOf(); if (!data.devices.length) return;
+    const name = fileName(data).replace(/[\\/:*?"<>|]/g, '_');
+    try {
+      const blob = await KK.xlsx.build(RP().layout(c.tpl, data), { name: data.loc?.name || c.tpl.name });
+      const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${name}.xlsx`; link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      KK.toast(`「${name}.xlsx」に書き出しました`);
+    } catch (e) { KK.toast(`書き出せませんでした：${e.message}`, { kind: 'danger' }); }
+  }
+
   // ── PDF（印刷の窓） ──
   async function print() {
     await flushSave();
     const data = dataOf(); if (!data.devices.length) return;
     const out = RP().renderPages(c.tpl, data, { design: false });
-    const name = `${c.tpl.name || '校正記録'}_${data.loc?.name || ''}_${data.run.completedDate || KK.calRun.completedDateOf(data.run) || KK.util.today()}`;
+    const name = fileName(data);
     KK.printHtml({ name, body: out.pages.join(''), css: PRINT_CSS, page: `size:${out.size.w}mm ${out.size.h}mm;margin:0` });
   }
 

@@ -255,3 +255,11 @@ body:has(.floating) .toasts { bottom: 84px; }
 .lbw__row:hover { background: var(--color-primary-soft); } .lbw__row.is-off { opacity: .65; cursor: default; }
 .lbw__set summary { cursor: pointer; } .lbw__set ul { margin: 6px 0 0; padding-left: 20px; }
 .lbw__size { display: flex; align-items: center; gap: 12px; margin-top: 6px; } .lbw__size .input { width: 64px; display: inline-block; }
+
+/* この機器だけの例外・温度の欄 */
+.cs-own .is-off td:not(:first-child) { opacity: .5; }
+.cr-temp { width: 64px; }
+.cf-temp { display: flex; align-items: center; gap: var(--space-1); }
+.cf-temp .input { width: 72px; }
+.cs-own__use { white-space: nowrap; }
+.std-picker .seg { margin-bottom: var(--space-1); }

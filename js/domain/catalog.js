@@ -124,6 +124,7 @@
     active: { label: '使用中' },
     stored: { label: '保管中' },
     out: { label: '外部に出している', viaAction: true }, // 「外部へ出す」「戻ってきた」でだけ変える（登録の窓では選ばない）
+    stopped: { label: '使用停止' }, // 故障などで手で止めたもの（校正の不合格による停止は保存せず、記録から決める：KK.nonconform）
     retired: { label: '廃棄' }
   };
 })();

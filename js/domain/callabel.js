@@ -28,7 +28,7 @@
     /** 札を出せない理由。出せるなら '' */
     blocked(a) {
       if (a.state === 'retired') return '廃棄済み';
-      if (KK.nonconform.stopped(a)) return '使用停止';
+      if (a.state === 'stopped' || KK.nonconform.stopped(a)) return '使用停止';
       if (!R.dueDate(a)) return '校正日が未入力';
       if (R.dueStatus(a).key === 'overdue') return '期限切れ';
       return label.ident(a) ? '' : '番号が未入力';

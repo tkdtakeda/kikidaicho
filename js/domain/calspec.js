@@ -4,6 +4,7 @@
      measure 数値を測る：基準値・合格基準（±0.002 など）・判定する値（測定値／器差）・桁・初期の回数・判定に使う値（すべて／平均）
      judge   作業者が判定する（外観・摺動など）：使える印（〇・×・該当なし）を前もって選ぶ
    どちらも基準の文（criteria。「スムーズに開閉できること」など）を持てる。〇×では合格基準そのもの、数値では補足（自動判定には使わない）。
+   1 台だけ違うところは機器の例外（asset.calOverrides）に持つ：{ [項目id]: { off: true } | { spec: '±0.003' } }。書いていない項目は型式のまま。
    どちらも「使う標準器」の手がかり（標準器か測定機器か・分類）を持てる。記録するときに台帳の個体を選ぶ。
    画面に依存しない。判定はここだけで行い、入力の窓・帳票が同じ結果を使う。 */
 (function () {
@@ -66,10 +67,15 @@
     },
 
     /**
-     * 機器の校正内容。{ items, owner: 'model'|'category'|null, ownerId, label }
+     * 機器の校正内容。{ items（機器の例外を重ねたもの）, base（例外を重ねる前）, own（例外の数）, owner: 'model'|'category'|null, ownerId, label }
      * 型式があれば型式の内容。型式に無く、分類に持たせていれば分類の内容（型式を使わない分類）。
      */
     of(a) {
+      const o = spec.baseOf(a); const ov = a?.calOverrides || {};
+      const items = o.items.filter((it) => !ov[it.id]?.off).map((it) => (it.kind !== 'judge' && ov[it.id]?.spec ? { ...it, spec: ov[it.id].spec, own: true } : it));
+      return { ...o, base: o.items, items, own: o.items.filter((it) => ov[it.id]).length };
+    },
+    baseOf(a) {
       const m = a && KK.inherit.model(a);
       if (m && m.calSpec?.items?.length) return { items: m.calSpec.items, owner: 'model', ownerId: m.id, label: `型式 ${KK.inherit.modelLabel(m)}` };
       const cat = a && KK.rules.category(a);
@@ -207,6 +213,19 @@
       const next = { ...cur, calSpec: { items: items.map((x) => ({ ...x })), updatedAt: U.nowIso() } };
       await repo().commit([repo().put(store, next)], store);
       return () => repo().commit([repo().put(store, cur)], store);
+    },
+    /** 1 項目の例外を決める（value：{ off: true } | { spec } | null＝型式どおり）。取り消し用の関数を返す */
+    async setOverride(assetId, itemId, value) {
+      const cur = repo().assets.get(assetId); if (!cur) throw new Error('機器が見つかりません');
+      const before = cur.calOverrides?.[itemId] || null;
+      const put = (v) => {
+        const a = repo().assets.get(assetId); const ov = { ...(a.calOverrides || {}) };
+        if (v) ov[itemId] = v; else delete ov[itemId];
+        const { calOverrides, ...rest } = a;
+        return repo().commit([repo().put('assets', { ...rest, ...(Object.keys(ov).length ? { calOverrides: ov } : {}), updatedAt: U.nowIso() })], 'assets');
+      };
+      await put(value);
+      return () => put(before);
     },
     /** 持ち主の現在の項目 */
     itemsOf(owner) {

@@ -46,16 +46,16 @@
       ? `<button class="tree-link" data-open-company="${e.calibratorId}">${esc(KK.inherit.companyName(e.calibratorId))}</button>` : esc(e.calibratorLabel || '');
     const due = e.purpose === 'verify' ? `<span class="tag" title="次回期限の扱い">${e.updatesDue ? '期限を数え直した' : '期限は変えない'}</span>` : '';
     return `<li class="timeline__rec${e.result === 'fail' ? ' is-fail' : ''}"><span class="timeline__date">${esc(e.date)}</span><span>
-      <i class="fa-solid ${p.icon} timeline__icon"></i><b>${esc(C.titleOf(e))}</b> ${co} ${res ? KK.badge(res) : ''} ${e.certNo ? `<span class="sub">成績書 ${esc(e.certNo)}</span>` : ''} ${due}${certSlot(e)}
+      <i class="fa-solid ${p.icon} timeline__icon"></i><b>${esc(C.titleOf(e))}</b> ${co} ${res ? KK.badge(res) : ''} ${e.temp ? `<span class="sub">${esc(e.temp)} ℃</span>` : ''} ${e.certNo ? `<span class="sub">成績書 ${esc(e.certNo)}</span>` : ''} ${due}${certSlot(e)}
       ${e.source === 'run' ? `<button class="btn btn--ghost btn--small" data-open-run="${e.runId}" title="ラインの校正の窓で、測定値を見る・直す"><i class="fa-solid fa-clipboard-check"></i>ラインの校正</button>${(e.measurements || []).some((m) => m.kind !== 'judge') ? '<button class="btn btn--ghost btn--small" data-open-trend title="測定点ごとの値の移り変わりを見る"><i class="fa-solid fa-chart-line"></i>推移</button>' : ''}`
         : `<button class="btn btn--ghost btn--icon timeline__del" data-del-ev="${e.id}" title="この記録を消す（入力の誤りを直すとき）"><i class="fa-solid fa-trash-can"></i></button>`}
-      ${e.source === 'run' ? measHtml(e) : ''}
+      ${measHtml(e)}
       ${e.result === 'fail' ? `<br><span class="sub"><i class="fa-solid fa-hand"></i> ${esc(KK.nonconform.text(e) || '処置は未記録')}</span> <button class="btn btn--ghost btn--small" data-nc-open="${e.id}">処置を${e.action ? '見る・直す' : '記録'}</button>` : ''}
       ${e.note ? `<br><span class="timeline__note">${esc(e.note).replace(/\n/g, '<br>')}</span>` : ''}
       ${stds.length ? `<br><span class="sub"><i class="fa-solid fa-scale-balanced"></i> 使用標準器：${stds.map((s) => s.asset ? `<button class="tree-link" data-goto="${s.id}">${esc(s.label)}</button>` : esc(s.label)).join('、')}</span>` : ''}</span></li>`;
   }
 
-  /** ラインの校正の記録：測った項目（畳んでおく。× があれば開く） */
+  /** 測定値のある記録：測った項目（畳んでおく。× があれば開く） */
   function measHtml(e) {
     const ms = e.measurements || []; if (!ms.length) return '';
     const ng = ms.filter((m) => m.result === 'ng').length;
@@ -167,6 +167,13 @@
       return mark && KK.fieldValue(a, f.id) ? row.replace(/<\/dd>$/, `${mark}</dd>`) : row;
     }).join('');
   }
+  /** 校正内容（社内校正の機器）：項目の数と、この機器だけの例外 */
+  function specRow(a) {
+    if (KK.inherit.calType(a).value !== 'internal' || R.category(a).kind !== 'measure' || a.parentId) return '';
+    const s = KK.calSpec.of(a);
+    if (!s.base.length) return propRow('校正内容', '<button class="btn btn--ghost btn--small" data-spec-owner><i class="fa-solid fa-list-check"></i>測る項目を決める</button>');
+    return propRow('校正内容', `${esc(KK.calSpec.summary(s.items) || 'すべて外しています')}${s.own ? ` <span class="tag">例外 ${s.own}</span>` : ''} <button class="btn btn--ghost btn--small" data-spec-own title="この機器だけ違う合格基準・測らない項目"><i class="fa-solid fa-user-gear"></i>この機器だけの例外</button>`);
+  }
   /** 「管理番号（設置先ごとに重複不可）」のような見分け方の説明 */
   function idText(a) {
     const sp = R.idSpec(a);
@@ -261,7 +268,9 @@
               ${commonRows(a, cat, show)}
               ${specRows(a, show)}
               ${(cat.fields || []).filter((f) => show(`f:p:${f.key}`) && !KK.calAlias.redundant(a, f)).map((f) => propFieldRow(a, f)).join('')}
-              ${show('f:state') ? propRow('状態', `${esc(KK.assetStates[a.state]?.label)}${st.key === 'stopped' ? '（使用停止）' : ''}`) : ''}
+              ${show('f:state') ? propRow('状態', `${esc(KK.assetStates[a.state]?.label)}${st.key === 'stopped' && a.state !== 'stopped' ? '（使用停止）' : ''}`) : ''}
+              ${specRow(a)}
+              ${a.asStandard ? propRow('標準器として使う', `はい <span class="sub">（記録には「${esc(KK.trace.label(a))}」と残ります）</span>`) : ''}
               ${show('f:idText') ? propRow('見分け方', `<span class="sub">${esc(idText(a))}</span>`) : ''}
               ${a.note && show('f:note') ? propRow('備考', esc(a.note).replace(/\n/g, '<br>')) : ''}
             </dl></section>
@@ -366,12 +375,24 @@
       await svc.setState(ids, state);
       KK.toast(`${R.identity(a)}${kids.length ? ` と構成 ${kids.length} 個` : ''}を${label}にしました`, { undo: () => KK.repo.restore({ assets: before }) });
     };
+    /** 手で止める（故障など）。止めるのはその機器だけ（セットを止めれば、中身も標準器に選べない） */
+    const setStopped = (stop) => async () => {
+      const state = stop ? 'stopped' : KK.storage.isIn(a) ? 'stored' : 'active';
+      await svc.setState([a.id], state);
+      KK.toast(`${R.identity(a)} を${KK.assetStates[state].label}にしました`, { undo: () => KK.repo.restore({ assets: [a] }) });
+    };
+    const setAsStandard = (on) => async () => {
+      const put = (v) => KK.repo.commit([KK.repo.put('assets', { ...KK.repo.assets.get(a.id), asStandard: v, updatedAt: KK.util.nowIso() })], 'assets');
+      await put(on);
+      KK.toast(on ? `${KK.trace.label(a)} を、校正の標準器として選べるようにしました` : `${R.identity(a)} を標準器の候補から外しました（過去の記録は残ります）`, { undo: () => put(!on) });
+    };
     KK.menu(anchor, [
       { icon: 'fa-plus', label: KK.contentsTable.has(R.category(a)) ? '中身を入れる（セットの窓）' : '構成に子を追加', run: () => KK.assetForm.openNew({ parentId: a.id }) },
       { icon: 'fa-copy', label: '複製して登録', run: () => KK.assetForm.openCopy(a.id) },
       { sep: true },
       { icon: 'fa-file-circle-check', label: '校正を記録', run: () => KK.calForm.open(a.id) },
       { icon: 'fa-tag', label: '校正ラベルを印刷', disabled: !!KK.calLabel.blocked(a), reason: KK.calLabel.blocked(a), run: () => KK.calLabelUi.open([a], `${R.category(a).name} ${R.identity(a)}`) },
+      R.category(a).kind !== 'measure' ? null : a.asStandard ? { icon: 'fa-scale-unbalanced', label: '標準器として使うのをやめる', run: setAsStandard(false) } : { icon: 'fa-scale-balanced', label: '標準器として使う', run: setAsStandard(true) },
       a.state === 'out' ? { icon: 'fa-truck-ramp-box', label: '戻ってきた（外部から）', run: () => KK.outForm.back(a.id) }
         : { icon: 'fa-truck-fast', label: '外部へ出す（校正・修理など）', disabled: !!KK.outside.blocked(a), reason: KK.outside.blocked(a), run: () => KK.outForm.open(a.id) },
       { sep: true },
@@ -383,6 +404,7 @@
           KK.toast(`${R.category(a).name} ${R.identity(KK.repo.assets.get(a.id) || a)} を保管庫へ戻しました${r.dropped ? `（${r.dropped.label} ${r.dropped.value} を外しました）` : ''}`, { undo: r.undo });
         } },
       a.state === 'stored' && !KK.storage.isIn(a) ? { icon: 'fa-box-open', label: '使用中に戻す', run: setState('active', '使用中') } : null,
+      a.state === 'stopped' ? { icon: 'fa-circle-play', label: '使用停止を解く', run: setStopped(false) } : ['retired', 'out'].includes(a.state) ? null : { icon: 'fa-hand', label: '使用停止にする（故障など）', run: setStopped(true) },
       a.state === 'retired' ? { icon: 'fa-rotate-left', label: '廃棄を取り消す', run: setState('active', '使用中') } : { icon: 'fa-ban', label: '廃棄にする', danger: true, run: setState('retired', '廃棄') },
       { sep: true },
       { icon: 'fa-trash-can', label: kids.length ? `削除（構成 ${kids.length} 個も）` : '削除', danger: true, run: async () => {
@@ -418,6 +440,8 @@
       else if (t.closest('[data-add-child]')) KK.assetForm.openNew({ parentId: KK.repo.assets.topOf(KK.state.get().selectedId).id });
       else if (t.closest('[data-open-company]')) KK.directoryUi.openCard(t.closest('[data-open-company]').dataset.openCompany);
       else if (t.closest('[data-open-model]')) KK.setupUi.open({ modelId: t.closest('[data-open-model]').dataset.openModel });
+      else if (t.closest('[data-spec-own]')) KK.calSpecDevice.open(KK.state.get().selectedId);
+      else if (t.closest('[data-spec-owner]')) { const x = KK.repo.assets.get(KK.state.get().selectedId); KK.calSpecUi.open(KK.calSpec.ownerFor(x), { asset: x }); }
       else if (t.closest('[data-goto]')) KK.ledger.select(t.closest('[data-goto]').dataset.goto, { scroll: true });
       else if (t.closest('[data-latest-cert]')) { if (certList.length) KK.viewer.open(certList, 0); }
       else if (t.closest('[data-ev-cert-open]')) { const items = strip?.items() || []; const certs = KK.attach.certs(items); KK.viewer.open(certs, certs.findIndex((x) => x.id === t.closest('[data-ev-cert-open]').dataset.evCertOpen)); }

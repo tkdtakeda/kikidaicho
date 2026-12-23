@@ -70,7 +70,7 @@
     }
 
     async function add(files) {
-      const { ok, msg } = A().pick(files);
+      const { ok, msg } = A().pick(await Promise.all([...(files || [])].map(KK.imageFit.shrink)));
       if (msg) KK.toast(msg, { kind: 'warn' });
       if (!ok.length) return;
       const added = await source.add(ok);

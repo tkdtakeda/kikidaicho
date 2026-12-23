@@ -1,7 +1,7 @@
 /* ── 動作確認スクリプト（本体とは別） ──
    使い方：Node.js と Playwright がある環境で  node tests/e2e.js
    主要な作業経路を実際のブラウザで通し、結果を一覧で出す。スクリーンショットは tests/shots/ に保存。
-   CDN に届かない環境でも動くよう、Font Awesome は FA_DIR（npm の @fortawesome/fontawesome-free）があれば差し替える。 */
+   守りの確認（バックアップ・2 つのタブ・入力の途中で閉じる・不合格）は tests/e2e-guard.js。同時に動かしてよい。 */
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
@@ -9,7 +9,6 @@ const fs = require('fs');
 const ROOT = path.resolve(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
 const SHOTS = path.join(__dirname, 'shots');
-const FA_DIR = process.env.FA_DIR || '';
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info }); };
 
@@ -20,13 +19,7 @@ async function start() {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/font-awesome|cdnjs/.test(m.text())) errors.push(m.text()); });
-  if (FA_DIR) {
-    await page.route('https://cdnjs.cloudflare.com/**', (r) => {
-      const rel = r.request().url().split('/6.5.1/')[1];
-      r.fulfill({ body: fs.readFileSync(path.join(FA_DIR, rel)), contentType: rel.endsWith('.css') ? 'text/css' : 'font/woff2' });
-    });
-  }
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (n) => page.screenshot({ path: path.join(SHOTS, n + '.png') });
   const toastText = async () => (await page.locator('.toast__msg').last().textContent()) || '';
   const KK = (fn, arg) => page.evaluate(fn, arg);
@@ -812,6 +805,7 @@ async function ledger() {
   await page.click('[data-cal-record]'); await page.waitForSelector('#calForm');
   await page.click('#calForm [data-seg="purpose"] [data-val="periodic"]');
   check('定期校正にすると機器の校正区分（社内）が入る', await page.locator('#calForm [data-seg="calType"] [aria-pressed="true"]').getAttribute('data-val') === 'internal' && await page.locator('#calForm [data-std-host]').count() === 1);
+  await page.fill('#calForm [data-field="temp"]', '23');
   await page.click('#calForm [data-seg="result"] [data-val="pass"]');
   await page.click('#calForm [data-submit]');
   await page.waitForSelector('#calForm', { state: 'detached' });
@@ -1184,12 +1178,12 @@ async function ledger() {
   // ── バックアップ（書き出し→読み込み） ──
   await page.click('.rail__btn[data-panel="backup"]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export]')]);
-  const file = path.join(SHOTS, 'backup.json'); await dl.saveAs(file);
+  const file = path.join(SHOTS, 'backup.zip'); await dl.saveAs(file);
   const total = await KK(() => window.KK.repo.assets.list().length);
   await page.setInputFiles('[data-import]', file);
   await page.waitForTimeout(500);
   check('書き出したファイルを読み込める', await KK(() => window.KK.repo.assets.list().length) === total, `${total} 個体`);
-  check('書き出しに大分類の共通項目が入り、読み込むと戻る', !!JSON.parse(fs.readFileSync(file, 'utf8')).kinds?.standard && await KK(() => window.KK.kindFields.identity('standard').id === 'stdName'));
+  check('書き出しに大分類の共通項目が入り、読み込むと戻る', (await KK(async () => { const z = await window.KK.zip.open((await window.KK.backupService.pack()).blob); return !!JSON.parse(await (await z.read('台帳.json')).text()).kinds?.standard; })) && await KK(() => window.KK.kindFields.identity('standard').id === 'stdName'));
   await page.click('.rail__btn[data-panel="backup"]');
 
   // ── 型式と違う値の機器：勝手に直さず、分類と型式の一覧で 1 台ずつ選んで直す ──

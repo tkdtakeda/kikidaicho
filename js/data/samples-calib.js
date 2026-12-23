@@ -43,7 +43,7 @@
       ];
       [l1, l2].forEach((loc, li) => plan.forEach(([categoryId, mgmtNo, model, props], i) => {
         if (li === 1 && i === 4) return;
-        b.asset({ categoryId, locationId: loc, mgmtNo, model, maker: categoryId === 'cat-feeler' ? 'サンプルゲージ' : 'サンプル精機', props, daysLeft: li === 0 ? 300 + i : [-6, 9, 21, -3][i] });
+        b.asset({ categoryId, locationId: loc, mgmtNo, model, maker: categoryId === 'cat-feeler' ? 'サンプルゲージ' : 'サンプル精機', props, daysLeft: li === 0 ? 300 + i : [-6, 9, 21, -3][i] }).asStandard = mgmtNo === 'M-101'; // すきまゲージの厚さを測る標準器として使う
       }));
       // 外部校正の機器（ラインの校正では「対象外」に出る）
       b.asset({ categoryId: 'cat-dial', locationId: l2, mgmtNo: 'D-190', model: 'DG-10 ダイヤルゲージ', maker: 'サンプル精機', calType: 'external', calibrator: 'サンプル校正サービス', daysLeft: 120, note: '外部校正の機器（ラインの校正の対象外）' });
@@ -90,7 +90,7 @@
       const runFor = async (line, date, doneCount, prevDate) => {
         if (!line) return;
         let r = await KK.calRun.start(line.id);
-        r = { ...r, date, sample: true, header: { by: '田中', approver: '佐藤', temp: '20.5', humid: '45' } };
+        r = { ...r, date, sample: true, header: { by: '田中', approver: '佐藤', temp: '20.5' } };
         await KK.calRun.save(r);
         const list = KK.calRun.targets(line.id).list;
         for (let i = 0; i < Math.min(doneCount, list.length); i++) {
@@ -114,7 +114,7 @@
         const dup = list.flatMap((a) => KK.trace.calibrations(a).filter((e) => e.sample && !e.source && e.date >= dates.get(a.id)).map((e) => repo.del('events', e.id)));
         if (dup.length) await repo.commit(dup, 'sample');
         let r = await KK.calRun.start(line.id);
-        r = { ...r, date: [...dates.values()].sort().pop(), sample: true, header: { by: '田中', approver: '佐藤', temp: '20.1', humid: '48' } };
+        r = { ...r, date: [...dates.values()].sort().pop(), sample: true, header: { by: '田中', approver: '佐藤', temp: '20.1' } };
         await KK.calRun.save(r);
         for (const a of list) {
           const cur = repo.calruns.get(r.id); const e = KK.calRun.entryOf(cur, a); e.date = dates.get(a.id);

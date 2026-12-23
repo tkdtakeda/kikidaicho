@@ -87,7 +87,7 @@
       const m = /^測定値(\d+)$/.exec(k);
       if (m && ctx.m) return ctx.m.values?.[Number(m[1]) - 1] ?? '';
       const hf = KK.calRun.headerFields().find((f) => f.label === k);
-      if (hf) return String(ctx.run?.header?.[hf.id] ?? '');
+      if (hf) return String((hf.id === 'temp' && ctx.entry?.temp) || (ctx.run?.header?.[hf.id] ?? '')); // 温度は、機器の行では測ったときの値
       const scopes = ctx.m ? ['point', 'device', 'run'] : ctx.asset ? ['device', 'run'] : ['run'];
       for (const s of scopes) { const v = KK.reportVars.get(`${s}:${k}`); if (v) { try { return v.get(ctx) ?? ''; } catch { return ''; } } }
       return all; // 知らない名前はそのまま（様式の打ち間違いに気づける）
@@ -120,7 +120,7 @@
         page: { rows: [
           { h: 11, cells: [C('社内校正記録表', 8, { align: 'center', bold: true, size: 16, border: 'none' })] },
           { h: 7, cells: [C('ライン', 1, H), C('{設置先}', 3), C('校正完了日', 2, H), C('{校正完了日}', 2, { align: 'center' })] },
-          { h: 7, cells: [C('実施者', 1, H), C('{実施者}', 1, { align: 'center' }), C('承認者', 1, H), C('{承認者}', 1, { align: 'center' }), C('温度／湿度', 2, H), C('{温度} ℃ ／ {湿度} %', 2, { align: 'center' })] },
+          { h: 7, cells: [C('実施者', 1, H), C('{実施者}', 1, { align: 'center' }), C('承認者', 1, H), C('{承認者}', 1, { align: 'center' }), C('温度', 2, H), C('{温度} ℃', 2, { align: 'center' })] },
           { h: 3, cells: [C('', 8, { border: 'none' })] }
         ] },
         device: { rows: [
@@ -215,7 +215,7 @@
     /** その様式を使うラインの数 */
     usage(id) { return Object.values(repo().settings.get('reportByLoc', {})).filter((x) => x === id).length; },
     fill, varsFor, unknownVars, paperSize, contentWidth, bandHeight,
-    build, paginate, deviceHeight, renderPages
+    build, paginate, deviceHeight, renderPages, layout
   };
 
   function normalize(t) {
@@ -332,33 +332,56 @@
     const pad = col < t.cols.length ? `<td colspan="${t.cols.length - col}" class="rp-c rp-b-none"></td>` : '';
     return `<tr style="height:${h}mm">${tds}${pad}</tr>`;
   }
-  function bandHtml(t, id, ctx, design, stretchTo = 0, heights = null) {
+  /** 帯の行を、高さを決めた形で並べる：[{ row, ctx, band, ri, h }]（画面・印刷・Excel で同じ割り付けを使う） */
+  function bandRows(t, id, ctx, stretchTo = 0, heights = null) {
     const rows = t.bands[id]?.rows || [];
     const base = rows.reduce((s, r) => s + r.h, 0);
-    return rows.map((r, ri) => rowHtml(t, r, ctx, id, ri, heights ? heights[ri] : (stretchTo && ri === rows.length - 1) ? r.h + (stretchTo - base) : r.h, design)).join('');
+    return rows.map((row, ri) => ({ row, ctx, band: id, ri, h: heights ? heights[ri] : (stretchTo && ri === rows.length - 1) ? row.h + (stretchTo - base) : row.h }));
+  }
+  /** 割り付け済みのページ：{ pages: [[行…]], warn } */
+  function pageRows(t, data) {
+    const { pages, warn } = paginate(t, data);
+    return { warn, pages: pages.map((p, i) => {
+      const remarks = KK.calRun.remarks(data.run, p.devices.map((d) => d.asset));
+      const base = { run: data.run, loc: data.loc, devices: data.devices, pageNo: i + 1, pageCount: pages.length, remarks };
+      return [
+        ...bandRows(t, 'page', base),
+        ...p.devices.flatMap((d) => {
+          const dc = { ...base, asset: d.asset, event: d.event, entry: d.entry };
+          return [...bandRows(t, 'device', dc), ...(d.event.measurements || []).flatMap((m) => bandRows(t, 'point', { ...dc, m }, 0, pointHeights(t, { ...dc, m })))];
+        }),
+        ...bandRows(t, 'remarks', base, p.remarksH),
+        ...bandRows(t, 'footer', base)
+      ];
+    }) };
   }
   /** ページの HTML の配列 */
   function renderPages(t, data, opt = {}) {
     const design = !!opt.design;
-    const { pages, warn } = paginate(t, data);
+    const { pages, warn } = pageRows(t, data);
     const size = paperSize(t);
     const colg = `<colgroup>${t.cols.map((w) => `<col style="width:${w}mm">`).join('')}</colgroup>`;
-    const html = pages.map((p, i) => {
-      const remarks = KK.calRun.remarks(data.run, p.devices.map((d) => d.asset));
-      const base = { run: data.run, loc: data.loc, devices: data.devices, pageNo: i + 1, pageCount: pages.length, remarks };
-      const body = [
-        bandHtml(t, 'page', base, design),
-        ...p.devices.map((d) => {
-          const dc = { ...base, asset: d.asset, event: d.event, entry: d.entry };
-          return bandHtml(t, 'device', dc, design) + (d.event.measurements || []).map((m) => bandHtml(t, 'point', { ...dc, m }, design, 0, pointHeights(t, { ...dc, m }))).join('');
-        }),
-        bandHtml(t, 'remarks', base, design, p.remarksH),
-        bandHtml(t, 'footer', base, design)
-      ].join('');
-      return `<div class="rp-page" style="width:${size.w}mm;height:${size.h}mm;padding:${t.margin.t}mm ${t.margin.r}mm ${t.margin.b}mm ${t.margin.l}mm">
-        <table class="rp-table" style="width:${contentWidth(t)}mm">${colg}<tbody>${body}</tbody></table></div>`;
-    });
+    const html = pages.map((rows) => `<div class="rp-page" style="width:${size.w}mm;height:${size.h}mm;padding:${t.margin.t}mm ${t.margin.r}mm ${t.margin.b}mm ${t.margin.l}mm">
+        <table class="rp-table" style="width:${contentWidth(t)}mm">${colg}<tbody>${rows.map((x) => rowHtml(t, x.row, x.ctx, x.band, x.ri, x.h, design)).join('')}</tbody></table></div>`);
     return { pages: html, warn, size };
+  }
+  /**
+   * Excel に出すための割り付け（KK.xlsx.build に渡す形）。位置と幅は mm、文字は pt。
+   * 値・行の高さ・改ページは画面や PDF と同じ。
+   */
+  function layout(t, data) {
+    const pages = pageRows(t, data).pages.map((rows) => ({ rows: rows.map(({ row, ctx, h }) => {
+      let col = 0; const cells = [];
+      row.cells.forEach((c) => {
+        const x = t.cols.slice(0, col).reduce((s, n) => s + n, 0);
+        const span = Math.min(c.span, t.cols.length - col); if (span <= 0) return;
+        const w = t.cols.slice(col, col + span).reduce((s, n) => s + n, 0); col += span;
+        const text = fill(c.t, ctx);
+        cells.push({ x, w, text, bold: !!c.bold, align: c.align, valign: c.valign, border: c.border, bg: c.bg || '', pt: fitSize(text, c.size, w, h) });
+      });
+      return { h, cells };
+    }) }));
+    return { size: { ...paperSize(t), paper: t.paper }, margin: t.margin, width: contentWidth(t), pages };
   }
 
   KK.report = report;

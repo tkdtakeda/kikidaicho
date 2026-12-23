@@ -2,8 +2,9 @@
    校正区分・校正会社・結果は記録ごとに持つ。機器の「校正区分」は定期校正の区分のまま変えない。
    精度確認（社内校正の機器を突発的に外部へ出すなど）は、既定では次回期限を動かさない。
    記録ごとに「この校正日から周期を数え直す」を選べる（updatesDue）。
+   不合格は次回期限を延ばさない。機器は使用停止になる（状態は書き換えず、最新の記録から決める：KK.nonconform）。
    事象の形：{ type:'calibration', source:'record', purpose, calType, calibratorId, calibratorLabel,
-              result, certNo, note, updatesDue, prevLastCalDate, standards, standardLabels, text } */
+              result, certNo, note, temp（社内校正の温度）, updatesDue, prevLastCalDate, standards, standardLabels, text } */
 (function () {
   'use strict';
   const KK = window.KK;
@@ -53,8 +54,12 @@
       else if (v.date > U.today()) err.date = '未来の日付は入力できません';
       if (!RESULTS[v.result]) err.result = '合格・不合格を選んでください';
       if (v.calType === 'external' && !v.calibratorId) err.calibratorId = '外部校正では校正会社を選んでください';
+      if (v.calType === 'internal' && KK.calRun.needsTemp()) {
+        const t = String(v.temp ?? '').trim();
+        if (!t) err.temp = '温度を入れてください'; else if (KK.num.clean(t) === null) err.temp = '温度は数値で入れてください';
+      }
       if (v.calType === 'internal' && (v.standards || []).length) {
-        const c = KK.trace.conflict(v.standards) || (U.isValidDate(v.date) ? KK.trace.expiredAt(v.standards, v.date) : '');
+        const c = KK.trace.conflict(v.standards) || (U.isValidDate(v.date) ? KK.trace.unusableAt(v.standards, v.date) : '');
         if (c) err.standards = c;
       }
       return err;
@@ -79,7 +84,7 @@
       if (!a) throw new Error('機器が見つかりません');
       const err = cal.validate(a, v);
       if (Object.keys(err).length) throw new Error(Object.values(err)[0]);
-      const updatesDue = v.purpose === 'periodic' ? true : !!v.updatesDue;
+      const updatesDue = v.result !== 'fail' && (v.purpose === 'periodic' || !!v.updatesDue);
       const prev = a.lastCalDate || '';
       const moves = updatesDue && (!prev || v.date > prev) && !(!prev && R().calDate(a) && v.date < R().calDate(a));
       const stamp = v.calType === 'internal' ? KK.trace.stamp(v.standards || []) : { standards: [], standardLabels: [] };
@@ -88,6 +93,7 @@
         id: U.uid('e'), assetId, type: 'calibration', date: v.date, createdAt: U.nowIso(), source: 'record',
         purpose: v.purpose, calType: v.calType, calibratorId: v.calType === 'external' ? v.calibratorId : null, calibratorLabel,
         result: v.result, certNo: (v.certNo || '').trim(), note: (v.note || '').trim(),
+        ...(v.calType === 'internal' && String(v.temp ?? '').trim() ? { temp: KK.num.clean(v.temp) } : {}),
         updatesDue, prevLastCalDate: prev, ...stamp
       };
       e.text = [cal.titleOf(e), calibratorLabel, RESULTS[e.result].label, e.certNo && `成績書 ${e.certNo}`].filter(Boolean).join(' ');
@@ -122,6 +128,13 @@
       }
       await repo().commit(ops, 'assets');
       return { assets: a && next ? [a] : [], events: [e], attachments: atts };
+    },
+
+    /** 同じ日に同じ設置先の機器を校正したときの温度（いちばん後に記録したもの）。{ temp, asset } か null */
+    sameDayTemp(a, date) {
+      return repo().assets.list().filter((x) => x.locationId === a.locationId)
+        .flatMap((x) => KK.trace.calibrations(x).filter((e) => e.date === date && e.temp).map((e) => ({ temp: e.temp, asset: x, at: e.createdAt || '' })))
+        .sort((p, q) => q.at.localeCompare(p.at))[0] || null;
     },
 
     /** いちばん新しい校正記録が不合格なら、その記録（新しい校正で合格すれば消える） */

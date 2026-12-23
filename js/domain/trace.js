@@ -27,8 +27,8 @@
     /** 標準器として選べるか（大分類が標準器） */
     isStandard: (a) => R().category(a).kind === 'standard',
 
-    /** 測定機器を標準器として使えるか（ラインに置いてある使用中の物だけ。保管庫の物は選べない） */
-    isMeasureStandard: (a) => R().category(a).kind === 'measure' && !KK.storage.isIn(a),
+    /** 測定機器を標準器として使えるか：「標準器として使う」の印（asStandard）があり、ラインに置いてあるもの（保管庫の物は選べない） */
+    isMeasureStandard: (a) => R().category(a).kind === 'measure' && !!a.asStandard && !KK.storage.isIn(a),
 
     /**
      * 校正日の時点で標準器として選べるか。選べなければ理由の文（選べるなら ''）。
@@ -38,15 +38,22 @@
       if (!a) return '見つかりません';
       if (a.state === 'retired') return '廃棄済み';
       if (a.state === 'out') return '外部に出しています';
+      if (a.state === 'stopped' || (a.parentId && repo().assets.get(a.parentId)?.state === 'stopped')) return '使用停止中';
       if (KK.storage.isIn(a)) return '保管庫の機器は選べません';
       if (a.state === 'stored') return '保管中';
       const st = trace.statusAsOf(a, date);
       if (st.key === 'overdue') return `校正日の時点で期限切れ（${st.due} 期限）`;
       if (st.key === 'nocal') return 'その時点の校正記録がありません';
       if (st.key === 'unknown') return '校正日を先に入れてください';
-      const fail = KK.nonconform.failFor(a);
+      const fail = KK.nonconform.failFor(a) || trace.setFail(a);
       if (fail && fail.date <= date) return `最新の校正が不合格（${fail.date}）`;
       return '';
+    },
+    /** 属するセットの最新の校正が不合格なら、その記録（そのあとに自分だけ校正して合格していれば null） */
+    setFail(a) {
+      const p = a.parentId && repo().assets.get(a.parentId); if (!p) return null;
+      const f = KK.calRecord.failOf(p);
+      return f && !trace.calibrations(a).some((e) => e.result === 'pass' && e.date > f.date) ? f : null;
     },
 
     /** 自分の校正記録（新しい順） */
@@ -79,15 +86,15 @@
       return { key: 'ok', label: '校正時に有効', icon: 'fa-circle-check', cls: 'ok', rank: 2, due };
     },
 
-    /** 選択肢：標準器の木（セットと中のゲージ）。自分自身と自分の構成は除く */
-    candidates(selfId) {
+    /** 選択肢：標準器の木（セットと中のゲージ）。from が 'measure' なら、標準器として使う印のある測定機器。自分自身と自分の構成は除く */
+    candidates(selfId, from = 'standard') {
       const banned = new Set();
       if (selfId) {
         banned.add(selfId);
         repo().assets.descendants(selfId).forEach((d) => banned.add(d.id));
         repo().assets.ancestors(selfId).forEach((d) => banned.add(d.id));
       }
-      const ok = (a) => trace.isStandard(a) && !banned.has(a.id) && a.state !== 'retired';
+      const ok = (a) => (from === 'measure' ? trace.isMeasureStandard(a) : trace.isStandard(a)) && !banned.has(a.id) && a.state !== 'retired';
       const tops = repo().assets.list().filter((a) => ok(a) && !(a.parentId && ok(repo().assets.get(a.parentId) || {})))
         .sort(R().compareIdentity);
       return tops.map((t) => ({ asset: t, children: repo().assets.descendants(t.id).filter(ok) }));
@@ -152,6 +159,13 @@
     expiredAt(ids, date) {
       const bad = (ids || []).map((id) => repo().assets.get(id)).filter((s) => s && trace.statusAsOf(s, date).key === 'overdue');
       return bad.length ? `校正日の時点で期限切れの標準器は使えません：${bad.map((s) => R().identity(s)).join('・')}` : '';
+    },
+
+    /** 校正日の時点で使えない標準器（不合格・使用停止・校正記録なしなど）があれば、その文。なければ '' */
+    unusableAt(ids, date) {
+      const expired = trace.expiredAt(ids, date); if (expired) return expired;
+      const bad = (ids || []).map((id) => repo().assets.get(id)).filter(Boolean).map((s) => [s, trace.unusableReason(s, date)]).filter(([, why]) => why);
+      return bad.length ? `使えない標準器です：${bad.map(([s, why]) => `${R().identity(s)}（${why}）`).join('・')}` : '';
     },
 
     /** 入力の検査（rules.validate から呼ぶ） */

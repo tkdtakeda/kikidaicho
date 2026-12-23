@@ -51,7 +51,7 @@
       if (e.key === 'F1') { e.preventDefault(); KK.help.open(); return; }
       if (e.key === 'Escape') {
         if (document.querySelector('.menu')) { document.querySelector('.menu').remove(); return; }
-        if (KK.closeTopWindow()) return;
+        if (KK.dismissTopWindow()) return;
         if (KK.state.get().selectedId) { KK.state.set({ selectedId: null }); $('.ledger__table').focus(); }
         return;
       }
@@ -79,6 +79,7 @@
       var migrated = await KK.migrate.run();
       await KK.storage.ensure();
     } catch (e) { fatal(e); return; }
+    KK.sync.start();
     KK.state.restore();
     if (!KK.repo.settings.get('uiState')) KK.state.set({ hiddenColumns: KK.defaultHiddenColumns.slice() });
     applyDensity();
@@ -95,7 +96,6 @@
     KK.bus.on('data:changed', renderCta);
     if (migrated.length) KK.toast(`データを新しい形に移し替えました：${migrated.join('／')}`, { kind: 'info' });
     KK.migrate.notes.splice(0).forEach((n) => KK.toast(n, { kind: 'info' }));
-    if (window.__iconLoadFailed) KK.toast('アイコンを読み込めませんでした（ネット未接続の可能性）。操作には影響しません', { kind: 'info' });
     document.body.classList.add('is-ready');
   }
 

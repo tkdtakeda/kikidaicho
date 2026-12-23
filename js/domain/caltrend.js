@@ -29,7 +29,7 @@
     /** 同じ測定点の記録（新しい順）。opt.before：この日まで／opt.except：除く記録の id。[{ eventId, date, value, result }] */
     history(a, item, { before = '', except = '' } = {}) {
       if (item.kind === 'judge') return [];
-      return KK.trace.calibrations(a).filter((e) => e.source === 'run' && e.id !== except && (!before || e.date <= before)).map((e) => {
+      return KK.trace.calibrations(a).filter((e) => e.measurements?.length && e.id !== except && (!before || e.date <= before)).map((e) => {
         const all = e.measurements || [];
         const m = all.find((x) => x.itemId === item.id && samePoint(x, item)) || all.find((x) => samePoint(x, item));
         const value = m ? represent(m, m.stats, (m.values || []).filter(Boolean).length) : '';

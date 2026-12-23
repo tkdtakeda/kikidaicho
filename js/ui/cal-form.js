@@ -17,6 +17,11 @@
   function dueHtml(a, v) {
     const p = C().duePreview(a, v.date, v.purpose === 'periodic' || v.updatesDue);
     const fmt = (d) => esc(d || '—');
+    if (v.result === 'fail') return `<span class="hint"><i class="fa-solid fa-hand"></i> 不合格のため、次回期限は延ばしません（${fmt(p.before)} のまま）。いちばん新しい記録なら<b>使用停止</b>になります</span>`;
+    const manual = a.state === 'stopped' ? '<span class="hint"><i class="fa-solid fa-hand"></i> 手で使用停止にした機器です。使えるようになったら、詳細の ⋮ ›「使用停止を解く」で戻してください</span>' : '';
+    return dueOkHtml(a, v, p, fmt) + manual;
+  }
+  function dueOkHtml(a, v, p, fmt) {
     if (v.purpose === 'periodic') {
       return `<span class="hint"><i class="fa-solid fa-calendar-check"></i> ${p.moves ? `次回期限：${fmt(p.before)} → <b>${fmt(p.after)}</b>` : esc(p.reason || `次回期限：${p.before || '—'}（変わりません）`)}</span>`;
     }
@@ -27,6 +32,14 @@
         : `次回期限は変えません（${fmt(p.before)} のまま。社内校正の周期で管理）`}</span>`;
   }
 
+  const tempOn = (v) => v.calType === 'internal' && KK.calRun.needsTemp();
+  /** 同じ日に同じ設置先で入れた温度を候補に出す（測った値なので、勝手には入れない） */
+  function tempHint() {
+    const box = win.querySelector('[data-temp-hint]'); if (!box) return;
+    const s = ctx.v.temp ? null : C().sameDayTemp(KK.repo.assets.get(ctx.assetId), ctx.v.date);
+    box.innerHTML = s ? `<button type="button" class="btn btn--small" data-use-temp="${esc(s.temp)}" title="${esc(R.identity(s.asset))} を同じ日に校正したときの温度">${esc(s.temp)} ℃ を使う</button>` : '';
+  }
+
   function bodyHtml() {
     const a = KK.repo.assets.get(ctx.assetId); const v = ctx.v;
     const ext = v.calType === 'external';
@@ -34,7 +47,8 @@
       <div class="field span-6"><label>目的<span class="req">*</span></label>${seg('purpose', v.purpose, Object.entries(C().PURPOSES))}
         <span class="hint">${v.purpose === 'verify' ? esc(C().PURPOSES.verify.hint) + '。機器の校正区分（定期校正の区分）は変えません' : '周期どおりの校正。次回期限をこの校正日から数え直します'}</span></div>
       <div class="field span-2"><label>校正区分<span class="req">*</span></label>${seg('calType', v.calType, Object.entries(KK.calTypes))}</div>
-      <div class="field span-4"><label>校正日<span class="req">*</span></label>${KK.dateInputHtml('date', v.date)}</div>
+      <div class="field span-${tempOn(v) ? 2 : 4}"><label>校正日<span class="req">*</span></label>${KK.dateInputHtml('date', v.date)}</div>
+      ${tempOn(v) ? `<div class="field span-2"><label>温度<span class="req">*</span></label><div class="cf-temp"><input class="input num" data-field="temp" inputmode="decimal" value="${esc(v.temp || '')}" data-next><span class="sub">℃</span><span data-temp-hint></span></div></div>` : ''}
       <div class="field span-6"><label>校正会社${ext ? '<span class="req">*</span>' : ' <span class="sub">（社内校正のため不要）</span>'}</label>
         ${KK.combo.html({ name: 'calibrator', field: 'calibratorId', id: ext ? v.calibratorId : '', label: ext ? KK.inherit.companyName(v.calibratorId) : '', disabled: !ext, placeholder: ext ? '会社名で探す' : '社内校正' })}</div>
       <div class="field span-2"><label>結果<span class="req">*</span></label>${seg('result', v.result, Object.entries(C().RESULTS))}</div>
@@ -56,6 +70,7 @@
     v.date = KK.readDateInput(f.querySelector('[data-field="date"]'));
     v.certNo = f.querySelector('[data-field="certNo"]').value;
     v.note = f.querySelector('[data-field="note"]').value;
+    const tp = f.querySelector('[data-field="temp"]'); if (tp) v.temp = tp.value.trim();
     const cal = f.querySelector('[data-field="calibratorId"]'); if (cal && v.calType === 'external') v.calibratorId = cal.value;
     const rc = f.querySelector('[data-recount]'); if (rc) v.updatesDue = rc.checked;
     v.standards = ctx.std.selected.slice();
@@ -67,6 +82,7 @@
     win.querySelector('.floating__body').innerHTML = bodyHtml();
     const host = win.querySelector('[data-std-host]');
     stdCtl = host ? KK.stdPicker.mount(host, ctx.std, { getDate: () => ctx.v.date, selfId: ctx.assetId }) : null;
+    tempHint();
     if (ctx.tried) showErrors(C().validate(KK.repo.assets.get(ctx.assetId), ctx.v));
     if (focusSel) win.querySelector(focusSel)?.focus();
   }
@@ -80,7 +96,7 @@
     win.querySelectorAll('.field-error').forEach((x) => { if (!x.closest('[data-std-host]')) x.remove(); });
     win.querySelectorAll('.is-invalid').forEach((x) => x.classList.remove('is-invalid'));
     ctx.std.error = err.standards || ''; stdCtl && stdCtl.redraw();
-    const where = { purpose: '[data-seg="purpose"]', calType: '[data-seg="calType"]', date: '[data-field="date"]', result: '[data-seg="result"]', calibratorId: '[data-combo="calibrator"]' };
+    const where = { purpose: '[data-seg="purpose"]', calType: '[data-seg="calType"]', date: '[data-field="date"]', temp: '[data-field="temp"]', result: '[data-seg="result"]', calibratorId: '[data-combo="calibrator"]' };
     let first = null;
     Object.entries(err).forEach(([k, msg]) => {
       const el = where[k] && win.querySelector(where[k]); if (!el) return;
@@ -96,7 +112,7 @@
     const a = KK.repo.assets.get(ctx.assetId);
     const err = C().validate(a, v);
     const first = showErrors(err);
-    if (Object.keys(err).length) { (first?.querySelector?.('input, button') || first)?.focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
+    if (Object.keys(err).length) { (first?.matches?.('input') ? first : first?.querySelector?.('input, button') || first)?.focus(); KK.toast('入力を確認してください', { kind: 'warn' }); return; }
     try {
       const res = await C().save(ctx.assetId, v, ctx.pending, [...ctx.linkSel]);
       // 精度確認で選んだ校正会社を次の既定にする
@@ -128,11 +144,14 @@
     const lastCo = KK.repo.settings.get('lastVerifyCalibrator', '');
     const calibratorId = preset.calibratorId || (purpose === 'verify' ? (KK.repo.companies.get(lastCo) ? lastCo : '') : (KK.inherit.calibrator(a).value || ''));
     ctx = { assetId, pending: [], links: [], linkSel: new Set(), tried: false, std: { selected: [], open: false, query: '', error: '' },
-      v: { purpose, calType, date: KK.util.today(), calibratorId, result: '', certNo: '', note: preset.note || '', updatesDue: false, standards: [] } };
+      v: { purpose, calType, date: KK.util.today(), calibratorId, temp: '', result: '', certNo: '', note: preset.note || '', updatesDue: false, standards: [] } };
+    const my = ctx; let keptStd = null;
     win = KK.floating({ id: 'calForm', title: `校正を記録する：${R.category(a).name} ${R.identity(a)}`, icon: 'fa-file-circle-check', width: 600, body: '',
       foot: `<span class="sub foot__hint">Ctrl+Enter で記録</span><button type="button" class="btn" data-close-cal>閉じる</button>
         <button type="button" class="btn btn--primary" data-submit><i class="fa-solid fa-check"></i>記録する</button>`,
-      onClose: () => { win = null; ctx = null; } });
+      // 閉じたあと「入力に戻る」で続けられるよう、入力の中身を持っておく
+      onClose: () => { if (ctx === my) { keptStd = stdCtl; win = null; ctx = null; } },
+      guard: { onReopen: (w) => { win = w; ctx = my; stdCtl = keptStd; } } });
     render();
     KK.wireFormAssist(win);
     KK.combo.wire(win, { calibrator: KK.directoryUi.companySource('calibrator') });
@@ -161,8 +180,10 @@
         render(`[data-seg="${name}"] [data-val="${val}"]`);
         return;
       }
+      const ut = e.target.closest('[data-use-temp]');
+      if (ut) { const t = win.querySelector('[data-field="temp"]'); t.value = ut.dataset.useTemp; win.dirty = true; read(); tempHint(); KK.flash(t); t.focus(); return; }
       if (e.target.closest('[data-submit]')) submit();
-      else if (e.target.closest('[data-close-cal]')) win.close();
+      else if (e.target.closest('[data-close-cal]')) win.dismiss();
       else if (e.target.closest('[data-unpend]')) { read(); ctx.pending.splice(Number(e.target.closest('[data-unpend]').dataset.unpend), 1); render(); }
     });
     win.addEventListener('change', (e) => {
@@ -172,7 +193,7 @@
       if (e.target.matches('[data-field="calibratorId"]')) read();
       if (ctx.tried) showErrors(C().validate(KK.repo.assets.get(ctx.assetId), read()));
     });
-    win.addEventListener('input', (e) => { if (e.target.closest('[data-field="date"]')) { read(); redrawDue(); } });
+    win.addEventListener('input', (e) => { if (e.target.closest('[data-field="date"]')) { read(); redrawDue(); tempHint(); } else if (e.target.matches('[data-field="temp"]')) { read(); tempHint(); } });
     win.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); submit(); } });
     win.addEventListener('paste', (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addPending(files); } });
     win.addEventListener('dragover', (e) => { if (e.target.closest('[data-form-drop]')) e.preventDefault(); });

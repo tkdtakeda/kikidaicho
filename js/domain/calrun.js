@@ -1,8 +1,8 @@
 /* ── ラインの校正（設備＝ライン単位でまとめて行う社内校正の 1 回分） ──
    対象：そのラインに置いてある、社内校正の機器（廃棄・保管中・外部に出している物、構成の子、外部校正の機器は対象外）。
    保管庫はラインではないので、ここでは扱わない（保管庫の機器は外部校正だけ）。
-   1 回分（calruns）は、見出しの項目（実施者・承認者・温度・湿度など）と、機器ごとの入力の下書き・完了を持つ。
-   機器を「完了」すると、その機器の校正の記録（events, source: 'run'）を作り、前回校正日を進める。
+   1 回分（calruns）は、見出しの項目（実施者・承認者・温度など）と、機器ごとの入力の下書き・完了を持つ。
+   機器を「完了」すると、その機器の校正の記録（events, source: 'run'）を作り、前回校正日を進める（不合格なら進めない）。
    全台が完了した日（機器ごとの校正日のうち最も遅い日）がラインの校正完了日。機器ごとの校正日が違えば備考に出す。
    画面に依存しない。 */
 (function () {
@@ -17,10 +17,9 @@
   const DEFAULT_HEADER = [
     { id: 'by', label: '実施者', unit: '' },
     { id: 'approver', label: '承認者', unit: '' },
-    { id: 'temp', label: '温度', unit: '℃' },
-    { id: 'humid', label: '湿度', unit: '%' }
+    { id: 'temp', label: '温度', unit: '℃' }
   ];
-  /** 次の回へ引き継ぐ見出し（温度・湿度はその日ごとなので引き継がない） */
+  /** 次の回へ引き継ぐ見出し（温度はその日ごとなので引き継がない） */
   const CARRY = ['by', 'approver'];
 
   const assetLabel = (a) => `${R().category(a).name} ${R().identity(a)}`;
@@ -53,7 +52,7 @@
       const list = []; const skipped = [];
       if (!locId || KK.storage.isLoc(locId)) return { list, skipped };
       repo().assets.list().filter((a) => a.locationId === locId && !a.parentId && a.state !== 'retired').forEach((a) => {
-        const why = a.state === 'out' ? '外部に出しています' : a.state === 'stored' ? '保管中'
+        const why = a.state === 'out' ? '外部に出しています' : a.state === 'stored' ? '保管中' : a.state === 'stopped' ? '使用停止中'
           : KK.inherit.calType(a).value !== 'internal' ? '外部校正の機器' : '';
         (why ? skipped : list).push(why ? { asset: a, reason: why } : a);
       });
@@ -112,6 +111,10 @@
     },
     /** 機器の校正日（入れていなければ回の既定の日） */
     dateOf: (r, e) => (e && e.date) || r.date,
+    /** 機器を測ったときの温度（入れていなければ回の見出しの温度）。日をまたいで校正したとき、機器ごとに残すため */
+    tempOf: (r, e) => String(e?.temp ?? '').trim() || String(r.header?.temp ?? '').trim(),
+    /** 温度を記録するか（見出しの項目から「温度」を外していれば求めない） */
+    needsTemp: () => run.headerFields().some((f) => f.id === 'temp'),
 
     /** 状態：todo 未／draft 入力中／done 完了 */
     stateOf(r, a) {
@@ -165,7 +168,7 @@
     },
 
     // ── 完了 ──
-    /** 完了できるか。できなければ { 欄: 理由 }（date・items・std:項目id・conflict） */
+    /** 完了できるか。できなければ { 欄: 理由 }（date・temp・items・std:項目id・conflict） */
     check(r, a, e) {
       const err = {};
       const items = S().of(a).items;
@@ -173,6 +176,10 @@
       const date = run.dateOf(r, e);
       if (!U.isValidDate(date)) err.date = '校正日が正しくありません';
       else if (date > U.today()) err.date = '未来の日付は入力できません';
+      if (run.needsTemp()) {
+        const t = run.tempOf(r, e);
+        if (!t) err.temp = '温度を入れてください'; else if (KK.num.clean(t) === null) err.temp = '温度は数値で入れてください';
+      }
       const j = S().judgeAll(items, e.values, a);
       items.forEach((it) => { if (!j.per[it.id]?.result) err['item:' + it.id] = j.per[it.id]?.reason || '未入力'; });
       Object.entries(run.stdErrors(r, a, e)).forEach(([k, v]) => { err['std:' + k] = v; });
@@ -204,24 +211,26 @@
           result: per.result, stats: per.stats || null, errors: per.errors || [], stds, stdLabels: stds.map((id) => { const s = repo().assets.get(id); return s ? T().label(s) : '（不明）'; }) };
       });
       const stamp = T().stamp([...new Set(measurements.flatMap((m) => m.stds))]);
-      const headerText = run.headerFields().filter((f) => String(r0.header?.[f.id] ?? '').trim()).map((f) => ({ id: f.id, label: f.label, value: String(r0.header[f.id]), unit: f.unit || '' }));
+      const temp = run.needsTemp() ? run.tempOf(r0, e) : '';
+      const header = { ...(r0.header || {}), temp };
+      const headerText = run.headerFields().filter((f) => String(header[f.id] ?? '').trim()).map((f) => ({ id: f.id, label: f.label, value: String(header[f.id]), unit: f.unit || '' }));
       const ev = {
         id: old ? old.id : U.uid('e'), assetId: a.id, type: 'calibration', source: 'run', runId: r0.id, date, createdAt: old?.createdAt || U.nowIso(), editedAt: old ? U.nowIso() : undefined,
         purpose: 'periodic', calType: 'internal', calibratorId: null, calibratorLabel: '', result: j.result, certNo: '', note: String(e.note || '').trim(),
-        updatesDue: true, prevLastCalDate: prevLast, by: String(r0.header?.by || '').trim(), header: headerText, measurements, ...stamp, sample: !!r0.sample
+        updatesDue: j.result !== 'fail', prevLastCalDate: prevLast, ...(temp ? { temp } : {}), by: String(r0.header?.by || '').trim(), header: headerText, measurements, ...stamp, sample: !!r0.sample
       };
       if (old?.action && ev.result === 'fail') ev.action = old.action; // 測定値だけ直したときは、決めた処置を引き継ぐ
       ev.text = `ラインの校正（社内） ${KK.calRecord.RESULTS[ev.result].label}${ev.by ? `・${ev.by}` : ''}`;
-      // 前回校正日：前の値・ほかの期限の起点の記録・今回の日のうち最も遅い日
+      // 前回校正日：前の値・ほかの期限の起点の記録・今回の日のうち最も遅い日。不合格なら今回の日は数えない（期限を延ばさない）
       const others = T().dueCalibrations(a).filter((x) => x.id !== ev.id).map((x) => x.date);
-      const nextLast = [prevLast, ...others, date].filter(Boolean).sort().pop();
+      const nextLast = [prevLast, ...others, ev.updatesDue ? date : ''].filter(Boolean).sort().pop() || '';
       const r = JSON.parse(JSON.stringify(r0));
-      r.entries[a.id] = { ...e, date, status: 'done', eventId: ev.id, result: ev.result, doneAt: U.nowIso() };
+      r.entries[a.id] = { ...e, date, ...(temp ? { temp } : {}), status: 'done', eventId: ev.id, result: ev.result, doneAt: U.nowIso() };
       const pg = run.progressWith(r);
       if (pg.done === pg.total) { r.status = 'done'; r.completedDate = run.completedDateOf(r); } else { r.status = 'open'; r.completedDate = ''; }
       r.updatedAt = U.nowIso();
       const ops = [repo().put('events', ev), repo().put('calruns', r)];
-      if (nextLast !== a.lastCalDate) ops.push(repo().put('assets', { ...a, lastCalDate: nextLast, updatedAt: U.nowIso() }));
+      if (nextLast !== (a.lastCalDate || '')) ops.push(repo().put('assets', { ...a, lastCalDate: nextLast, updatedAt: U.nowIso() }));
       await repo().commit(ops, 'assets');
       const undo = () => repo().commit([
         old ? repo().put('events', old) : repo().del('events', ev.id), repo().put('calruns', r0), repo().put('assets', a)
@@ -251,7 +260,7 @@
       const done = r.completedDate || run.completedDateOf(r);
       const ids = assets ? new Set(assets.map((a) => a.id)) : null;
       return Object.entries(r.entries || {}).filter(([id, e]) => e.status === 'done' && e.date && e.date !== done && (!ids || ids.has(id)))
-        .map(([id, e]) => { const a = repo().assets.get(id); return a ? { asset: a, date: e.date, text: `${assetLabel(a)} は ${e.date} に校正` } : null; })
+        .map(([id, e]) => { const a = repo().assets.get(id); return a ? { asset: a, date: e.date, text: `${assetLabel(a)} は ${e.date} に校正${e.temp ? `（温度 ${e.temp} ℃）` : ''}` } : null; })
         .filter(Boolean).sort((x, y) => x.date.localeCompare(y.date) || R().compareIdentity(x.asset, y.asset));
     },
     /** 帳票に載せる機器（完了したもの。対象の並び順） */
